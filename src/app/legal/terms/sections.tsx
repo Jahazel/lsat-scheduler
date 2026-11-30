@@ -208,7 +208,7 @@ export function termsSections(): LegalSection[] {
       title: "Governing law",
       body: (
         <p>
-          The laws of the State of <mark>[state to be set before launch]</mark> govern these Terms, apart from its
+          The laws of the State of California govern these Terms, apart from its
           rules on which state&rsquo;s law applies. You keep any consumer rights that the law of the state where you
           live gives you. Either of us can bring a claim in small claims court.
         </p>
