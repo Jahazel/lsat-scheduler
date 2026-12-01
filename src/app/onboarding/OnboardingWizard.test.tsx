@@ -1325,6 +1325,23 @@ describe("OnboardingWizard · scanning off", () => {
     expect(screen.getByText("No question types yet.")).toBeDefined();
     expect(screen.queryByLabelText("Logical Reasoning screenshot file")).toBeNull();
   });
+  it("switches Step 3 to Type them with the scanning-off note when scanning turns off mid-session", async () => {
+    const off: ExtractReply = { kind: "refused", refused: "scanning-off", message: "Scanning is off right now. Enter your analytics by hand." };
+    const extract = bySection(rows, off);
+    const { user } = await fillGoalAndWeek(undefined, extract);
+
+    await upload(user);
+    expect(await findInArea("LR", "2 question types found")).toBeDefined();
+    await upload(user, rcScreenshot, "RC");
+
+    expect(await screen.findByText("Type them below. Your first weekly schedule works the same way as with screenshots.")).toBeDefined();
+    expect(screen.getAllByText("Scanning is off right now. Enter your analytics by hand.")).toHaveLength(1);
+    expect((screen.getByLabelText("Type them") as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText("Screenshots") as HTMLInputElement).disabled).toBe(true);
+    expect(screen.getByRole("button", { name: "Add a question type" })).toBeDefined();
+    expect(screen.queryByLabelText("Logical Reasoning screenshot file")).toBeNull();
+    expect(extract).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe("OnboardingWizard · Type them", () => {

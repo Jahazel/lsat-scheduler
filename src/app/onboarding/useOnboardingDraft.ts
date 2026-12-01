@@ -38,7 +38,7 @@ export function useOnboardingDraft(
   useEffect(() => {
     const restored = restoreOnboardingDraft(readDraft(key));
     if (!restored) return;
-    const input = scanningOff ? wizardReducer(restored, { type: "chooseInput", input: "typed", at: new Date() }) : restored;
+    const input = scanningOff ? wizardReducer(restored, { type: "scanningTurnedOff", at: new Date() }) : restored;
     dispatch({ type: "restored", state: input });
   }, [key, scanningOff, dispatch]);
 

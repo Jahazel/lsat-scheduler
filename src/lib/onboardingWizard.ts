@@ -88,6 +88,7 @@ export interface WizardState {
   draft: ReviewDraft | null;
   analyticsInput: AnalyticsInput;
   typedDraft: ReviewDraft | null;
+  scanningOff: boolean;
   save: "idle" | "saving" | "failed" | { refused: string } | { saved: SaveInput };
 }
 
@@ -107,6 +108,7 @@ export type WizardAction =
   | { type: "screenshotsChanged"; change: (screenshots: ReadQueue<ScreenshotReads>) => ReadQueue<ScreenshotReads> }
   | { type: "readEnded"; section: AnalyticsSection; id: number; read: FileRead<AnalyticsReading> }
   | { type: "chooseInput"; input: AnalyticsInput; at: Date }
+  | { type: "scanningTurnedOff"; at: Date }
   | ReviewAction
   | { type: "saveStarted" }
   | { type: "saveFailed" }
@@ -137,6 +139,7 @@ export function initialWizardState(): WizardState {
     draft: null,
     analyticsInput: "screenshots",
     typedDraft: null,
+    scanningOff: false,
     save: "idle",
   };
 }
@@ -394,7 +397,10 @@ function readEnded(state: WizardState, section: AnalyticsSection, id: number, re
 
 export function readWaitingScreenshot(screenshots: WizardState["screenshots"], dispatch: (action: WizardAction) => void): Promise<void> | undefined {
   return readNextScreenshot(screenshots, SECTIONS, (change) => dispatch({ type: "screenshotsChanged", change }))
-    ?.then(({ file, settled }) => dispatch({ type: "readEnded", section: file.slot, id: file.id, read: settled.read }));
+    ?.then(({ file, settled }) => {
+      dispatch({ type: "readEnded", section: file.slot, id: file.id, read: settled.read });
+      if (settled.scanningOff) dispatch({ type: "scanningTurnedOff", at: new Date() });
+    });
 }
 
 function updateDraft(state: WizardState, update: (draft: ReviewDraft) => ReviewDraft): WizardState {
@@ -404,7 +410,7 @@ function updateDraft(state: WizardState, update: (draft: ReviewDraft) => ReviewD
 
 export function wizardReducer(state: WizardState, action: WizardAction): WizardState {
   if (savedAnswers(state)) return state;
-  if (state.save === "saving" && !["saveFailed", "saveEnded", "saveRefused", "saved", "screenshotsChanged", "readEnded"].includes(action.type)) return state;
+  if (state.save === "saving" && !["saveFailed", "saveEnded", "saveRefused", "saved", "screenshotsChanged", "readEnded", "scanningTurnedOff"].includes(action.type)) return state;
   switch (action.type) {
     case "edit":
       return { ...state, values: { ...state.values, ...action.values } };
@@ -442,6 +448,8 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
       return readEnded(state, action.section, action.id, action.read);
     case "chooseInput":
       return { ...state, analyticsInput: action.input, typedDraft: state.typedDraft ?? (action.input === "typed" ? startTypedDraft(action.at) : null) };
+    case "scanningTurnedOff":
+      return { ...state, scanningOff: true, analyticsInput: "typed", typedDraft: state.typedDraft ?? startTypedDraft(action.at) };
     case "editAccuracy":
     case "leaveRow":
     case "removeRow":
