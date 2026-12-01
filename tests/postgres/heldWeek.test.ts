@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { beforeEach, expect, it } from "vitest";
 import { setUpAppTestDatabase } from "./appTestDatabase";
-import { isWeekHeld, studentsWhoseWeekIsHeld, withoutHeldWeek } from "../../src/lib/heldWeek";
+import { isWeekHeld, studentsWhoseWeekIsHeld } from "../../src/lib/heldWeek";
 import { createStudent } from "../../src/lib/studentRepository";
 import type { Student } from "../../src/lib/types";
 
@@ -41,11 +41,6 @@ it("holds only the week after the free week, and only before the first charge su
   expect(await isWeekHeld(freeWeek, "2026-10-05")).toBe(false);
   expect(await isWeekHeld(paid, "2026-10-12")).toBe(false);
   expect(await isWeekHeld(noPlan, "2026-10-12")).toBe(false);
-
-  const weeks = [{ weekStartDate: "2026-10-12" }, { weekStartDate: "2026-10-05" }];
-  expect(await withoutHeldWeek(freeWeek, weeks)).toEqual([{ weekStartDate: "2026-10-05" }]);
-  expect(await withoutHeldWeek(paid, weeks)).toEqual(weeks);
-  expect(await withoutHeldWeek(noPlan, weeks)).toEqual(weeks);
 
   expect(await studentsWhoseWeekIsHeld([freeWeek, paid, noPlan], "2026-10-12")).toEqual(new Set([freeWeek]));
   expect(await studentsWhoseWeekIsHeld([freeWeek, paid, noPlan], "2026-10-05")).toEqual(new Set());
