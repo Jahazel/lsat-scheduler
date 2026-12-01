@@ -1,7 +1,7 @@
 import { summarizeAnalyticsRows } from "./analytics";
 import { generateRemainingWeek } from "./currentWeeklySchedule";
 import { mockRules } from "./mockData";
-import { nextWeekOptions, weightedTrend, type SavedWeek } from "./nextWeekInputs";
+import { nextWeekOptions, performanceTrendWithNewRead, type SavedWeek } from "./nextWeekInputs";
 import type {
   AnalyticsExtractedRow, AnalyticsSnapshot, ApprovedAnalyticsSnapshot, DayOfWeek, LRStemType, Student, WeeklySchedule,
 } from "./types";
@@ -20,8 +20,7 @@ export interface WeeklyUploadBasis {
 }
 
 export function plannedWeekAnalytics(basis: WeeklyUploadBasis, rows: AnalyticsExtractedRow[]): AnalyticsSnapshot {
-  const read = summarizeAnalyticsRows(rows);
-  return weightedTrend([read, ...basis.priorSnapshots], basis.weekOf);
+  return performanceTrendWithNewRead(summarizeAnalyticsRows(rows), basis.priorSnapshots, basis.weekOf);
 }
 
 export function previewPlannedWeek(

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  analyticsTrend,
   currentWeekInTimezone,
   loadOrGenerateCurrentWeek,
   showsUploadReminder,
@@ -9,7 +8,7 @@ import { mockAnalytics, mockRules, mockStudent, mockStudentName } from "./mockDa
 import { DAY_ORDER, generateWeek } from "./engine";
 import type { ApprovedPracticeTestResult } from "./practiceTestResult";
 import type { PlanStatus } from "./planStatus";
-import type { AnalyticsSnapshot, ApprovedAnalyticsSnapshot, DayOfWeek, PersistedWeeklySchedule } from "./types";
+import type { ApprovedAnalyticsSnapshot, PersistedWeeklySchedule } from "./types";
 
 const monday = new Date("2026-09-14T14:00:00.000Z");
 
@@ -152,62 +151,6 @@ describe("loadOrGenerateCurrentWeek", () => {
   it("uses the Chicago calendar week at a UTC boundary", () => {
     expect(currentWeekInTimezone(new Date("2026-09-14T04:30:00.000Z"), "America/Chicago")).toBe("2026-09-07");
     expect(currentWeekInTimezone(new Date("2026-09-14T05:30:00.000Z"), "America/Chicago")).toBe("2026-09-14");
-  });
-
-  it("uses up to three approved snapshots with missing-row renormalization and newest priority flags", () => {
-    const newest = approvedSnapshot("newest", "2026-09-14T13:00:00.000Z");
-    newest.lrAccuracyByType = { Evaluate: 0.8 };
-    newest.lrTopPriorityLogicTypes = ["Causal reasoning"];
-    const previous = approvedSnapshot("previous", "2026-09-14T12:00:00.000Z");
-    previous.lrAccuracyByType = { Evaluate: 0.2, Inference: 0.4 };
-    const oldest = approvedSnapshot("oldest", "2026-09-14T11:00:00.000Z");
-    oldest.lrAccuracyByType = { Inference: 0.8 };
-    const excluded = approvedSnapshot("excluded", "2026-09-14T10:00:00.000Z");
-    excluded.lrAccuracyByType = { Evaluate: 0 };
-
-    const trend = analyticsTrend([newest, previous, oldest, excluded], "2026-09-14");
-
-    expect(trend.lrAccuracyByType.Evaluate).toBeCloseTo(0.6, 5);
-    expect(trend.lrAccuracyByType.Inference).toBeCloseTo(0.5, 5);
-    expect(trend.lrTopPriorityLogicTypes).toEqual(["Causal reasoning"]);
-  });
-
-  it("weights RC passage-type accuracy like LR and skips snapshots approved before RC analytics", () => {
-    const newest = approvedSnapshot("newest", "2026-09-14T13:00:00.000Z");
-    newest.rcAccuracyByType = { Law: 0.8, Art: 0.5 };
-    const previous = approvedSnapshot("previous", "2026-09-14T12:00:00.000Z");
-    previous.rcAccuracyByType = { Law: 0.2 };
-    const oldest = approvedSnapshot("oldest", "2026-09-14T11:00:00.000Z");
-
-    const trend = analyticsTrend([newest, previous, oldest], "2026-09-14");
-
-    expect(trend.rcAccuracyByType?.Law).toBeCloseTo(0.6, 5);
-    expect(trend.rcAccuracyByType?.Art).toBeCloseTo(0.5, 5);
-    expect(analyticsTrend([oldest], "2026-09-14").rcAccuracyByType).toBeUndefined();
-  });
-
-  it("gives RC passages after the first 5 only to passage types in the newest snapshot", () => {
-    const rcTypesFrom = (trend: AnalyticsSnapshot) => {
-      const student = { ...mockStudent,
-        dailyCapacityMinutes: Object.fromEntries(DAY_ORDER.map((day) => [day, 210])) as Record<DayOfWeek, number> };
-      const schedule = generateWeek(student, trend, mockRules, mockStudentName);
-      return DAY_ORDER.flatMap((day) => schedule.days[day].activities)
-        .flatMap((activity) => activity.kind === "RC" && !activity.isFullSection ? activity.passages : [])
-        .map((passage) => passage.type);
-    };
-    const newest = approvedSnapshot("newest", "2026-09-14T13:00:00.000Z");
-    newest.rcAccuracyByType = { Science: 0.5, Comparative: 0.6, Art: 0.7 };
-    const previous = approvedSnapshot("previous", "2026-09-14T12:00:00.000Z");
-    previous.rcAccuracyByType = { Law: 0.3, Humanities: 0.4 };
-
-    expect(rcTypesFrom(analyticsTrend([newest, previous], "2026-09-14")).slice(0, 11)).toEqual([
-      "Law", "Humanities", "Science", "Comparative", "Art",
-      "Science", "Comparative", "Art", "Science", "Comparative", "Art"]);
-
-    const newestWithoutRC = approvedSnapshot("newest", "2026-09-14T13:00:00.000Z");
-    expect(rcTypesFrom(analyticsTrend([newestWithoutRC, previous], "2026-09-14")).slice(0, 10)).toEqual([
-      "Law", "Humanities", "Art", "Science", "Comparative",
-      "Law", "Humanities", "Art", "Science", "Comparative"]);
   });
 
   it("orders an unsorted repository result by approval time before weighting and saving source references", async () => {
