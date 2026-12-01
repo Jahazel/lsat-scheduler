@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SectionReading } from "./practiceTestResult";
 import {
-  NO_LR_ROWS, addFile, emptyReadQueue, endRead, nextRead, readScreenshot, settleAnalyticsRead, settleSectionRead, slotFile, slotFiles, startRead,
+  NO_LR_ROWS, addFile, emptyReadQueue, readNextScreenshot, readScreenshot, settleAnalyticsRead, settleSectionRead, slotFile, slotFiles,
   type AnalyticsReading, type ReadQueue,
 } from "./screenshotReadQueue";
 import {
@@ -24,7 +24,6 @@ const ORDER = ["LR", "RC", "section"] as const;
 const AT = new Date("2026-10-19T15:00:00.000Z");
 const png = (name: string) => new File(["png"], name, { type: "image/png" });
 const lrRow: AnalyticsExtractedRow = { type: "Diagram", category: "regular", accuracy: 60 };
-const dailyLimit = analyticsRead({ kind: "refused", refused: "daily-limit", message: "You've read 10 screenshots today." }, "LR", AT);
 
 function queue(...files: [keyof Reads, string][]): ReadQueue<Reads> {
   return files.reduce((next, [slot, name]) => addFile(next, { slot, file: png(name), status: "waiting" }), emptyReadQueue<Reads>());
@@ -33,44 +32,85 @@ function queue(...files: [keyof Reads, string][]): ReadQueue<Reads> {
 const names = (q: ReadQueue<Reads>) => q.files.map(({ file, read }) => `${file.name} ${read.status}`);
 
 describe("screenshot read queue", () => {
-  it("reads the LR, then the RC, then the sections, whatever order they were added in", () => {
-    let q = queue(["section", "s1.png"], ["RC", "rc.png"], ["LR", "lr.png"]);
+  beforeEach(() => {
+    vi.mocked(extractScreenshot).mockReset();
+    vi.mocked(extractPracticeTestScreenshot).mockReset();
+  });
+
+  function drive(start: ReadQueue<Reads>) {
+    let current = start;
+    const apply = (change: (queue: ReadQueue<Reads>) => ReadQueue<Reads>) => { current = change(current); };
+    return {
+      get queue() { return current; },
+      set queue(next: ReadQueue<Reads>) { current = next; },
+      next: () => readNextScreenshot(current, ORDER, apply),
+    };
+  }
+
+  function replyLater() {
+    let reply: (value: ExtractReply) => void = () => {};
+    vi.mocked(extractScreenshot).mockReturnValueOnce(new Promise((resolve) => { reply = resolve; }));
+    return (value: ExtractReply) => reply(value);
+  }
+
+  it("reads the LR, then the RC, then the sections, whatever order they were added in", async () => {
+    vi.mocked(extractScreenshot).mockResolvedValue({ kind: "connection-lost" });
+    vi.mocked(extractPracticeTestScreenshot).mockResolvedValue({ kind: "connection-lost" });
+    const reads = drive(queue(["section", "s1.png"], ["RC", "rc.png"], ["LR", "lr.png"]));
     const order: string[] = [];
-    for (let next = nextRead(q, ORDER); next; next = nextRead(q, ORDER)) {
-      order.push(next.file.name);
-      q = endRead(startRead(q, next.id), next.id, { status: "connection-lost" });
-    }
+    for (let read = reads.next(); read; read = reads.next()) order.push((await read).file.file.name);
+
     expect(order).toEqual(["lr.png", "rc.png", "s1.png"]);
+    expect(names(reads.queue)).toEqual(["s1.png connection-lost", "rc.png connection-lost", "lr.png connection-lost"]);
   });
 
-  it("starts no second read while one is in flight, even after its file is replaced", () => {
-    const first = queue(["LR", "lr.png"], ["RC", "rc.png"]);
-    const reading = startRead(first, 0);
-    const replaced = addFile(reading, { slot: "LR", file: png("lr-2.png"), status: "waiting", replacing: 0 });
+  it("marks the file as reading and starts no second read while one is in flight, even after its file is replaced", async () => {
+    const reply = replyLater();
+    const reads = drive(queue(["LR", "lr.png"], ["RC", "rc.png"]));
+    const first = reads.next();
+    expect(names(reads.queue)).toEqual(["lr.png reading", "rc.png waiting"]);
 
-    expect(nextRead(replaced, ORDER)).toBeUndefined();
-    expect(names(replaced)).toEqual(["lr-2.png waiting", "rc.png waiting"]);
+    reads.queue = addFile(reads.queue, { slot: "LR", file: png("lr-2.png"), status: "waiting", replacing: 0 });
+    expect(reads.next()).toBeUndefined();
+    expect(names(reads.queue)).toEqual(["lr-2.png waiting", "rc.png waiting"]);
 
-    const ended = endRead(replaced, 0, analyticsRead({ kind: "rows", rows: [lrRow] }, "LR", AT));
-    expect(names(ended)).toEqual(["lr-2.png waiting", "rc.png waiting"]);
-    expect(nextRead(ended, ORDER)?.file.name).toBe("lr-2.png");
+    reply({ kind: "rows", rows: [lrRow] });
+    await first;
+    expect(names(reads.queue)).toEqual(["lr-2.png waiting", "rc.png waiting"]);
+    vi.mocked(extractScreenshot).mockResolvedValue({ kind: "connection-lost" });
+    expect((await reads.next())?.file.file.name).toBe("lr-2.png");
   });
 
-  it("stops every waiting file at a daily limit and leaves files not yet queued alone", () => {
-    const q = addFile(queue(["LR", "lr.png"], ["RC", "rc.png"]), { slot: "section", file: png("s1.png"), status: "added" });
-    const ended = endRead(startRead(q, 0), 0, dailyLimit);
+  it("hands back the file and its settled read, and reads with the scan use it was given", async () => {
+    vi.mocked(extractScreenshot).mockResolvedValue({ kind: "refused", refused: "scanning-off", message: "Scanning is off right now." });
+    let current = queue(["RC", "rc.png"]);
+    const read = readNextScreenshot(current, ORDER, (change) => { current = change(current); }, "lab");
 
-    expect(names(ended)).toEqual(["lr.png refused", "rc.png refused", "s1.png added"]);
-    expect(slotFile(ended, "RC")?.read).toEqual({ status: "refused", message: "You've read 10 screenshots today.", tryAgain: false });
-    expect(nextRead(ended, ORDER)).toBeUndefined();
+    const { file, settled } = await read!;
+
+    expect(extractScreenshot).toHaveBeenCalledWith(file.file, "RC", "lab");
+    expect(file).toMatchObject({ id: 0, slot: "RC" });
+    expect(settled).toEqual({ read: { status: "refused", message: "Scanning is off right now.", tryAgain: false }, message: "Scanning is off right now.", scanningOff: true });
+    expect(slotFile(current, "RC")?.read).toEqual(settled.read);
   });
 
-  it("keeps the line moving when a scan is refused only because another one is running", () => {
-    const busy = analyticsRead({ kind: "refused", refused: "still-reading", message: "We're still reading your last screenshot." }, "LR", AT);
-    const ended = endRead(startRead(queue(["LR", "lr.png"], ["RC", "rc.png"]), 0), 0, busy);
+  it("stops every waiting file at a daily limit and leaves files not yet queued alone", async () => {
+    vi.mocked(extractScreenshot).mockResolvedValue({ kind: "refused", refused: "daily-limit", message: "You've read 10 screenshots today." });
+    const reads = drive(addFile(queue(["LR", "lr.png"], ["RC", "rc.png"]), { slot: "section", file: png("s1.png"), status: "added" }));
+    await reads.next();
 
-    expect(slotFile(ended, "LR")?.read).toMatchObject({ status: "refused", tryAgain: true });
-    expect(nextRead(ended, ORDER)?.file.name).toBe("rc.png");
+    expect(names(reads.queue)).toEqual(["lr.png refused", "rc.png refused", "s1.png added"]);
+    expect(slotFile(reads.queue, "RC")?.read).toEqual({ status: "refused", message: "You've read 10 screenshots today.", tryAgain: false });
+    expect(reads.next()).toBeUndefined();
+  });
+
+  it("keeps the line moving when a scan is refused only because another one is running", async () => {
+    vi.mocked(extractScreenshot).mockResolvedValue({ kind: "refused", refused: "still-reading", message: "We're still reading your last screenshot." });
+    const reads = drive(queue(["LR", "lr.png"], ["RC", "rc.png"]));
+    await reads.next();
+
+    expect(slotFile(reads.queue, "LR")?.read).toMatchObject({ status: "refused", tryAgain: true });
+    expect((await reads.next())?.file.file.name).toBe("rc.png");
   });
 
   it("puts a replaced section back in its own place in line", () => {

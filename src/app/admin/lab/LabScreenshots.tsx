@@ -9,14 +9,12 @@ import { FOCUS, cx } from "@/components/ui/classes";
 import { reviewPracticeTest, type PracticeTestProblem } from "@/lib/practiceTestResult";
 import type { LabRead } from "@/lib/scheduleLab";
 import {
-  addFile, emptyReadQueue, endRead, nextRead, readMessage, readScreenshot, removeFile, slotFile, slotFiles, startRead,
+  addFile, emptyReadQueue, readMessage, readNextScreenshot, removeFile, slotFile, slotFiles,
   type FileRead, type QueuedFile, type ReadQueue, type ScreenshotReads, type ScreenshotSlot,
 } from "@/lib/screenshotReadQueue";
 import { SCREENSHOT_MEDIA_TYPES } from "@/lib/screenshotUpload";
 import type { AnalyticsSection } from "@/lib/types";
 import { PRESS } from "../StudentsLedger";
-
-type LabFile = QueuedFile<ScreenshotReads>;
 
 const ACCEPT = SCREENSHOT_MEDIA_TYPES.join(",");
 const READ_ORDER: readonly ScreenshotSlot[] = ["LR", "RC", "section"];
@@ -37,15 +35,9 @@ export function useLabScreenshots(serverScanningOff: boolean) {
   const pt = useMemo(() => slotFiles(reads, "section"), [reads]);
 
   useEffect(() => {
-    async function read(file: LabFile) {
-      setReads((current) => startRead(current, file.id));
-      const settled = await readScreenshot(file.file, file.slot, "lab");
-      setReads((current) => endRead(current, file.id, settled.read));
+    void readNextScreenshot(reads, READ_ORDER, setReads, "lab")?.then(({ settled }) => {
       if (settled.scanningOff) setScanningOff(true);
-    }
-
-    const next = nextRead(reads, READ_ORDER);
-    if (next) void read(next);
+    });
   }, [reads]);
 
   const readSection = (section: AnalyticsSection) => ([file]: File[]) => {
