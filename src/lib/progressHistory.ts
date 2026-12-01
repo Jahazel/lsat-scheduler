@@ -28,6 +28,7 @@ function countWeekDone(schedule: WeeklySchedule, checkIns: ActivityCheckIn[]): W
 }
 
 export const monthLabel = (weekStartDate: string) => monthYear.format(new Date(`${weekStartDate}T00:00:00.000Z`));
+export const dayLabel = (date: string) => monthDay.format(new Date(`${date}T00:00:00.000Z`));
 
 export function weekLabel(weekStartDate: string) {
   const monday = new Date(`${weekStartDate}T00:00:00.000Z`);

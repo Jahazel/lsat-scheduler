@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { cx } from "@/components/ui/classes";
-import type { Upload, UploadMonth } from "@/lib/uploadHistory";
+import { scoreSinceFirst, type Upload, type UploadMonth } from "@/lib/uploadHistory";
 import { Chevron, MonthCard, PanelHeader, ROW, plural } from "./HistoryPanels";
 import { DETAIL_CARD } from "./ThisWeekPanel";
 
@@ -17,8 +17,8 @@ function Change({ points, className }: { points: number | null; className?: stri
   if (points === null) return <span className={cx("text-fog", className)}>—</span>;
   const tone = points > 0 ? "text-success-ink" : points < 0 ? "text-danger-ink" : "text-smoke";
   return (
-    <span className={cx("inline-flex items-center gap-1 whitespace-nowrap tabular-nums", tone, className)}>
-      <span aria-hidden className="text-[10px]">{points > 0 ? "▲" : points < 0 ? "▼" : "•"}</span>
+    <span className={cx("inline-flex items-baseline gap-1 whitespace-nowrap tabular-nums", tone, className)}>
+      <span aria-hidden className="self-center text-[10px]">{points > 0 ? "▲" : points < 0 ? "▼" : "•"}</span>
       {points > 0 ? "+" : points < 0 ? "−" : "±"}{Math.abs(points)}<span className="sr-only"> points</span>
     </span>
   );
@@ -103,9 +103,12 @@ export function ProgressPanel({ months, score, goal, hasPastWeeks }: { months: U
     <p className="text-small text-smoke">No past weeks yet.{uploads.length === 1 && " Changes show after the next upload."}</p>
   );
   if (uploads.length === 0) return <div className="flex flex-col gap-5"><PanelHeader title="Progress">{firstWeekNote}</PanelHeader><NoAnalytics /></div>;
+  const sinceFirst = scoreSinceFirst(months);
   return (
     <div className="flex flex-col gap-5">
-      <PanelHeader title={`Score ${score}`} aside={<>goal <span className="font-medium text-ink tabular-nums">{goal}</span> · {plural(uploads.length, "upload")}</>}>
+      <PanelHeader title={`Score ${score}`} aside={<>
+        goal <span className="font-medium text-ink tabular-nums">{goal}</span> · {sinceFirst && <><Change points={sinceFirst.change} /> since {sinceFirst.since} · </>}{plural(uploads.length, "upload")}
+      </>}>
         {firstWeekNote}
       </PanelHeader>
       {months.map(({ month, uploads: monthUploads }) => (
