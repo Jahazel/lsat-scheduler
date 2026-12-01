@@ -1,4 +1,4 @@
-import { monthLabel, weekLabel } from "./progressHistory";
+import { dayLabel, monthLabel, weekLabel } from "./progressHistory";
 import type { AnalyticsSnapshot, LRStemType, LRType, RCType } from "./types";
 
 type Snapshot = Pick<AnalyticsSnapshot, "weekOf" | "lrAccuracyByType" | "rcAccuracyByType"> & { id: string; approvedAt: string; score: number | null };
@@ -8,6 +8,7 @@ export type TypeAccuracy = { type: LRType; accuracy: number; change: number | nu
 
 export type Upload = {
   id: string;
+  weekOf: string;
   label: string;
   tag: "Newest" | "First upload" | null;
   score: number | null;
@@ -36,6 +37,7 @@ function upload(snapshot: Snapshot, before: Snapshot | undefined, scoreBefore: n
   const test = practiceTests.find((practiceTest) => practiceTest.weekOf === snapshot.weekOf);
   return {
     id: snapshot.id,
+    weekOf: snapshot.weekOf,
     label: weekLabel(snapshot.weekOf),
     tag,
     score: snapshot.score,
@@ -54,6 +56,14 @@ function upload(snapshot: Snapshot, before: Snapshot | undefined, scoreBefore: n
       }
       : null,
   };
+}
+
+export function scoreSinceFirst(months: UploadMonth[]): { change: number; since: string } | null {
+  const scored = months.flatMap((month) => month.uploads).filter((upload): upload is Upload & { score: number } => upload.score !== null);
+  const newest = scored[0];
+  const first = scored.at(-1);
+  if (!newest || !first || newest === first) return null;
+  return { change: newest.score - first.score, since: dayLabel(first.weekOf) };
 }
 
 export function uploadHistory(snapshots: Snapshot[], practiceTests: PracticeTest[]): UploadMonth[] {

@@ -99,6 +99,21 @@ describe("Progress", () => {
     expect(screen.queryAllByRole("link")).toEqual([]);
   });
 
+  const header = () => screen.getByText((_, element) => element?.tagName === "P" && element.textContent!.startsWith("goal 170")).textContent;
+  const scored = (...scores: (number | null)[]) => uploadHistory(
+    scores.map((score, index) => snapshot(`s${index}`, ["2026-08-24", "2026-08-31", "2026-09-07", "2026-09-14"][index]!, { Weaken: 0.5 }, score)), []);
+
+  it.each([
+    ["no scored upload", scored(null, null), "goal 170 · 2 uploads"],
+    ["one scored upload", scored(null, 157), "goal 170 · 2 uploads"],
+    ["a rise", scored(153, null, 155, 159), "goal 170 · ▲+6 points since Aug 24 · 4 uploads"],
+    ["a drop", scored(null, 160, 157), "goal 170 · ▼−3 points since Aug 31 · 3 uploads"],
+    ["no change", scored(157, 157), "goal 170 · •±0 points since Aug 24 · 2 uploads"],
+  ])("shows the score change since the first scored upload in the header: %s", (_, months, expected) => {
+    render(<ProgressPanel score={159} goal={170} hasPastWeeks months={months} />);
+    expect(header()).toBe(expected);
+  });
+
   it("shows each upload's score with its change, and a dash for an upload saved without one", () => {
     render(<ProgressPanel score={159} goal={170} hasPastWeeks months={uploadHistory([
       snapshot("unscored", "2026-10-19", { Weaken: 0.5 }),
