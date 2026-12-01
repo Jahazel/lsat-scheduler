@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   attemptMessage,
   blockedReason,
@@ -9,6 +9,7 @@ import {
   restoreOnboardingDraft,
   goalGain,
   previewDrills,
+  readWaitingScreenshot,
   savedAnswers,
   scoreMessages,
   screenshot,
@@ -21,7 +22,7 @@ import {
   type WizardState,
 } from "./onboardingWizard";
 import { PASSAGE_TYPES } from "./analyticsReview";
-import { settleAnalyticsRead } from "./screenshotReadQueue";
+import { extractScreenshot, type ExtractReply } from "./screenshotUpload";
 import { generateWeek } from "./engine";
 import { accuracyMessage, addTypeOptions, boxText, emptyListNote } from "./reviewDraft";
 import { mockRules } from "./mockData";
@@ -41,6 +42,45 @@ const lrRead = (state: WizardState) => {
 
 function run(...actions: WizardAction[]): WizardState {
   return actions.reduce(wizardReducer, initialWizardState());
+}
+
+vi.mock("./screenshotUpload", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./screenshotUpload")>(),
+  extractScreenshot: vi.fn(),
+}));
+
+beforeEach(() => {
+  vi.mocked(extractScreenshot).mockReset();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(READ_AT);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+function wizard(start: WizardState) {
+  const current = { state: start, dispatch: (action: WizardAction) => { current.state = wizardReducer(current.state, action); } };
+  return current;
+}
+
+function replyLater() {
+  let reply: (value: ExtractReply) => void = () => {};
+  vi.mocked(extractScreenshot).mockReturnValueOnce(new Promise((resolve) => { reply = resolve; }));
+  return (value: ExtractReply) => reply(value);
+}
+
+async function play(...steps: (WizardAction | ExtractReply)[]): Promise<WizardState> {
+  const current = wizard(initialWizardState());
+  for (const step of steps) {
+    if (!("kind" in step)) {
+      current.dispatch(step);
+      continue;
+    }
+    vi.mocked(extractScreenshot).mockResolvedValueOnce(step);
+    await readWaitingScreenshot(current.state.screenshots, current.dispatch);
+  }
+  return current.state;
 }
 
 const pickSaturday: WizardAction = {
@@ -259,58 +299,62 @@ describe("onboarding wizard", () => {
     });
   });
 
-  it("stops every waiting screenshot at a daily limit, even when the refused read was replaced", () => {
+  it("stops every waiting screenshot at a daily limit, even when the refused read was replaced", async () => {
     const lr = new File(["png"], "lr.png", { type: "image/png" });
     const rc = new File(["png"], "rc.png", { type: "image/png" });
     const message = "You've read 10 screenshots today. You can scan again tomorrow, after midnight Central time.";
-    const replaced = run(
-      { type: "readQueued", section: "LR", file: lr }, { type: "readStarted", id: 0 },
-      { type: "readQueued", section: "RC", file: rc },
-      { type: "readQueued", section: "LR", file: new File(["png"], "lr-2.png", { type: "image/png" }) },
-    );
+    const current = wizard(run({ type: "readQueued", section: "LR", file: lr }));
+    const reply = replyLater();
+    const reading = readWaitingScreenshot(current.state.screenshots, current.dispatch);
+    current.dispatch({ type: "readQueued", section: "RC", file: rc });
+    current.dispatch({ type: "readQueued", section: "LR", file: new File(["png"], "lr-2.png", { type: "image/png" }) });
 
-    const ended = wizardReducer(replaced, {
-      type: "readEnded", section: "LR", id: 0, read: settleAnalyticsRead({ kind: "refused", refused: "daily-limit", message }, "LR", READ_AT).read,
-    });
+    reply({ kind: "refused", refused: "daily-limit", message });
+    await reading;
+    const ended = current.state;
 
     expect(screenshot(ended, "LR")).toMatchObject({ read: { status: "refused", message, tryAgain: false }, file: { name: "lr-2.png" } });
     expect(screenshot(ended, "RC")).toMatchObject({ read: { status: "refused", message, tryAgain: false }, file: rc });
   });
 
-  it("returns to the drop zone with the server's message when it rejects the file", () => {
+  it("returns to the drop zone with the server's message when it rejects the file", async () => {
     const file = new File(["png"], "huge.png", { type: "image/png" });
-    const reading = run({ type: "readQueued", section: "LR", file }, { type: "readStarted", id: 0 });
     const message = "That file is 4.2 MB. Choose one that is 4 MB or less.";
 
-    const rejected = wizardReducer(reading, { type: "readEnded", section: "LR", id: 0, read: settleAnalyticsRead({ kind: "rejected", message }, "LR", READ_AT).read });
+    const rejected = await play({ type: "readQueued", section: "LR", file }, { kind: "rejected", message });
 
     expect(screenshot(rejected, "LR")).toBeUndefined();
     expect(rejected.rejections).toEqual({ LR: message, RC: null });
     expect(wizardReducer(rejected, { type: "readQueued", section: "LR", file }).rejections.LR).toBeNull();
   });
 
-  it("refuses an RC read that is not a passage-type page and keeps its rows out of the review", () => {
+  it("refuses an RC read that is not a passage-type page and keeps its rows out of the review", async () => {
     const file = new File(["png"], "lr-in-rc-box.png", { type: "image/png" });
-    const reading = run({ type: "readQueued", section: "RC", file }, { type: "readStarted", id: 0 });
 
-    const refused = wizardReducer(reading, {
-      type: "readEnded", section: "RC", id: 0, read: settleAnalyticsRead({ kind: "rows", rows: [{ type: "Law", category: "passage", accuracy: 58 }], showsPassageTypes: false }, "RC", READ_AT).read,
-    });
+    const refused = await play(
+      { type: "readQueued", section: "RC", file },
+      { kind: "rows", rows: [{ type: "Law", category: "passage", accuracy: 58 }], showsPassageTypes: false },
+    );
 
     expect(screenshot(refused, "RC")).toBeUndefined();
     expect(refused.rejections.RC).toBe("No passage types in this one.");
     expect(refused.draft).toBeNull();
   });
 
-  it("keeps a read that ends while Skip for now is saving", () => {
-    const ready = run(validGoal, { type: "continue" }, pickSaturday, { type: "continue" });
-    const queued = wizardReducer(ready, { type: "readQueued", section: "LR", file: new File(["png"], "a.png", { type: "image/png" }) });
-    const reading = wizardReducer(queued, { type: "readStarted", id: 0 });
-    const saving = wizardReducer(reading, { type: "saveStarted" });
+  it("keeps a read that ends while Skip for now is saving", async () => {
+    const current = wizard(run(
+      validGoal, { type: "continue" }, pickSaturday, { type: "continue" },
+      { type: "readQueued", section: "LR", file: new File(["png"], "a.png", { type: "image/png" }) },
+    ));
+    const reply = replyLater();
+    const reading = readWaitingScreenshot(current.state.screenshots, current.dispatch);
+    current.dispatch({ type: "saveStarted" });
 
-    const ended = wizardReducer(saving, { type: "readEnded", section: "LR", id: 0, read: settleAnalyticsRead({ kind: "connection-lost" }, "LR", READ_AT).read });
+    reply({ kind: "connection-lost" });
+    await reading;
 
-    expect(screenshot(ended, "LR")?.read.status).toBe("connection-lost");
+    expect(current.state.save).toBe("saving");
+    expect(screenshot(current.state, "LR")?.read.status).toBe("connection-lost");
   });
 
   describe("Step 4 · Review", () => {
@@ -329,16 +373,14 @@ describe("onboarding wizard", () => {
       { type: "Link assumption", category: "restricted", isTopPriority: false, priorityTier: "medium" },
     ];
 
-    function onReview(rows = readRows, ...actions: WizardAction[]): WizardState {
-      return run(
+    async function onReview(rows = readRows, ...actions: WizardAction[]): Promise<WizardState> {
+      return play(
         validGoal,
         { type: "continue" },
         pickSaturday,
         { type: "continue" },
-        { type: "readQueued", section: "LR", file: new File(["png"], "lr-analytics.png", { type: "image/png" }) }, { type: "readStarted", id: 0 },
-        { type: "readEnded", section: "LR", id: 0, read: settleAnalyticsRead({ kind: "rows", rows }, "LR", READ_AT).read },
-        { type: "readQueued", section: "RC", file: new File(["png"], "rc-analytics.png", { type: "image/png" }) }, { type: "readStarted", id: 1 },
-        { type: "readEnded", section: "RC", id: 1, read: settleAnalyticsRead({ kind: "rows", rows: passageRows, showsPassageTypes: true }, "RC", READ_AT).read },
+        { type: "readQueued", section: "LR", file: new File(["png"], "lr-analytics.png", { type: "image/png" }) }, { kind: "rows", rows },
+        { type: "readQueued", section: "RC", file: new File(["png"], "rc-analytics.png", { type: "image/png" }) }, { kind: "rows", rows: passageRows, showsPassageTypes: true },
         { type: "continue" },
         ...actions,
       );
@@ -349,14 +391,14 @@ describe("onboarding wizard", () => {
       { type: "setStatement", statement: "isLatestAnalytics", checked: true, at: READ_AT },
     ];
 
-    it("asks for both statements before Confirm snapshot works", () => {
-      expect(blockedReason(onReview())).toBe("Tick both statements to confirm.");
-      expect(confirmSnapshotInput(onReview())).toBeNull();
-      expect(blockedReason(onReview(readRows, ...tickBoth))).toBeNull();
+    it("asks for both statements before Confirm snapshot works", async () => {
+      expect(blockedReason(await onReview())).toBe("Tick both statements to confirm.");
+      expect(confirmSnapshotInput(await onReview())).toBeNull();
+      expect(blockedReason(await onReview(readRows, ...tickBoth))).toBeNull();
     });
 
-    it("shows a box's message only after focus leaves it", () => {
-      const typing = onReview(readRows, { type: "editAccuracy", rowType: "Diagram", text: "104" });
+    it("shows a box's message only after focus leaves it", async () => {
+      const typing = await onReview(readRows, { type: "editAccuracy", rowType: "Diagram", text: "104" });
       expect(accuracyMessage(draftOf(typing), "Diagram")).toBeNull();
       expect(blockedReason(typing)).toBe("Fix Diagram above to confirm.");
 
@@ -367,33 +409,33 @@ describe("onboarding wizard", () => {
       expect(accuracyMessage(draftOf(cleared), "Diagram")).toBe("Enter the percentage, or remove this row with ×.");
     });
 
-    it("keeps what the student typed and saves a decimal as typed", () => {
-      const decimal = onReview(readRows, { type: "editAccuracy", rowType: "Diagram", text: "9.5" }, ...tickBoth);
+    it("keeps what the student typed and saves a decimal as typed", async () => {
+      const decimal = await onReview(readRows, { type: "editAccuracy", rowType: "Diagram", text: "9.5" }, ...tickBoth);
       expect(confirmSnapshotInput(decimal)?.analyticsRows[0]).toEqual({ type: "Diagram", category: "regular", accuracy: 9.5 });
 
       for (const text of ["9.", "-5", "7a"]) {
-        const state = onReview(readRows, ...tickBoth, { type: "editAccuracy", rowType: "Diagram", text }, { type: "leaveRow", rowType: "Diagram" }, ...tickBoth);
+        const state = await onReview(readRows, ...tickBoth, { type: "editAccuracy", rowType: "Diagram", text }, { type: "leaveRow", rowType: "Diagram" }, ...tickBoth);
         expect(boxText(draftOf(state), "Diagram")).toBe(text);
         expect(accuracyMessage(draftOf(state), "Diagram")).toBe("Enter a percentage from 0 to 100.");
         expect(blockedReason(state)).toBe("Fix Diagram above to confirm.");
         expect(confirmSnapshotInput(state)).toBeNull();
       }
-      const readded = onReview(
+      const readded = await onReview(
         readRows,
         { type: "editAccuracy", rowType: "Diagram", text: "9.5" },
         { type: "removeRow", rowType: "Diagram" },
         { type: "addType", rowType: "Diagram" },
       );
       expect(boxText(draftOf(readded), "Diagram")).toBe("");
-      const over = onReview(readRows, { type: "editAccuracy", rowType: "Diagram", text: "1000" }, { type: "leaveRow", rowType: "Diagram" });
+      const over = await onReview(readRows, { type: "editAccuracy", rowType: "Diagram", text: "1000" }, { type: "leaveRow", rowType: "Diagram" });
       expect(accuracyMessage(draftOf(over), "Diagram")).toBe("Enter a percentage from 0 to 100.");
     });
 
     describe("Week reveal", () => {
       const TODAY = "2026-10-19";
 
-      it("builds the week and drills from the saved answers, the same as the preview for those answers", () => {
-        const confirmed = onReview(readRows, { type: "editAccuracy", rowType: "Necessary assumption", text: "20" }, ...tickBoth);
+      it("builds the week and drills from the saved answers, the same as the preview for those answers", async () => {
+        const confirmed = await onReview(readRows, { type: "editAccuracy", rowType: "Necessary assumption", text: "20" }, ...tickBoth);
         const input = confirmSnapshotInput(confirmed)!;
         const saved = wizardReducer(wizardReducer(confirmed, { type: "saveStarted" }), { type: "saved", input });
         const reveal = weekReveal(savedAnswers(saved)!, TODAY);
@@ -418,8 +460,8 @@ describe("onboarding wizard", () => {
         expect(reveal.days.find(({ practiceTest }) => practiceTest)?.day).toBe("SATURDAY");
       });
 
-      it("keeps the saved answers and ignores every later action", () => {
-        const confirmed = onReview(readRows, ...tickBoth);
+      it("keeps the saved answers and ignores every later action", async () => {
+        const confirmed = await onReview(readRows, ...tickBoth);
         const input = confirmSnapshotInput(confirmed)!;
         const saved = wizardReducer(wizardReducer(confirmed, { type: "saveStarted" }), { type: "saved", input });
 
@@ -429,15 +471,15 @@ describe("onboarding wizard", () => {
       });
     });
 
-    it("accepts a decimal read from the screenshot after focus leaves its box", () => {
+    it("accepts a decimal read from the screenshot after focus leaves its box", async () => {
       const decimalRead = [{ ...readRows[0], accuracy: 9.5 }, ...readRows.slice(1)];
-      const state = onReview(decimalRead, { type: "leaveRow", rowType: "Diagram" }, ...tickBoth);
+      const state = await onReview(decimalRead, { type: "leaveRow", rowType: "Diagram" }, ...tickBoth);
       expect(accuracyMessage(draftOf(state), "Diagram")).toBeNull();
       expect(confirmSnapshotInput(state)?.analyticsRows[0].accuracy).toBe(9.5);
     });
 
-    it("locks Confirm when no accuracy value or ticked flag is left", () => {
-      const state = onReview(
+    it("locks Confirm when no accuracy value or ticked flag is left", async () => {
+      const state = await onReview(
         readRows,
         { type: "removeRow", rowType: "Diagram" },
         { type: "removeRow", rowType: "Necessary assumption" },
@@ -448,8 +490,8 @@ describe("onboarding wizard", () => {
       expect(confirmSnapshotInput(state)).toBeNull();
     });
 
-    it("counts every wrong value in the lock reason, even with both statements ticked", () => {
-      const state = onReview(
+    it("counts every wrong value in the lock reason, even with both statements ticked", async () => {
+      const state = await onReview(
         readRows,
         ...tickBoth,
         { type: "editAccuracy", rowType: "Diagram", text: "" },
@@ -458,40 +500,40 @@ describe("onboarding wizard", () => {
       expect(blockedReason(state)).toBe("Fix 2 values above to confirm.");
     });
 
-    it("shows every wrong value's message after a press on the locked Confirm", () => {
-      const state = onReview(readRows, { type: "addType", rowType: "Strengthen" }, { type: "confirmBlocked" });
+    it("shows every wrong value's message after a press on the locked Confirm", async () => {
+      const state = await onReview(readRows, { type: "addType", rowType: "Strengthen" }, { type: "confirmBlocked" });
       expect(accuracyMessage(draftOf(state), "Strengthen")).toBe("Enter the percentage, or remove this row with ×.");
     });
 
-    it("lists only types not shown, by group, matching the search", () => {
-      const options = addTypeOptions(draftOf(onReview()), "su");
+    it("lists only types not shown, by group, matching the search", async () => {
+      const options = addTypeOptions(draftOf(await onReview()), "su");
       expect(options.accuracy).toEqual(["Most strongly supported", "Sufficient assumption"]);
       expect(options.flags).toEqual(["Confusing sufficiency and necessity", "Lack of support v. false conclusion"]);
-      expect(addTypeOptions(draftOf(onReview()), "zz")).toEqual({ accuracy: [], flags: [] });
-      expect(addTypeOptions(draftOf(onReview()), "").accuracy).not.toContain("Diagram");
-      expect(addTypeOptions(draftOf(onReview()), "").flags).not.toContain("Link assumption");
-      expect(addTypeOptions(draftOf(onReview()), "causal").flags).toEqual(["Causal chain"]);
+      expect(addTypeOptions(draftOf(await onReview()), "zz")).toEqual({ accuracy: [], flags: [] });
+      expect(addTypeOptions(draftOf(await onReview()), "").accuracy).not.toContain("Diagram");
+      expect(addTypeOptions(draftOf(await onReview()), "").flags).not.toContain("Link assumption");
+      expect(addTypeOptions(draftOf(await onReview()), "causal").flags).toEqual(["Causal chain"]);
     });
 
-    it("adds a flag unticked", () => {
-      const state = onReview(readRows, { type: "addType", rowType: "Causal chain" }, ...tickBoth);
+    it("adds a flag unticked", async () => {
+      const state = await onReview(readRows, { type: "addType", rowType: "Causal chain" }, ...tickBoth);
       expect(confirmSnapshotInput(state)?.analyticsRows.at(-1)).toEqual({ type: "Causal chain", category: "restricted" });
     });
 
-    it("says so in one line when one list is empty after the read", () => {
+    it("says so in one line when one list is empty after the read", async () => {
       const accuracyOnly = readRows.filter((row) => row.category === "regular");
-      expect(emptyListNote(draftOf(onReview(accuracyOnly)), lrRead(onReview(accuracyOnly)), "flags")).toBe(
+      expect(emptyListNote(draftOf(await onReview(accuracyOnly)), lrRead(await onReview(accuracyOnly)), "flags")).toBe(
         "We didn't find priority flags in your LR screenshot. If 7Sage shows any, add them with the link below.",
       );
-      expect(emptyListNote(draftOf(onReview(accuracyOnly)), lrRead(onReview(accuracyOnly)), "accuracy")).toBeNull();
+      expect(emptyListNote(draftOf(await onReview(accuracyOnly)), lrRead(await onReview(accuracyOnly)), "accuracy")).toBeNull();
       const flagsOnly = readRows.filter((row) => row.category === "restricted");
-      expect(emptyListNote(draftOf(onReview(flagsOnly)), lrRead(onReview(flagsOnly)), "accuracy")).toBe(
+      expect(emptyListNote(draftOf(await onReview(flagsOnly)), lrRead(await onReview(flagsOnly)), "accuracy")).toBe(
         "We didn't find accuracy values in your LR screenshot. If 7Sage shows any, add them with the link below.",
       );
     });
 
-    it("sends the profile, the reviewed rows, and the approval in the current shape", () => {
-      const state = onReview(
+    it("sends the profile, the reviewed rows, and the approval in the current shape", async () => {
+      const state = await onReview(
         readRows,
         { type: "editAccuracy", rowType: "Necessary assumption", text: "76" },
         { type: "toggleFlag", rowType: "Causal reasoning" },
@@ -521,14 +563,17 @@ describe("onboarding wizard", () => {
       });
     });
 
-    it("drops only the replaced screenshot's rows and keeps the other section's edits", () => {
-      const state = onReview(
+    it("drops only the replaced screenshot's rows and keeps the other section's edits", async () => {
+      const current = wizard(await await onReview(
         readRows,
         { type: "editAccuracy", rowType: "Law", text: "60" },
         { type: "editAccuracy", rowType: "Diagram", text: "50" },
         { type: "back" },
-        { type: "readQueued", section: "LR", file: new File(["png"], "b.png", { type: "image/png" }) }, { type: "readStarted", id: 2 },
-      );
+        { type: "readQueued", section: "LR", file: new File(["png"], "b.png", { type: "image/png" }) },
+      ));
+      replyLater();
+      void readWaitingScreenshot(current.state.screenshots, current.dispatch);
+      const state = current.state;
       expect(screenshot(state, "LR")?.read.status).toBe("reading");
       expect(blockedReason(state)).toBe("Add both screenshots to check the values.");
       expect(state.draft?.review.rows.map(({ row }) => row.type)).toEqual(["Law", "Comparative", "Science", "Humanities", "Art"]);
@@ -536,30 +581,27 @@ describe("onboarding wizard", () => {
       expect(boxText(draftOf(state), "Diagram")).toBe("");
     });
 
-    it("asks for both screenshots before Check the values", () => {
-      const lrOnly = run(
+    it("asks for both screenshots before Check the values", async () => {
+      const lrOnly = await play(
         validGoal,
         { type: "continue" },
         pickSaturday,
         { type: "continue" },
-        { type: "readQueued", section: "LR", file: new File(["png"], "lr.png", { type: "image/png" }) }, { type: "readStarted", id: 0 },
-        { type: "readEnded", section: "LR", id: 0, read: settleAnalyticsRead({ kind: "rows", rows: readRows }, "LR", READ_AT).read },
+        { type: "readQueued", section: "LR", file: new File(["png"], "lr.png", { type: "image/png" }) }, { kind: "rows", rows: readRows },
         { type: "continue" },
       );
       expect(lrOnly.step).toBe("analytics");
       expect(blockedReason(lrOnly)).toBe("Add both screenshots to check the values.");
     });
 
-    it("accepts an RC read with no passage-type percentage and confirms it with 5 empty boxes", () => {
-      const noPercentages = run(
+    it("accepts an RC read with no passage-type percentage and confirms it with 5 empty boxes", async () => {
+      const noPercentages = await play(
         validGoal,
         { type: "continue" },
         pickSaturday,
         { type: "continue" },
-        { type: "readQueued", section: "LR", file: new File(["png"], "lr.png", { type: "image/png" }) }, { type: "readStarted", id: 0 },
-        { type: "readEnded", section: "LR", id: 0, read: settleAnalyticsRead({ kind: "rows", rows: readRows }, "LR", READ_AT).read },
-        { type: "readQueued", section: "RC", file: new File(["png"], "rc.png", { type: "image/png" }) }, { type: "readStarted", id: 1 },
-        { type: "readEnded", section: "RC", id: 1, read: settleAnalyticsRead({ kind: "rows", rows: [], showsPassageTypes: true }, "RC", READ_AT).read },
+        { type: "readQueued", section: "LR", file: new File(["png"], "lr.png", { type: "image/png" }) }, { kind: "rows", rows: readRows },
+        { type: "readQueued", section: "RC", file: new File(["png"], "rc.png", { type: "image/png" }) }, { kind: "rows", rows: [], showsPassageTypes: true },
         { type: "continue" },
         ...tickBoth,
       );
@@ -569,16 +611,14 @@ describe("onboarding wizard", () => {
       expect(confirmSnapshotInput(noPercentages)?.analyticsRows.filter((row) => row.category === "passage" && row.accuracy !== undefined)).toEqual([]);
     });
 
-    it("keeps a passage type the read missed empty, with no error, and blocks only a typed value outside 0 to 100", () => {
-      const withoutArt = run(
+    it("keeps a passage type the read missed empty, with no error, and blocks only a typed value outside 0 to 100", async () => {
+      const withoutArt = await play(
         validGoal,
         { type: "continue" },
         pickSaturday,
         { type: "continue" },
-        { type: "readQueued", section: "LR", file: new File(["png"], "lr.png", { type: "image/png" }) }, { type: "readStarted", id: 0 },
-        { type: "readEnded", section: "LR", id: 0, read: settleAnalyticsRead({ kind: "rows", rows: readRows }, "LR", READ_AT).read },
-        { type: "readQueued", section: "RC", file: new File(["png"], "rc.png", { type: "image/png" }) }, { type: "readStarted", id: 1 },
-        { type: "readEnded", section: "RC", id: 1, read: settleAnalyticsRead({ kind: "rows", rows: passageRows.slice(0, 4), showsPassageTypes: true }, "RC", READ_AT).read },
+        { type: "readQueued", section: "LR", file: new File(["png"], "lr.png", { type: "image/png" }) }, { kind: "rows", rows: readRows },
+        { type: "readQueued", section: "RC", file: new File(["png"], "rc.png", { type: "image/png" }) }, { kind: "rows", rows: passageRows.slice(0, 4), showsPassageTypes: true },
         { type: "continue" },
         ...tickBoth,
       );
@@ -655,15 +695,14 @@ describe("onboarding wizard", () => {
       { type: "Phenomenon-hypothesis (LR)", category: "restricted", isTopPriority: true, priorityTier: "highest" },
     ];
 
-    function read(...actions: WizardAction[]): WizardState {
-      return run(
+    async function read(...steps: Parameters<typeof play>): Promise<WizardState> {
+      return play(
         validGoal,
         { type: "continue" },
         pickSaturday,
         { type: "continue" },
-        { type: "readQueued", section: "LR", file: new File(["png"], "7sage-analytics.png", { type: "image/png" }) }, { type: "readStarted", id: 0 },
-        { type: "readEnded", section: "LR", id: 0, read: settleAnalyticsRead({ kind: "rows", rows }, "LR", READ_AT).read },
-        ...actions,
+        { type: "readQueued", section: "LR", file: new File(["png"], "7sage-analytics.png", { type: "image/png" }) }, { kind: "rows", rows },
+        ...steps,
       );
     }
 
@@ -671,8 +710,8 @@ describe("onboarding wizard", () => {
       expect(previewDrills(run(validGoal), TODAY)).toBeNull();
     });
 
-    it("shows the engine's first drilling day for the unconfirmed values", () => {
-      const drills = previewDrills(read(), TODAY);
+    it("shows the engine's first drilling day for the unconfirmed values", async () => {
+      const drills = previewDrills(await read(), TODAY);
       const week = generateWeek(
         {
           currentScore: 150,
@@ -700,14 +739,14 @@ describe("onboarding wizard", () => {
       ]);
     });
 
-    it("starts from today, as This week does", () => {
-      const drills = previewDrills(read(), "2026-10-22");
+    it("starts from today, as This week does", async () => {
+      const drills = previewDrills(await read(), "2026-10-22");
 
       expect(drills?.day).toBe("THURSDAY");
     });
 
-    it("follows edits on Review", () => {
-      const edited = read({ type: "continue" }, { type: "editAccuracy", rowType: "Necessary assumption", text: "20" });
+    it("follows edits on Review", async () => {
+      const edited = await read({ type: "continue" }, { type: "editAccuracy", rowType: "Necessary assumption", text: "20" });
 
       expect(previewDrills(edited, TODAY)?.items[1]).toMatchObject({
         label: "Necessary + Sufficient assumption",
@@ -715,7 +754,7 @@ describe("onboarding wizard", () => {
       });
     });
 
-    it("shows each RC line with its first passage type's accuracy, lowest first", () => {
+    it("shows each RC line with its first passage type's accuracy, lowest first", async () => {
       const passages: AnalyticsExtractedRow[] = [
         { type: "Law", category: "passage", accuracy: 58 },
         { type: "Comparative", category: "passage", accuracy: 70 },
@@ -723,10 +762,9 @@ describe("onboarding wizard", () => {
         { type: "Humanities", category: "passage", accuracy: 81 },
         { type: "Art", category: "passage", accuracy: 77 },
       ];
-      const state = read(
+      const state = await read(
         { type: "edit", values: { dailyCapacityMinutes: { ...initialWizardState().values.dailyCapacityMinutes, MONDAY: 480 } } },
-        { type: "readQueued", section: "RC", file: new File(["png"], "rc.png", { type: "image/png" }) }, { type: "readStarted", id: 1 },
-        { type: "readEnded", section: "RC", id: 1, read: settleAnalyticsRead({ kind: "rows", rows: passages, showsPassageTypes: true }, "RC", READ_AT).read },
+        { type: "readQueued", section: "RC", file: new File(["png"], "rc.png", { type: "image/png" }) }, { kind: "rows", rows: passages, showsPassageTypes: true },
       );
       const rc = previewDrills(state, TODAY)?.items.find(({ activity }) => activity.kind === "RC" && !activity.isFullSection);
 
@@ -734,12 +772,12 @@ describe("onboarding wizard", () => {
       expect(rc?.detail).toEqual({ kind: "accuracy", text: "58%" });
     });
 
-    it("marks a ticked priority flag on its drill", () => {
+    it("marks a ticked priority flag on its drill", async () => {
       const longMonday: WizardAction = {
         type: "edit",
         values: { dailyCapacityMinutes: { ...initialWizardState().values.dailyCapacityMinutes, MONDAY: 480 } },
       };
-      const flagged = previewDrills(read(longMonday), TODAY)?.items.find(({ label }) => label === "Phenomenon-hypothesis (LR)");
+      const flagged = previewDrills(await read(longMonday), TODAY)?.items.find(({ label }) => label === "Phenomenon-hypothesis (LR)");
 
       expect(flagged?.detail).toEqual({ kind: "flag", tier: "highest" });
     });
@@ -790,16 +828,14 @@ describe("onboarding draft across a reload", () => {
     expect(blockedReason(restored!)).toBe(blockedReason(typed));
   });
 
-  it("sends a student who read screenshots back to Analytics with no screenshots", () => {
-    const review = run(
+  it("sends a student who read screenshots back to Analytics with no screenshots", async () => {
+    const review = await play(
       validGoal,
       { type: "continue" },
       pickSaturday,
       { type: "continue" },
-      { type: "readQueued", section: "LR", file: png("lr.png") }, { type: "readStarted", id: 0 },
-      { type: "readEnded", section: "LR", id: 0, read: settleAnalyticsRead({ kind: "rows", rows: [{ type: "Diagram", category: "regular", accuracy: 64 }] }, "LR", READ_AT).read },
-      { type: "readQueued", section: "RC", file: png("rc.png") }, { type: "readStarted", id: 1 },
-      { type: "readEnded", section: "RC", id: 1, read: settleAnalyticsRead({ kind: "rows", rows: [{ type: "Law", category: "passage", accuracy: 58 }], showsPassageTypes: true }, "RC", READ_AT).read },
+      { type: "readQueued", section: "LR", file: png("lr.png") }, { kind: "rows", rows: [{ type: "Diagram", category: "regular", accuracy: 64 }] },
+      { type: "readQueued", section: "RC", file: png("rc.png") }, { kind: "rows", rows: [{ type: "Law", category: "passage", accuracy: 58 }], showsPassageTypes: true },
       { type: "continue" },
     );
     expect(review.step).toBe("review");
