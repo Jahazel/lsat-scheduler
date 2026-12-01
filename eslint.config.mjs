@@ -110,6 +110,11 @@ const DOM_WALK = {
   message: DOM_WALK_TEST,
 };
 
+const NEXT_WEEK_OPTIONS = {
+  selector: "ObjectExpression > Property[key.name=/^(priorWeekPracticeTestReviewMinutes|priorSchedules)$/]:not([value.type='MemberExpression'][value.property.name=/^(priorWeekPracticeTestReviewMinutes|priorSchedules)$/])",
+  message: "Build the engine's next-week options with nextWeekOptions from @/lib/nextWeekInputs, so every path carries last week's practice test and history the same way.",
+};
+
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
@@ -156,16 +161,13 @@ const eslintConfig = defineConfig([
     files: ["src/**/*.{ts,tsx}"],
     ignores: ["src/**/*.test.{ts,tsx}", "src/lib/nextWeekInputs.ts"],
     rules: {
-      "no-restricted-syntax": ["error", ...serverActionShape, {
-        selector: "ObjectExpression > Property[key.name=/^(priorWeekPracticeTestReviewMinutes|priorSchedules)$/]:not([value.type='MemberExpression'][value.property.name=/^(priorWeekPracticeTestReviewMinutes|priorSchedules)$/])",
-        message: "Build the engine's next-week options with nextWeekOptions from @/lib/nextWeekInputs, so every path carries last week's practice test and history the same way.",
-      }],
+      "no-restricted-syntax": ["error", ...serverActionShape, NEXT_WEEK_OPTIONS],
     },
   },
   {
     files: ["src/**/*.{ts,tsx}"],
     ignores: ["src/**/*.test.{ts,tsx}"],
-    plugins:{ drillmap: { rules: { "call-actions-through-adapter": callActionsThroughAdapter } } },
+    plugins: { drillmap: { rules: { "call-actions-through-adapter": callActionsThroughAdapter } } },
     rules: {
       "drillmap/call-actions-through-adapter": "error",
     },
@@ -194,6 +196,7 @@ const eslintConfig = defineConfig([
     rules: {
       "no-restricted-syntax": [
         "error",
+        NEXT_WEEK_OPTIONS,
         {
           selector: "ExportNamedDeclaration > :not(FunctionDeclaration, TSTypeAliasDeclaration, TSInterfaceDeclaration)",
           message: "Export each Route Handler as an async function, so the rule below can check it (rule 29).",
