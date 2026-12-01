@@ -141,8 +141,31 @@ const eslintConfig = defineConfig([
   },
   {
     files: ["src/**/*.{ts,tsx}"],
+    ignores: ["src/**/*.test.{ts,tsx}", "src/lib/screenshotReadQueue.ts"],
+    rules: {
+      "no-restricted-imports": ["error", {
+        patterns: [{
+          group: ["**/screenshotUpload"],
+          importNames: ["extractScreenshot", "extractPracticeTestScreenshot"],
+          message: "Read a screenshot through readScreenshot from @/lib/screenshotReadQueue, so every screen settles the reply the same way.",
+        }],
+      }],
+    },
+  },
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: ["src/**/*.test.{ts,tsx}", "src/lib/nextWeekInputs.ts"],
+    rules: {
+      "no-restricted-syntax": ["error", ...serverActionShape, {
+        selector: "ObjectExpression > Property[key.name=/^(priorWeekPracticeTestReviewMinutes|priorSchedules)$/]:not([value.type='MemberExpression'][value.property.name=/^(priorWeekPracticeTestReviewMinutes|priorSchedules)$/])",
+        message: "Build the engine's next-week options with nextWeekOptions from @/lib/nextWeekInputs, so every path carries last week's practice test and history the same way.",
+      }],
+    },
+  },
+  {
+    files: ["src/**/*.{ts,tsx}"],
     ignores: ["src/**/*.test.{ts,tsx}"],
-    plugins: { drillmap: { rules: { "call-actions-through-adapter": callActionsThroughAdapter } } },
+    plugins:{ drillmap: { rules: { "call-actions-through-adapter": callActionsThroughAdapter } } },
     rules: {
       "drillmap/call-actions-through-adapter": "error",
     },
