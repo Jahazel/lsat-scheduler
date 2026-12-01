@@ -8,7 +8,7 @@ import { createApprovedAnalyticsSnapshot, listApprovedAnalyticsSnapshots } from 
 import { prepareApprovedSnapshot, snapshotWeekOptions } from "../../src/lib/analyticsSnapshots";
 import { studentSideClock } from "../../src/lib/studentClock";
 import { summarizeAnalyticsRows } from "../../src/lib/analytics";
-import { analyticsTrend } from "../../src/lib/currentWeeklySchedule";
+import { performanceTrend } from "../../src/lib/nextWeekInputs";
 import type { Student } from "../../src/lib/types";
 import { POST as extract } from "../../src/app/api/analytics/extract/route";
 import { png, screenshotRequest } from "../../src/lib/screenshotFixtures/files";
@@ -98,7 +98,7 @@ it("reads one student's three newest approved snapshots for the Performance tren
   await approve(b.saved.id, confirmed({ lrAccuracyByType: { Strengthen: 0.99 }, lrTopPriorityLogicTypes: [] }));
   const snapshots = await listApprovedAnalyticsSnapshots(a.saved.id);
   expect(snapshots.map((snapshot) => snapshot.lrAccuracyByType.Strengthen)).toEqual([0.8, 0.6, 0.4, 0.1]);
-  expect(analyticsTrend(snapshots, "2026-10-12").lrAccuracyByType.Strengthen).toBeCloseTo(0.7);
+  expect(performanceTrend(snapshots, "2026-10-12").analytics.lrAccuracyByType.Strengthen).toBeCloseTo(0.7);
 });
 it("reads a snapshot approved before RC analytics without RC accuracy", async () => {
   const { saved } = await student("before-rc@example.test");
@@ -108,7 +108,7 @@ it("reads a snapshot approved before RC analytics without RC accuracy", async ()
   const [snapshot] = await listApprovedAnalyticsSnapshots(saved.id);
   expect(snapshot.lrAccuracyByType).toEqual({ Strengthen: 0.7 });
   expect(snapshot).not.toHaveProperty("rcAccuracyByType");
-  expect(analyticsTrend([snapshot], "2026-10-05").rcAccuracyByType).toBeUndefined();
+  expect(performanceTrend([snapshot], "2026-10-05").analytics.rcAccuracyByType).toBeUndefined();
 });
 
 it("resets only the admin's test snapshots and keeps the other student's approved snapshots", async () => {

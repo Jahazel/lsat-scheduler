@@ -1,10 +1,9 @@
 import { DAY_ORDER, generateWeek, type WeekShapeOptions } from "./engine";
 import type { ApprovedPracticeTestResult } from "./practiceTestResult";
 import { mayStartWeeklyUpload, type PlanStatus } from "./planStatus";
-import { nextWeekOptions, TREND_WINDOW, weightedTrend } from "./nextWeekInputs";
+import { newestApprovedSnapshots, nextWeekOptions, performanceTrend } from "./nextWeekInputs";
 import { isoDateInWeek, unscheduledDaySentence } from "./scheduleReasonText";
 import type {
-  AnalyticsTrend,
   Activity,
   ApprovedAnalyticsSnapshot,
   DayOfWeek,
@@ -119,14 +118,6 @@ export function currentDayInTimezone(now: Date, timezone: string): DayOfWeek {
   return DAY_ORDER[dayOfWeek === 0 ? 6 : dayOfWeek - 1];
 }
 
-export function newestApprovedSnapshots(snapshots: ApprovedAnalyticsSnapshot[]) {
-  return [...snapshots].sort((a, b) => b.approvedAt.localeCompare(a.approvedAt) || a.id.localeCompare(b.id));
-}
-
-export function analyticsTrend(snapshots: ApprovedAnalyticsSnapshot[], weekOf: string): AnalyticsTrend {
-  return weightedTrend(newestApprovedSnapshots(snapshots), weekOf);
-}
-
 export function generateRemainingWeek(
   student: Student,
   analytics: PlanningAnalytics,
@@ -201,12 +192,12 @@ async function buildAndSaveWeek(
 ) {
   const [latestSnapshot] = newestApprovedSnapshots(approvedForWeek(eligibleSnapshots, weekStartDate, input.timezone));
   if (!latestSnapshot) return null;
-  const snapshots = newestApprovedSnapshots(approvedUpToWeek(eligibleSnapshots, weekStartDate, input.timezone)).slice(0, TREND_WINDOW);
+  const { analytics, sourceSnapshotIds } = performanceTrend(
+    approvedUpToWeek(eligibleSnapshots, weekStartDate, input.timezone), weekStartDate);
   const [practiceTest] = approvedForWeek(await input.practiceTestResults.listForStudent(input.studentId), weekStartDate, input.timezone)
     .filter((result) => new Date(result.approvedAt) >= new Date(latestSnapshot.approvedAt))
     .sort((a, b) => b.approvedAt.localeCompare(a.approvedAt) || a.id.localeCompare(b.id));
 
-  const analytics = weightedTrend(snapshots, weekStartDate);
   const history = await input.weeklySchedules.listBeforeWeek(input.studentId, weekStartDate);
   const options = nextWeekOptions({
     weekOf: weekStartDate, saved: history, missedStemTypeCounts: practiceTest?.missedStemTypeCounts,
@@ -218,7 +209,7 @@ async function buildAndSaveWeek(
     weekStartDate,
     generatedAt: input.now().toISOString(),
     schedule,
-    sourceSnapshotIds: snapshots.map((snapshot) => snapshot.id),
+    sourceSnapshotIds,
     generationInputs: {
       student: input.student,
       timezone: input.timezone,

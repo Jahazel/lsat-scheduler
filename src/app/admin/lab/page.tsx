@@ -2,7 +2,8 @@ import { PageArrival } from "@/components/PagePlaceholder";
 import { PageCue } from "@/components/SiteMotion";
 import { PAGE_COLUMN, cx } from "@/components/ui/classes";
 import { listApprovedAnalyticsSnapshots } from "@/lib/analyticsSnapshotRepository";
-import { analyticsTrend, currentWeekInTimezone, localDateInTimezone, newestApprovedSnapshots } from "@/lib/currentWeeklySchedule";
+import { currentWeekInTimezone, localDateInTimezone } from "@/lib/currentWeeklySchedule";
+import { newestApprovedSnapshots, performanceTrend } from "@/lib/nextWeekInputs";
 import { readScanningOff } from "@/lib/scanSpending";
 import { SCHEDULE_TIMEZONE } from "@/lib/scheduleTimezone";
 import { copiedInputs, presetInputs, readLabLink, type CopiedStudent, type LabInputs } from "@/lib/scheduleLab";
@@ -21,7 +22,7 @@ async function copyStudent(id: string, thisWeek: string) {
     id: record.id,
     name: displayName(record) ?? record.email,
     uploadedOn: newest ? localDateInTimezone(new Date(newest.approvedAt), SCHEDULE_TIMEZONE) : null,
-    trend: snapshots.length > 0 ? analyticsTrend(snapshots, thisWeek) : null,
+    trend: snapshots.length > 0 ? performanceTrend(snapshots, thisWeek).analytics : null,
   };
   return { record, copied };
 }

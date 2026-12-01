@@ -1,9 +1,11 @@
 import type { WeekShapeOptions } from "./engine";
 import { isoDateInWeek } from "./scheduleReasonText";
-import type { AnalyticsSnapshot, AnalyticsTrend, PersistedWeeklySchedule, RCType, WeeklySchedule } from "./types";
+import type {
+  AnalyticsSnapshot, AnalyticsTrend, ApprovedAnalyticsSnapshot, PersistedWeeklySchedule, RCType, WeeklySchedule,
+} from "./types";
 
 const TREND_WEIGHTS = [0.6, 0.3, 0.1];
-export const TREND_WINDOW = TREND_WEIGHTS.length;
+const TREND_WINDOW = TREND_WEIGHTS.length;
 
 export type SavedWeek = Pick<PersistedWeeklySchedule, "weekStartDate" | "schedule">;
 
@@ -54,4 +56,27 @@ export function weightedTrend(newestFirst: Omit<AnalyticsSnapshot, "weekOf">[], 
     ...(Object.keys(rcAccuracyByType).length > 0 && { rcAccuracyByType }),
     rcTypesInNewestSnapshot: Object.keys(window[0].rcAccuracyByType ?? {}) as RCType[],
   };
+}
+
+export function newestApprovedSnapshots<Snapshot extends Pick<ApprovedAnalyticsSnapshot, "id" | "approvedAt">>(
+  snapshots: Snapshot[],
+): Snapshot[] {
+  return [...snapshots].sort((a, b) => b.approvedAt.localeCompare(a.approvedAt) || a.id.localeCompare(b.id));
+}
+
+export function performanceTrend(approved: ApprovedAnalyticsSnapshot[], weekOf: string) {
+  const window = newestApprovedSnapshots(approved).slice(0, TREND_WINDOW);
+  return { analytics: weightedTrend(window, weekOf), sourceSnapshotIds: window.map((snapshot) => snapshot.id) };
+}
+
+export function snapshotsBesideNewRead<Snapshot extends ApprovedAnalyticsSnapshot>(approved: Snapshot[]): Snapshot[] {
+  return newestApprovedSnapshots(approved).slice(0, TREND_WINDOW - 1);
+}
+
+export function performanceTrendWithNewRead(
+  read: Omit<AnalyticsSnapshot, "weekOf">,
+  approved: ApprovedAnalyticsSnapshot[],
+  weekOf: string,
+): AnalyticsTrend {
+  return weightedTrend([read, ...snapshotsBesideNewRead(approved)], weekOf);
 }
