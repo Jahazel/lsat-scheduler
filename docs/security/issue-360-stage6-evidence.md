@@ -8,6 +8,8 @@ It approves no release, exception, or launch. No launch checklist row passes bec
 `scripts/issue-360-copy-run-wizard.sh` (run tag `t11180132`), and the agent recorded each result below. The
 [first promotion exception](release-gate.md) names this run and ends on November 30, 2026.
 
+The wizard script is retired; `scripts/stage7-wizard-lib.sh` replaced it. Commit `0d56c01` is the last one that has it.
+
 ## Words in this file
 
 - **Copy**: the copy of the site, its own Vercel project and Neon project. The real site does not change in this run.

@@ -145,7 +145,9 @@ shapes. `source_snapshot_ids` is a UUID array of reference data, with no foreign
 keys. A schedule keeps the analytics it used inside `generation_inputs`.
 Deleting a source Analytics snapshot leaves that saved history intact.
 
-Analytics snapshots retain their approval, extraction, and confirmation facts.
+Analytics snapshots retain their approval, extraction, and confirmation facts,
+and `score`, the current score the student gave with that upload. `score` is
+null on snapshots saved before the column existed.
 Every snapshot in Postgres is approved, so there is no status or legacy column.
 Legacy records stayed in the old MongoDB database, which the app no longer reads.
 
