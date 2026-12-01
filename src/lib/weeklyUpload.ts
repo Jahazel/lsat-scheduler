@@ -4,10 +4,10 @@ import {
   checkApprovalTimes, prepareApprovedSnapshot, SnapshotApprovalError, snapshotWeekOptions, summarizeApprovedRows,
 } from "./analyticsSnapshots";
 import {
-  approvedForWeek, currentDayInTimezone, currentWeekInTimezone, newestApprovedSnapshots, uploadWeekOf,
+  approvedForWeek, currentDayInTimezone, currentWeekInTimezone, uploadWeekOf,
 } from "./currentWeeklySchedule";
 import { DAY_ORDER } from "./engine";
-import { TREND_WINDOW } from "./nextWeekInputs";
+import { snapshotsBesideNewRead } from "./nextWeekInputs";
 import { reviewPracticeTest, type SectionReview } from "./practiceTestResult";
 import type { ScanningOff } from "./scanSpending";
 import { isoDateInWeek } from "./scheduleReasonText";
@@ -51,8 +51,7 @@ export function openWeeklyUpload({ clock, student, schedules, snapshots }: {
   return {
     ...basis,
     student,
-    priorSnapshots: newestApprovedSnapshots(snapshots)
-      .slice(0, TREND_WINDOW - 1)
+    priorSnapshots: snapshotsBesideNewRead(snapshots)
       .map(({ id, approvedAt, weekOf, lrAccuracyByType, lrTopPriorityLogicTypes, rcAccuracyByType }) =>
         ({ id, approvedAt, weekOf, lrAccuracyByType, lrTopPriorityLogicTypes, ...(rcAccuracyByType && { rcAccuracyByType }) })),
     savedWeeks: schedules.map(({ weekStartDate, schedule }) => ({ weekStartDate, schedule })),
