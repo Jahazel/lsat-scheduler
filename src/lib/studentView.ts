@@ -3,6 +3,7 @@ import { listApprovedAnalyticsSnapshots, listStudentIdsWithApprovedAnalytics } f
 import { loadAccountPlan, loadAccountPlans } from "./billingRepository";
 import { currentWeekInTimezone } from "./currentWeeklySchedule";
 import { studentsWhoseWeekIsHeld } from "./heldWeek";
+import { isHeldWeek } from "./planStatus";
 import { loadPastWeeks } from "./pastWeeks";
 import { loadReadOnlyCurrentWeek } from "./readOnlyCurrentWeekSchedule";
 import { SCHEDULE_TIMEZONE } from "./scheduleTimezone";
@@ -25,12 +26,14 @@ export async function loadStudentView(id: string, now: Date, requestedPastWeek?:
     listApprovedAnalyticsSnapshots(record.id),
     listPracticeTestsByWeek(record.id),
   ]);
+  const isHeld = (weekStartDate: string) => isHeldWeek(plan.record, weekStartDate);
   const [pastWeeks, thisWeek] = await Promise.all([
-    loadPastWeeks({ studentId: record.id, thisWeekStart, requestedWeek: requestedPastWeek }),
+    loadPastWeeks({ studentId: record.id, isHeld, thisWeekStart, requestedWeek: requestedPastWeek }),
     loadReadOnlyCurrentWeek({
       ...postgresCurrentWeekRepositories,
       activityCheckIns: postgresActivityCheckIns,
       studentId: record.id,
+      isHeld,
       timezone: SCHEDULE_TIMEZONE,
       now: () => now,
     }),

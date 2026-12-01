@@ -1,5 +1,4 @@
 import { approvedForWeek, currentWeekInTimezone, isUploadWeekend } from "./currentWeeklySchedule";
-import { isWeekHeld } from "./heldWeek";
 import { isoDateInWeek } from "./scheduleReasonText";
 import type { ActivityCheckIn, ApprovedAnalyticsSnapshot, PersistedWeeklySchedule } from "./types";
 
@@ -17,6 +16,7 @@ interface ReadOnlyCurrentWeekRepositories {
 
 interface LoadReadOnlyCurrentWeekInput extends ReadOnlyCurrentWeekRepositories {
   studentId: string;
+  isHeld: (weekStartDate: string) => boolean;
   timezone: string;
   now: () => Date;
 }
@@ -35,7 +35,7 @@ export async function loadReadOnlyCurrentWeek(input: LoadReadOnlyCurrentWeekInpu
   const weekStartDate = currentWeekInTimezone(input.now(), input.timezone);
   const schedule = await input.weeklySchedules.findByStudentAndWeek(input.studentId, weekStartDate);
   if (schedule) {
-    if (await isWeekHeld(input.studentId, weekStartDate)) return { kind: "held_week" };
+    if (input.isHeld(weekStartDate)) return { kind: "held_week" };
     return {
       kind: "schedule",
       schedule,

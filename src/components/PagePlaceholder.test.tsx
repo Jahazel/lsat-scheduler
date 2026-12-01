@@ -105,6 +105,15 @@ describe("page placeholder", () => {
     expect(document.body.textContent).toBe("Your plan for this week");
   });
 
+  it("shows the page and announces it in a browser with no Element.animate", () => {
+    delete (Element.prototype as Partial<Element>).animate;
+    const { unmount } = render(<><Page /><PageArrival page="Progress" look="fade" /></>);
+    expect(screen.getByText("Monday")).toBeTruthy();
+    act(() => vi.advanceTimersToNextFrame());
+    expect(screen.getAllByRole("status").map((status) => status.textContent)).toEqual(["This week loaded", "Progress loaded"]);
+    unmount();
+  });
+
   it("shows no shapes for a page that is ready within 150 ms, and still rises the page in", async () => {
     const { rerender } = render(<Loading />);
     act(() => vi.advanceTimersByTime(100));
