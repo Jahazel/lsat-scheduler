@@ -26,8 +26,8 @@ export default async function ProgressPage({
   if (!student) redirect("/onboarding");
 
   const thisWeekStart = currentWeekInTimezone(await studentSideNow(session.user), SCHEDULE_TIMEZONE);
-  const { status, record } = await loadChosenPlan(session.user.id);
-  const { route } = await loadPastWeeks({ studentId: student.id, plan: record, thisWeekStart, requestedWeek });
+  const { status } = await loadChosenPlan(session.user.id);
+  const { route } = await loadPastWeeks({ studentId: student.id, thisWeekStart, requestedWeek });
 
   const lapsedNote = status.kind === "lapsed" && planProblemNote(status);
 
