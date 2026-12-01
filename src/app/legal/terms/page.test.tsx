@@ -129,9 +129,10 @@ describe("Terms page", () => {
     expect(new Set(hrefs("privacy@drillmap.xyz"))).toEqual(new Set(["mailto:privacy@drillmap.xyz"]));
   });
 
-  it("marks the governing state as the only open gap", () => {
+  it("names California as the governing state and leaves no open gap", () => {
     const text = pageText();
-    expect(text.match(/\[[^\]]*\]/g)).toEqual(["[state to be set before launch]"]);
+    expect(text).toContain("The laws of the State of California govern these Terms");
+    expect(text.match(/\[[^\]]*\]/g)).toBeNull();
     expect(text).not.toMatch(/placeholder/i);
   });
 
