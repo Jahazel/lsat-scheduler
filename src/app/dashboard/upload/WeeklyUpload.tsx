@@ -20,7 +20,7 @@ import {
   reviewPracticeTest, type HiddenPick, type PracticeTestProblem, type PracticeTestResult, type SectionReading, type SectionReview,
 } from "@/lib/practiceTestResult";
 import {
-  addFile, emptyReadQueue, endRead, moveFiles, nextRead, readMessage, readScreenshot, removeFile, slotFile, slotFiles, startRead,
+  addFile, emptyReadQueue, moveFiles, readMessage, readNextScreenshot, removeFile, slotFile, slotFiles,
   type FileRead, type QueuedFile, type ReadQueue, type ScreenshotReads,
 } from "@/lib/screenshotReadQueue";
 import {
@@ -121,21 +121,15 @@ export default function WeeklyUpload({ basis, initialScore, scanningOff: serverS
     });
 
   useEffect(() => {
-    async function read(upload: QueuedFile<ScreenshotReads>) {
-      setReads((current) => startRead(current, upload.id));
-      const settled = await readScreenshot(upload.file, upload.slot);
-      setReads((current) => endRead(current, upload.id, settled.read));
+    void readNextScreenshot(reads, READ_ORDER, setReads)?.then(({ file, settled }) => {
       if (!settled.scanningOff) return;
-      if (upload.slot === "section") {
+      if (file.slot === "section") {
         setScanningOff((current) => ({ ...current, "practice-test-section": true }));
         return;
       }
       setScanningOff({ analytics: true, "practice-test-section": true });
       setInput("typed");
-    }
-
-    const next = nextRead(reads, READ_ORDER);
-    if (next) void read(next);
+    });
   }, [reads]);
 
   const queued = started ? "waiting" : "added";
