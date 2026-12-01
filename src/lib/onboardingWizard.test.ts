@@ -317,6 +317,21 @@ describe("onboarding wizard", () => {
     expect(screenshot(ended, "RC")).toMatchObject({ read: { status: "refused", message, tryAgain: false }, file: rc });
   });
 
+  it("moves the analytics step to typed entry when a read comes back scanning-off", async () => {
+    const message = "Scanning is off right now. Enter your analytics by hand.";
+
+    const off = await play(
+      validGoal, { type: "continue" }, pickSaturday, { type: "continue" },
+      { type: "readQueued", section: "LR", file: new File(["png"], "lr.png", { type: "image/png" }) },
+      { kind: "refused", refused: "scanning-off", message },
+    );
+
+    expect(off).toMatchObject({ step: "analytics", analyticsInput: "typed", scanningOff: true });
+    expect(screenshot(off, "LR")?.read).toEqual({ status: "refused", message, tryAgain: false });
+    expect(off.typedDraft?.review.extraction).toEqual({ source: "manual_entry", extractedAt: READ_AT.toISOString() });
+    expect(blockedReason(off)).toBe("Add a Logical Reasoning type to continue.");
+  });
+
   it("returns to the drop zone with the server's message when it rejects the file", async () => {
     const file = new File(["png"], "huge.png", { type: "image/png" });
     const message = "That file is 4.2 MB. Choose one that is 4 MB or less.";

@@ -87,7 +87,7 @@ export default function OnboardingWizard({
   onSave,
 }: OnboardingWizardProps) {
   const [state, dispatch] = useReducer(wizardReducer, scanningOff, (off) => off
-    ? wizardReducer(initialWizardState(), { type: "chooseInput", input: "typed", at: new Date() })
+    ? wizardReducer(initialWizardState(), { type: "scanningTurnedOff", at: new Date() })
     : initialWizardState());
   useOnboardingDraft(accountId, state, dispatch, scanningOff);
   const draft = activeDraft(state);
@@ -155,7 +155,7 @@ export default function OnboardingWizard({
             {saved ? <WeekReveal saved={saved} today={today} testMonths={goalTestDateOptions} /> : <>
             {state.step === "goal" && <GoalStep state={state} dispatch={send} firstName={firstName} goalTestDateOptions={goalTestDateOptions} today={today} />}
             {state.step === "week" && <WeekStep state={state} dispatch={send} />}
-            {state.step === "analytics" && <AnalyticsStep state={state} scanningOff={scanningOff} dispatch={send} onFile={addScreenshot} />}
+            {state.step === "analytics" && <AnalyticsStep state={state} dispatch={send} onFile={addScreenshot} />}
             {state.step === "review" && draft && <ReviewStep state={state} draft={draft} dispatch={send} />}
             </>}
           </div>
@@ -398,16 +398,14 @@ function WeekStep({ state, dispatch }: { state: WizardState; dispatch: Dispatch 
 
 function AnalyticsStep({
   state,
-  scanningOff,
   dispatch,
   onFile,
 }: {
   state: WizardState;
-  scanningOff: boolean;
   dispatch: Dispatch;
   onFile: (section: AnalyticsSection, file: File) => void;
 }) {
-  const { typedDraft } = state;
+  const { typedDraft, scanningOff } = state;
   const typed = state.analyticsInput === "typed";
 
   return (
