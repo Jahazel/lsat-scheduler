@@ -22,7 +22,7 @@ import { DAY_ORDER, generateWeek } from "./engine";
 import { formatDuration } from "./formatDuration";
 import { mockRules } from "./mockData";
 import {
-  addFile, emptyReadQueue, endRead, removeFile, slotFile, startRead,
+  addFile, emptyReadQueue, readNextScreenshot, removeFile, slotFile,
   type AnalyticsReading, type FileRead, type QueuedFile, type ReadQueue,
 } from "./screenshotReadQueue";
 import {
@@ -105,7 +105,7 @@ export type WizardAction =
   | { type: "back" }
   | { type: "screenshotRejected"; section: AnalyticsSection; message: string }
   | { type: "readQueued"; section: AnalyticsSection; file: File }
-  | { type: "readStarted"; id: number }
+  | { type: "screenshotsChanged"; change: (screenshots: ReadQueue<ScreenshotReads>) => ReadQueue<ScreenshotReads> }
   | { type: "readEnded"; section: AnalyticsSection; id: number; read: FileRead<AnalyticsReading> }
   | { type: "chooseInput"; input: AnalyticsInput; at: Date }
   | { type: "scanningTurnedOff"; at: Date }
@@ -382,18 +382,25 @@ function readQueued(state: WizardState, section: AnalyticsSection, file: File): 
 }
 
 function readEnded(state: WizardState, section: AnalyticsSection, id: number, read: FileRead<AnalyticsReading>): WizardState {
-  const screenshots = endRead(state.screenshots, id, read);
-  if (screenshot(state, section)?.id !== id) return { ...state, screenshots };
+  if (screenshot(state, section)?.id !== id) return state;
   switch (read.status) {
     case "read": {
       const review = readSection(state.draft?.review ?? null, section, read.value.rows, { source: "7sage_screenshot", extractedAt: read.value.at });
-      return { ...state, screenshots, draft: { ...startDraft(review), ...state.draft, review } };
+      return { ...state, draft: { ...startDraft(review), ...state.draft, review } };
     }
     case "rejected":
-      return { ...state, screenshots: removeFile(screenshots, id), rejections: { ...state.rejections, [section]: read.message } };
+      return { ...state, screenshots: removeFile(state.screenshots, id), rejections: { ...state.rejections, [section]: read.message } };
     default:
-      return { ...state, screenshots };
+      return state;
   }
+}
+
+export function readWaitingScreenshot(screenshots: WizardState["screenshots"], dispatch: (action: WizardAction) => void): Promise<void> | undefined {
+  return readNextScreenshot(screenshots, SECTIONS, (change) => dispatch({ type: "screenshotsChanged", change }))
+    ?.then(({ file, settled }) => {
+      dispatch({ type: "readEnded", section: file.slot, id: file.id, read: settled.read });
+      if (settled.scanningOff) dispatch({ type: "scanningTurnedOff", at: new Date() });
+    });
 }
 
 function updateDraft(state: WizardState, update: (draft: ReviewDraft) => ReviewDraft): WizardState {
@@ -403,7 +410,7 @@ function updateDraft(state: WizardState, update: (draft: ReviewDraft) => ReviewD
 
 export function wizardReducer(state: WizardState, action: WizardAction): WizardState {
   if (savedAnswers(state)) return state;
-  if (state.save === "saving" && !["saveFailed", "saveEnded", "saveRefused", "saved", "readStarted", "readEnded", "scanningTurnedOff"].includes(action.type)) return state;
+  if (state.save === "saving" && !["saveFailed", "saveEnded", "saveRefused", "saved", "screenshotsChanged", "readEnded", "scanningTurnedOff"].includes(action.type)) return state;
   switch (action.type) {
     case "edit":
       return { ...state, values: { ...state.values, ...action.values } };
@@ -435,8 +442,8 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
       return { ...state, rejections: { ...state.rejections, [action.section]: action.message } };
     case "readQueued":
       return readQueued(state, action.section, action.file);
-    case "readStarted":
-      return { ...state, screenshots: startRead(state.screenshots, action.id) };
+    case "screenshotsChanged":
+      return { ...state, screenshots: action.change(state.screenshots) };
     case "readEnded":
       return readEnded(state, action.section, action.id, action.read);
     case "chooseInput":

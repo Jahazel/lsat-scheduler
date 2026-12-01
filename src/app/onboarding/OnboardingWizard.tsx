@@ -32,6 +32,7 @@ import {
   profileWithAttempts,
   scoreMessages,
   previewDrills,
+  readWaitingScreenshot,
   saveRefusal,
   savedAnswers,
   screenshot,
@@ -42,7 +43,6 @@ import {
   type WizardAction,
   type WizardState,
 } from "@/lib/onboardingWizard";
-import { nextRead, readScreenshot } from "@/lib/screenshotReadQueue";
 import { SCREENSHOT_LIMITS, SCREENSHOT_NOTICE, checkScreenshotType } from "@/lib/screenshotUpload";
 import type { AnalyticsSection } from "@/lib/types";
 import { slideStep } from "@/lib/pageMotion";
@@ -106,13 +106,7 @@ export default function OnboardingWizard({
   }
 
   useEffect(() => {
-    const next = nextRead(screenshots, SECTIONS);
-    if (!next) return;
-    dispatch({ type: "readStarted", id: next.id });
-    void readScreenshot(next.file, next.slot).then(({ read, scanningOff: turnedOff }) => {
-      dispatch({ type: "readEnded", section: next.slot, id: next.id, read });
-      if (turnedOff) dispatch({ type: "scanningTurnedOff", at: new Date() });
-    });
+    void readWaitingScreenshot(screenshots, dispatch);
   }, [screenshots]);
 
   function addScreenshot(section: AnalyticsSection, file: File) {

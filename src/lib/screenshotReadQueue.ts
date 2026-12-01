@@ -59,17 +59,17 @@ export function moveFiles<M>(queue: ReadQueue<M>, which: (file: QueuedFile<M>) =
   return { ...queue, files: queue.files.map((file) => (which(file) ? { ...file, read: { status } } : file)) };
 }
 
-export function nextRead<M>(queue: ReadQueue<M>, order: readonly (keyof M)[]): QueuedFile<M> | undefined {
+function nextRead<M>(queue: ReadQueue<M>, order: readonly (keyof M)[]): QueuedFile<M> | undefined {
   if (queue.reading !== null) return undefined;
   return order.flatMap((slot) => slotFiles(queue, slot)).find((file) => file.read.status === "waiting");
 }
 
-export function startRead<M>(queue: ReadQueue<M>, id: number): ReadQueue<M> {
+function startRead<M>(queue: ReadQueue<M>, id: number): ReadQueue<M> {
   const files = queue.files.map((file) => (file.id === id ? { ...file, read: { status: "reading" as const } } : file));
   return { ...queue, files, reading: id };
 }
 
-export function endRead<M>(queue: ReadQueue<M>, id: number, read: FileRead<M[keyof M]>): ReadQueue<M> {
+function endRead<M>(queue: ReadQueue<M>, id: number, read: FileRead<M[keyof M]>): ReadQueue<M> {
   const stopsWaiting = read.status === "refused" && !read.tryAgain;
   const files = queue.files.map((file) =>
     file.id === id || (stopsWaiting && file.read.status === "waiting")
@@ -169,4 +169,22 @@ export async function readScreenshot(file: File, slot: ScreenshotSlot, use: Scan
   if (rejection) return wrongType(rejection.message);
   if (slot === "section") return settleSectionRead(await extractPracticeTestScreenshot(file, use));
   return settleAnalyticsRead(await extractScreenshot(file, slot, use), slot, new Date());
+}
+
+type Reads<S extends ScreenshotSlot> = Pick<ScreenshotReads, S>;
+
+export function readNextScreenshot<S extends ScreenshotSlot>(
+  queue: ReadQueue<Reads<S>>,
+  order: readonly S[],
+  apply: (change: (queue: ReadQueue<Reads<S>>) => ReadQueue<Reads<S>>) => void,
+  use?: ScanUse,
+): Promise<{ file: QueuedFile<Reads<S>>; settled: SettledRead<ScreenshotReads[S]> }> | undefined {
+  const file = nextRead(queue, order);
+  if (!file) return undefined;
+  apply((current) => startRead(current, file.id));
+  return readScreenshot(file.file, file.slot, use).then((reply) => {
+    const settled = reply as SettledRead<ScreenshotReads[S]>;
+    apply((current) => endRead(current, file.id, settled.read));
+    return { file, settled };
+  });
 }
