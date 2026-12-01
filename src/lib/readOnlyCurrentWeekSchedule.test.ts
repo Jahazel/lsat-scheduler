@@ -1,7 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
-
-const held = vi.hoisted(() => ({ weeks: [] as string[] }));
-vi.mock("./heldWeek", () => ({ isWeekHeld: async (_studentId: string, week: string) => held.weeks.includes(week) }));
+import { describe, expect, it } from "vitest";
 
 import { adminScheduleStateMessage } from "./adminScheduleState";
 import { loadReadOnlyCurrentWeek } from "./readOnlyCurrentWeekSchedule";
@@ -48,8 +45,8 @@ function repositories({
   savedWeeks?: string[];
   heldWeeks?: string[];
 } = {}) {
-  held.weeks = heldWeeks;
   return {
+    isHeld: (week: string) => heldWeeks.includes(week),
     weeklySchedules: {
       findByStudentAndWeek: async (_studentId: string, week: string) =>
         savedWeeks ? (savedWeeks.includes(week) ? { ...savedSchedule, weekStartDate: week } : null) : schedule,

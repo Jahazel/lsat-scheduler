@@ -10,6 +10,7 @@ import { ProgressScreen } from "./ProgressMotion";
 import ProgressOverview from "./ProgressOverview";
 import { loadChosenPlan } from "@/lib/billingRepository";
 import { planProblemNote } from "@/lib/planNotes";
+import { isHeldWeek } from "@/lib/planStatus";
 import { PlanNotice } from "@/components/PlanNotes";
 
 export default async function ProgressPage({
@@ -26,8 +27,10 @@ export default async function ProgressPage({
   if (!student) redirect("/onboarding");
 
   const thisWeekStart = currentWeekInTimezone(await studentSideNow(session.user), SCHEDULE_TIMEZONE);
-  const { status } = await loadChosenPlan(session.user.id);
-  const { route } = await loadPastWeeks({ studentId: student.id, thisWeekStart, requestedWeek });
+  const { status, record } = await loadChosenPlan(session.user.id);
+  const { route } = await loadPastWeeks({
+    studentId: student.id, isHeld: (weekStartDate) => isHeldWeek(record, weekStartDate), thisWeekStart, requestedWeek,
+  });
 
   const lapsedNote = status.kind === "lapsed" && planProblemNote(status);
 
