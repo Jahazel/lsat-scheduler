@@ -87,7 +87,7 @@ export default function OnboardingWizard({
   onSave,
 }: OnboardingWizardProps) {
   const [state, dispatch] = useReducer(wizardReducer, scanningOff, (off) => off
-    ? wizardReducer(initialWizardState(), { type: "chooseInput", input: "typed", at: new Date() })
+    ? wizardReducer(initialWizardState(), { type: "scanningTurnedOff", at: new Date() })
     : initialWizardState());
   useOnboardingDraft(accountId, state, dispatch, scanningOff);
   const draft = activeDraft(state);
@@ -109,7 +109,10 @@ export default function OnboardingWizard({
     const next = nextRead(screenshots, SECTIONS);
     if (!next) return;
     dispatch({ type: "readStarted", id: next.id });
-    void readScreenshot(next.file, next.slot).then(({ read }) => dispatch({ type: "readEnded", section: next.slot, id: next.id, read }));
+    void readScreenshot(next.file, next.slot).then(({ read, scanningOff: turnedOff }) => {
+      dispatch({ type: "readEnded", section: next.slot, id: next.id, read });
+      if (turnedOff) dispatch({ type: "scanningTurnedOff", at: new Date() });
+    });
   }, [screenshots]);
 
   function addScreenshot(section: AnalyticsSection, file: File) {
@@ -158,7 +161,7 @@ export default function OnboardingWizard({
             {saved ? <WeekReveal saved={saved} today={today} testMonths={goalTestDateOptions} /> : <>
             {state.step === "goal" && <GoalStep state={state} dispatch={send} firstName={firstName} goalTestDateOptions={goalTestDateOptions} today={today} />}
             {state.step === "week" && <WeekStep state={state} dispatch={send} />}
-            {state.step === "analytics" && <AnalyticsStep state={state} scanningOff={scanningOff} dispatch={send} onFile={addScreenshot} />}
+            {state.step === "analytics" && <AnalyticsStep state={state} dispatch={send} onFile={addScreenshot} />}
             {state.step === "review" && draft && <ReviewStep state={state} draft={draft} dispatch={send} />}
             </>}
           </div>
@@ -401,16 +404,14 @@ function WeekStep({ state, dispatch }: { state: WizardState; dispatch: Dispatch 
 
 function AnalyticsStep({
   state,
-  scanningOff,
   dispatch,
   onFile,
 }: {
   state: WizardState;
-  scanningOff: boolean;
   dispatch: Dispatch;
   onFile: (section: AnalyticsSection, file: File) => void;
 }) {
-  const { typedDraft } = state;
+  const { typedDraft, scanningOff } = state;
   const typed = state.analyticsInput === "typed";
 
   return (

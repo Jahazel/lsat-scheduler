@@ -277,6 +277,24 @@ describe("onboarding wizard", () => {
     expect(screenshot(ended, "RC")).toMatchObject({ read: { status: "refused", message, tryAgain: false }, file: rc });
   });
 
+  it("moves the analytics step to typed entry when a read comes back scanning-off", () => {
+    const reading = run(
+      validGoal, { type: "continue" }, pickSaturday, { type: "continue" },
+      { type: "readQueued", section: "LR", file: new File(["png"], "lr.png", { type: "image/png" }) }, { type: "readStarted", id: 0 },
+    );
+    const message = "Scanning is off right now. Enter your analytics by hand.";
+    const ended = wizardReducer(reading, {
+      type: "readEnded", section: "LR", id: 0, read: settleAnalyticsRead({ kind: "refused", refused: "scanning-off", message }, "LR", READ_AT).read,
+    });
+    expect(ended.analyticsInput).toBe("screenshots");
+
+    const off = wizardReducer(ended, { type: "scanningTurnedOff", at: READ_AT });
+
+    expect(off).toMatchObject({ step: "analytics", analyticsInput: "typed", scanningOff: true });
+    expect(off.typedDraft?.review.extraction).toEqual({ source: "manual_entry", extractedAt: READ_AT.toISOString() });
+    expect(blockedReason(off)).toBe("Add a Logical Reasoning type to continue.");
+  });
+
   it("returns to the drop zone with the server's message when it rejects the file", () => {
     const file = new File(["png"], "huge.png", { type: "image/png" });
     const reading = run({ type: "readQueued", section: "LR", file }, { type: "readStarted", id: 0 });
