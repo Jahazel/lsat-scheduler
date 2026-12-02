@@ -219,7 +219,7 @@ async function launch(previous) {
       }
       stopped.push(child.pid ?? null);
     }
-    if (state && (handOff || previous && code !== 0)) {
+    if (state && (handOff || previous && code !== 0 && state.status !== "ready")) {
       save("instance.json", { ...state, status: "restarting" });
       console.log(handOff ? "Stopped the app for restart. The database and scratch folder stay for the new supervisor."
         : `The restart failed. The database and scratch folder stay: fix the cause, then run restart again, or run cleanup.`);
