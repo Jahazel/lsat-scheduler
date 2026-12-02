@@ -3,7 +3,7 @@ import { listApprovedAnalyticsSnapshots, listStudentIdsWithApprovedAnalytics } f
 import { loadAccountPlan, loadAccountPlans } from "./billingRepository";
 import { currentWeekInTimezone } from "./currentWeeklySchedule";
 import { studentsWhoseWeekIsHeld } from "./heldWeek";
-import { isHeldWeek } from "./planStatus";
+import { isHeldWeek, planTag } from "./planStatus";
 import { loadPastWeeks } from "./pastWeeks";
 import { loadReadOnlyCurrentWeek } from "./readOnlyCurrentWeekSchedule";
 import { SCHEDULE_TIMEZONE } from "./scheduleTimezone";
@@ -40,7 +40,7 @@ export async function loadStudentView(id: string, now: Date, requestedPastWeek?:
   ]);
   return {
     student: { ...record, weeklyMinutes: weeklyMinutes(record.dailyCapacityMinutes) },
-    plan: plan.status.kind,
+    plan: planTag(plan.status),
     needsAnalytics: snapshots.length === 0,
     thisWeek,
     pastWeeks,
@@ -68,7 +68,7 @@ export async function listStudentRows(now: Date): Promise<StudentRow[]> {
       id: student.id,
       name: student.name,
       email: student.email,
-      plan: plan?.status.kind ?? "no_plan",
+      plan: plan ? planTag(plan.status) : { kind: "no_plan" },
       needsAnalytics: !analytics.has(student.id),
       thisWeek: !thisWeek.has(student.id) ? "none" : held.has(student.id) ? "held" : "ready",
       weeklyMinutes: weeklyMinutes(student.dailyCapacityMinutes),
