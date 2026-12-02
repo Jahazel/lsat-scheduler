@@ -1,0 +1,92 @@
+import { sql } from "drizzle-orm";
+import type { Session } from "next-auth";
+import { beforeEach, expect, it, vi } from "vitest";
+import { setUpAppTestDatabase } from "./appTestDatabase";
+import { dateInScheduleTimezone } from "../../src/lib/adminTestWorkspace";
+import { emailHash } from "../../src/lib/emailHash";
+import { createStudent } from "../../src/lib/studentRepository";
+import type { Student } from "../../src/lib/types";
+
+const state = vi.hoisted((): { session: Session | null } => ({ session: null }));
+vi.mock("@/auth", () => ({ auth: async () => state.session }));
+vi.mock("next/navigation", () => import("./fakeNavigation"));
+
+import { enterOnboarding, enterStudentPage } from "../../src/lib/studentEntry";
+
+const database = setUpAppTestDatabase();
+beforeEach(async () => {
+  await database.owner.execute(sql`truncate accounts, used_free_weeks cascade`);
+  state.session = null;
+});
+
+const profile: Student = {
+  currentScore: 150, goalScore: 165, goalTestDate: "2027-06-01",
+  preferredPracticeTestDay: "SATURDAY", accommodationMultiplier: 1,
+  dailyCapacityMinutes: { MONDAY: 90, TUESDAY: 60, WEDNESDAY: 90, THURSDAY: 90, FRIDAY: 90, SATURDAY: 90, SUNDAY: 60 },
+};
+
+async function signIn(
+  name: string,
+  { role = "student", student = false, plan = false }: { role?: "student" | "admin"; student?: boolean; plan?: boolean } = {},
+) {
+  const account = await database.createAccountAsOwner({ email: `${name}@example.test`, name, role });
+  if (!account) throw new Error("Account fixture already exists");
+  if (plan) await database.writeBillingRecordAsOwner(account.id);
+  if (student && !(await createStudent(account.id, profile))) throw new Error("Student fixture already exists");
+  state.session = { user: { id: account.id, role, name, email: `${name}@example.test` }, expires: "2099-01-01T00:00:00.000Z" };
+  return account.id;
+}
+
+it("sends a signed-out visitor to login from every entry", async () => {
+  await expect(enterStudentPage({ noPlan: "onboarding" })).rejects.toThrow("redirect:/login");
+  await expect(enterStudentPage({ noPlan: "allow" })).rejects.toThrow("redirect:/login");
+  await expect(enterOnboarding()).rejects.toThrow("redirect:/login");
+});
+
+it("sends an Account with no Student to onboarding, whatever the plan rule", async () => {
+  await signIn("newcomer", { plan: true });
+  await expect(enterStudentPage({ noPlan: "onboarding" })).rejects.toThrow("redirect:/onboarding");
+  await expect(enterStudentPage({ noPlan: "allow" })).rejects.toThrow("redirect:/onboarding");
+});
+
+it("sends a Student with no plan to onboarding only when the page needs a plan", async () => {
+  await database.owner.execute(sql`insert into used_free_weeks (email_hash) values (${emailHash("planless@example.test")})`);
+  await signIn("planless", { student: true });
+  await expect(enterStudentPage({ noPlan: "onboarding" })).rejects.toThrow("redirect:/onboarding");
+  const entry = await enterStudentPage({ noPlan: "allow" });
+  expect(entry.plan.status.kind).toBe("no_plan");
+  expect(entry.student.goalScore).toBe(165);
+});
+
+it("starts a missed free week for a Student whose email never had one", async () => {
+  await signIn("missed", { student: true });
+  expect((await enterStudentPage({ noPlan: "onboarding" })).plan.status.kind).toBe("free_week");
+});
+
+it("returns the signed-in Student, their plan, and the real clock", async () => {
+  const accountId = await signIn("paying", { student: true, plan: true });
+  const before = Date.now();
+  const entry = await enterStudentPage({ noPlan: "onboarding" });
+  expect(entry.session.user.id).toBe(accountId);
+  expect(entry.student).toMatchObject({ currentScore: 150, goalTestDate: "2027-06-01" });
+  expect(entry.plan.status.kind).not.toBe("no_plan");
+  expect(entry.plan.record).toMatchObject({ plan: "weekly", stripeStatus: "active" });
+  expect(entry.clock.simulated).toBe(false);
+  expect(entry.clock.now.getTime()).toBeGreaterThanOrEqual(before);
+});
+
+it("gives an admin the simulated date on the student side", async () => {
+  const accountId = await signIn("tester", { role: "admin", student: true, plan: true });
+  await database.owner.execute(sql`update accounts set simulated_date = '2027-03-08' where id = ${accountId}`);
+  const entry = await enterStudentPage({ noPlan: "onboarding" });
+  expect(entry.clock.simulated).toBe(true);
+  expect(dateInScheduleTimezone(entry.clock.now)).toBe("2027-03-08");
+});
+
+it("lets onboarding in before a Student exists, and returns the Student once one does", async () => {
+  await signIn("starter");
+  expect((await enterOnboarding()).student).toBeNull();
+  await database.owner.execute(sql`truncate accounts cascade`);
+  await signIn("returner", { student: true });
+  expect((await enterOnboarding()).student?.currentScore).toBe(150);
+});
