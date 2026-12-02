@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const script = fileURLToPath(new URL("./local.mjs", import.meta.url));
-const commands = ["launch", "doctor", "seed", "session", "plan", "inspect", "reset-signup-limit", "logs", "restart", "cleanup"];
+const commands = ["launch", "doctor", "seed", "session", "plan", "compare", "inspect", "reset-signup-limit", "logs", "restart", "cleanup"];
 
 function local(...args) {
   const env = { ...process.env };
@@ -67,6 +67,9 @@ describe("local.mjs help", { timeout: 30_000 }, () => {
       ["seed", run, "student"], ["seed", run, "admin", "a@example.test", "--onboarded"],
       ["session", run], ["plan", run, "a@example.test"], ["plan", run, "a@example.test", "cancel"], ["session", run, "a@example.test", "--signed-in-minutes-ago", "ten"],
       ["logs", run, "--from"], ["logs", run, "--from", "abc"],
+      ["seed", run, "history", "a@example.test"], ["seed", run, "history", "a@example.test", "--past-weeks", "0"],
+      ["seed", run, "history", "a@example.test", "--held-week", "2026-11-10"], ["seed", run, "history", "--past-weeks", "2"],
+      ["compare", run], ["compare", run, "dashboard"], ["compare", run, "--as", "/dashboard"], ["compare", run, "--as", "a@example.test"],
       ["doctor"],
     ]) {
       const result = local(...args);

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { spawn, execFileSync } from "node:child_process";
+import { spawn, spawnSync, execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
@@ -9,6 +9,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import { tsImport } from "tsx/esm/api";
 import { serverErrors } from "./appLog.mjs";
+import { historyOptions, pastWeekCopies } from "./history.mjs";
 
 const commands = {
   launch: {
@@ -22,10 +23,11 @@ const commands = {
     example: "doctor \"$VERIFY_RUN_DIR\" > \"$VERIFY_RUN_DIR/doctor.json\"",
   },
   seed: {
-    args: " student|admin <email> [--not-onboarded]",
-    valid: (extra) => ["student", "admin"].includes(extra[0]) && (extra.length === 2 || extra.length === 3 && extra[2] === "--not-onboarded"),
-    does: "Create a fixture Account, onboarded with the feature map's baseline answers unless --not-onboarded.",
-    example: "seed \"$VERIFY_RUN_DIR\" student amy@example.test",
+    args: " student|admin <email> [--not-onboarded]\n       local.mjs seed <run-dir> history <email> [--past-weeks <1-12>] [--held-week <Monday>]",
+    valid: (extra) => ["student", "admin"].includes(extra[0]) && (extra.length === 2 || extra.length === 3 && extra[2] === "--not-onboarded")
+      || extra[0] === "history" && /@/.test(extra[1] ?? "") && historyOptions(extra.slice(2)) !== null,
+    does: "Create a fixture Account, onboarded with the feature map's baseline answers unless --not-onboarded. history gives a student who confirmed a weekly upload past weeks: --past-weeks copies their newest weekly schedule that has started to each earlier Monday, with the first third of its activities done, and --held-week writes a billing record whose free week ends on that Monday with no first payment yet, which holds that week. Prints JSON.",
+    example: "seed \"$VERIFY_RUN_DIR\" history amy@example.test --past-weeks 2 --held-week 2026-11-09",
   },
   session: {
     args: " <email> [--signed-in-minutes-ago <minutes>]",
@@ -37,6 +39,12 @@ const commands = {
     args: " <email> start|end-free-week|pay|end", valid: (extra) => extra.length === 2 && ["start", "end-free-week", "pay", "end"].includes(extra[1]),
     does: "Stand in for the clock and for Stripe, which never runs locally. start starts the no-card free week the way a profile save or the next student page visit does, for a student with a profile, no plan, and an email that has not used a free week. end-free-week moves that free week's end to now, so the student is lapsed with the reason free week ended. pay writes what Stripe's webhook writes after Checkout charges at once: a paid Weekly plan. end removes the billing record, as if Stripe ended the plan. Its JSON plan is 'free week', 'free week ended', 'paid', or 'ended'. Prints JSON.",
     example: "plan \"$VERIFY_RUN_DIR\" verify-smoke@example.test pay",
+  },
+  compare: {
+    args: " [--as <email>] <path>...",
+    valid: (extra) => compareOptions(extra) !== null,
+    does: "Check that a refactor keeps pages the same. Captures each page's main-region accessibility tree on HEAD, on git merge-base HEAD origin/main, and on HEAD again, and prints which pages differ: drive's one-line summary, then the report as the last JSON document. For the merge-base pass it puts the base version of every file the branch changed back in the working tree, outside .agents/, and restores HEAD afterwards. Needs a dev run, and no uncommitted change to those files. --as signs in with a session cookie for that Account. Prints JSON.",
+    example: "compare \"$VERIFY_RUN_DIR\" --as amy@example.test /progress /dashboard",
   },
   inspect: {
     args: "", valid: (extra) => extra.length === 0,
@@ -64,6 +72,13 @@ const commands = {
     example: "cleanup \"$VERIFY_RUN_DIR\"",
   },
 };
+function compareOptions(words) {
+  const signIn = words[0] === "--as" ? words[1] : undefined;
+  const paths = signIn === undefined ? words : words.slice(2);
+  if (words[0] === "--as" && !/@/.test(signIn ?? "")) return null;
+  if (paths.length === 0 || !paths.every((path) => path.startsWith("/"))) return null;
+  return { signIn, paths };
+}
 const usage = (name) => `local.mjs ${name} <run-dir>${commands[name].args}`;
 const help = (name) => `Usage: ${usage(name)}\n\n${commands[name].does}\n\nExample:\n  ./.agents/skills/verify/scripts/local.mjs ${commands[name].example}\n`;
 const overview = () => `Usage: local.mjs <command> <run-dir> [arguments]\n       local.mjs <command> --help\n\n`
@@ -312,7 +327,121 @@ if (command === "inspect") {
   });
   console.log(JSON.stringify(records, null, 2));
 }
-if (command === "seed") {
+if (command === "compare") {
+  if (loadState().production) throw new Error("compare needs a dev run, because a production build does not pick up the base files. Launch a run without --production.");
+  const { signIn, paths } = compareOptions(extra);
+  const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+  const base = git("merge-base", "HEAD", "origin/main");
+  const changes = git("diff", "--name-status", "--no-renames", base, "HEAD", "--", ".", ":(exclude).agents/").split("\n").filter(Boolean).map((line) => line.split("\t"));
+  const files = changes.map(([, file]) => file);
+  if (files.length === 0) throw new Error(`HEAD changes no file outside .agents/ since ${base.slice(0, 7)}, so the pages cannot differ.`);
+  const unsafe = files.filter((file) => file.startsWith("migrations/") || /(^|\/)package(-lock)?\.json$/.test(file));
+  if (unsafe.length) throw new Error(`The branch changes ${unsafe.join(", ")}. The base code would run against this branch's database schema or packages, so compare cannot judge it.`);
+  const uncommitted = git("status", "--porcelain", "--", ...files);
+  if (uncommitted) throw new Error(`Commit these changes first. compare puts HEAD's version of each changed file back, which would lose them:\n${uncommitted}`);
+  const onHead = changes.filter(([status]) => status !== "D").map(([, file]) => file);
+  let swapped = false;
+  const restoreHead = () => {
+    if (!swapped) return;
+    if (onHead.length) git("restore", "--source=HEAD", "--worktree", "--", ...onHead);
+    for (const [status, file] of changes) if (status === "D") rmSync(resolve(root, file), { force: true });
+    swapped = false;
+  };
+  for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => { restoreHead(); process.exit(1); });
+  const { drive } = await import("./browser.mjs");
+  const passes = ["head", "base", "head-again"];
+  const pages = paths.map((path, index) => ({ path, name: `${index + 1}-${path.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "") || "home"}`, trees: {}, shots: {} }));
+  let result;
+  try {
+    result = await drive(directory, "compare", async ({ page, goto, signInAs, log }) => {
+      if (signIn) await signInAs(signIn);
+      for (const pass of passes) {
+        if (pass === "base") {
+          swapped = true;
+          git("restore", `--source=${base}`, "--worktree", "--", ...files);
+          log(`Put the ${base.slice(0, 7)} version of ${files.length} changed file(s) in the working tree`);
+        }
+        if (pass === "head-again") { restoreHead(); log("Put HEAD's version back"); }
+        // Next dev reloads a changed file on the next request once its watcher has seen the change.
+        if (pass !== "head") await delay(3000);
+        for (const entry of pages) {
+          await goto(entry.path);
+          await page.waitForLoadState("networkidle");
+          const main = page.getByRole("main");
+          entry.trees[pass] = await (await main.count() === 1 ? main : page.locator("body")).ariaSnapshot();
+          entry.shots[pass] = await page.screenshot();
+        }
+      }
+    });
+  } finally { restoreHead(); }
+  const report = pages.map(({ path, name, trees, shots }) => {
+    for (const pass of passes) {
+      mkdirSync(resolve(result.out, pass), { recursive: true });
+      writeFileSync(resolve(result.out, pass, `${name}.aria.txt`), trees[pass] + "\n");
+      writeFileSync(resolve(result.out, pass, `${name}.png`), shots[pass]);
+    }
+    if (trees.head !== trees["head-again"]) return { path, result: "unstable", note: "HEAD gave two different trees, so this page cannot be compared." };
+    if (trees.head === trees.base) return { path, result: "same" };
+    const diff = spawnSync("diff", ["-u", "--label", `${base.slice(0, 7)} ${path}`, "--label", `HEAD ${path}`, resolve(result.out, "base", `${name}.aria.txt`), resolve(result.out, "head", `${name}.aria.txt`)], { encoding: "utf8" }).stdout;
+    writeFileSync(resolve(result.out, `${name}.diff`), diff);
+    return { path, result: "differs", diff: resolve(result.out, `${name}.diff`) };
+  });
+  writeFileSync(resolve(result.out, "compare.json"), JSON.stringify({ base, changedFiles: files, pages: report }, null, 2) + "\n");
+  console.log(JSON.stringify({ base, changedFiles: files.length, out: result.out, differs: report.filter((entry) => entry.result !== "same").map(({ path, result }) => `${path} (${result})`), pages: report }, null, 2));
+}
+if (command === "seed" && extra[0] === "history") {
+  await doctor();
+  const [, email] = extra;
+  const { pastWeeks = 0, heldWeek } = historyOptions(extra.slice(2));
+  const { DAY_ORDER } = await tsImport("../../../../src/lib/engine.ts", import.meta.url);
+  const { currentWeekInTimezone, scheduleActivityId } = await tsImport("../../../../src/lib/currentWeeklySchedule.ts", import.meta.url);
+  const { midnightInScheduleTimezone } = await tsImport("../../../../src/lib/planStatus.ts", import.meta.url);
+  const { SCHEDULE_TIMEZONE } = await tsImport("../../../../src/lib/scheduleTimezone.ts", import.meta.url);
+  process.env.EMAIL_HASH_SECRET = readFileSync(resolve(run, "scratch/email-hash-secret"), "utf8");
+  const { emailHash } = await tsImport("../../../../src/lib/emailHash.ts", import.meta.url);
+  const activityIds = (schedule) => DAY_ORDER.flatMap((day) => schedule.days[day].activities.map((_, index) => scheduleActivityId(day, index)));
+  const result = await postgres((db) => db.transaction(async (tx) => {
+    const [student] = (await tx.execute(sql`
+      select accounts.id as account_id, accounts.simulated_date::text as simulated_date, students.id as student_id from accounts join students on students.account_id = accounts.id where accounts.email = ${email}
+    `)).rows;
+    if (!student) throw new Error(`No onboarded student for ${email}. Seed one first.`);
+    // A weekend upload saves next week's schedule, which must not be copied onto this week.
+    const thisMonday = currentWeekInTimezone(student.simulated_date ? new Date(`${student.simulated_date}T12:00:00Z`) : new Date(), SCHEDULE_TIMEZONE);
+    const copied = [];
+    if (pastWeeks > 0) {
+      const [source] = (await tx.execute(sql`
+        select id, week_start_date::text as week_start_date, generated_at, schedule from weekly_schedules
+        where student_id = ${student.student_id} and week_start_date <= ${thisMonday} order by week_start_date desc limit 1
+      `)).rows;
+      if (!source) throw new Error(`${email} has no weekly schedule for the week of ${thisMonday} or earlier to copy. Confirm a weekly upload as ${email} on a Monday to Friday first, as features/weekly-schedule.md says: a Saturday or Sunday upload plans next week. An Admin can move to a weekday with the Walkthrough.`);
+      for (const copy of pastWeekCopies({ weekStartDate: source.week_start_date, generatedAt: source.generated_at, schedule: source.schedule }, pastWeeks, activityIds)) {
+        const [saved] = (await tx.execute(sql`
+          insert into weekly_schedules (student_id, week_start_date, generated_at, schedule, source_snapshot_ids, generation_inputs, policy_version)
+          select student_id, ${copy.weekStartDate}, ${copy.generatedAt.toISOString()}, ${JSON.stringify(copy.schedule)}::jsonb, source_snapshot_ids, generation_inputs, policy_version
+          from weekly_schedules where id = ${source.id}
+          on conflict (student_id, week_start_date) do nothing returning id
+        `)).rows;
+        if (!saved) throw new Error(`${email} already has a weekly schedule for the week of ${copy.weekStartDate}. Nothing was written.`);
+        for (const { activityId, status } of copy.checkIns) {
+          await tx.execute(sql`insert into activity_check_ins (schedule_id, activity_id, status) values (${saved.id}, ${activityId}, ${status})`);
+        }
+        copied.push({ weekStartDate: copy.weekStartDate, done: copy.checkIns.filter(({ status }) => status === "completed").length, activities: copy.checkIns.length });
+      }
+    }
+    if (heldWeek) {
+      await tx.execute(sql`
+        insert into billing_records (account_id, stripe_customer_id, stripe_subscription_id, plan, stripe_status, free_week_ends_at, first_charge_succeeded)
+        values (${student.account_id}, ${`cus_verify_${student.account_id}`}, ${`sub_verify_${student.account_id}`}, 'weekly', 'active', ${midnightInScheduleTimezone(heldWeek).toISOString()}, false)
+        on conflict (account_id) do update set stripe_status = 'active', free_week_ends_at = excluded.free_week_ends_at, first_charge_succeeded = false,
+          paid_period_ends_at = null, renewal_failed_at = null, cancel_at_period_end = false, cancellation_reason = null
+      `);
+      await tx.execute(sql`insert into used_free_weeks (email_hash) values (${emailHash(email)}) on conflict do nothing`);
+    }
+    return { email, pastWeeks: copied, heldWeek: heldWeek ?? null };
+  }));
+  console.log(JSON.stringify(result, null, 2));
+}
+if (command === "seed" && extra[0] !== "history") {
   await doctor();
   const [role, email, onboarding] = extra;
   process.env.DATABASE_URL = postgresSettingForDatabase(loadState().postgresDatabase);
