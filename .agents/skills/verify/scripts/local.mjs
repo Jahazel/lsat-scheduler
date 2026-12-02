@@ -394,9 +394,8 @@ if (command === "seed" && extra[0] === "history") {
   const [, email] = extra;
   const { pastWeeks = 0, heldWeek } = historyOptions(extra.slice(2));
   const { DAY_ORDER } = await tsImport("../../../../src/lib/engine.ts", import.meta.url);
-  const { scheduleActivityId } = await tsImport("../../../../src/lib/currentWeeklySchedule.ts", import.meta.url);
+  const { currentWeekInTimezone, scheduleActivityId } = await tsImport("../../../../src/lib/currentWeeklySchedule.ts", import.meta.url);
   const { midnightInScheduleTimezone } = await tsImport("../../../../src/lib/planStatus.ts", import.meta.url);
-  const { currentWeekInTimezone } = await tsImport("../../../../src/lib/currentWeeklySchedule.ts", import.meta.url);
   const { SCHEDULE_TIMEZONE } = await tsImport("../../../../src/lib/scheduleTimezone.ts", import.meta.url);
   process.env.EMAIL_HASH_SECRET = readFileSync(resolve(run, "scratch/email-hash-secret"), "utf8");
   const { emailHash } = await tsImport("../../../../src/lib/emailHash.ts", import.meta.url);
@@ -414,7 +413,7 @@ if (command === "seed" && extra[0] === "history") {
         select id, week_start_date::text as week_start_date, generated_at, schedule from weekly_schedules
         where student_id = ${student.student_id} and week_start_date <= ${thisMonday} order by week_start_date desc limit 1
       `)).rows;
-      if (!source) throw new Error(`${email} has no weekly schedule for the week of ${thisMonday} or earlier to copy. Confirm a weekly upload as ${email} first, as features/weekly-schedule.md says.`);
+      if (!source) throw new Error(`${email} has no weekly schedule for the week of ${thisMonday} or earlier to copy. Confirm a weekly upload as ${email} on a Monday to Friday first, as features/weekly-schedule.md says: a Saturday or Sunday upload plans next week. An Admin can move to a weekday with the Walkthrough.`);
       for (const copy of pastWeekCopies({ weekStartDate: source.week_start_date, generatedAt: source.generated_at, schedule: source.schedule }, pastWeeks, activityIds)) {
         const [saved] = (await tx.execute(sql`
           insert into weekly_schedules (student_id, week_start_date, generated_at, schedule, source_snapshot_ids, generation_inputs, policy_version)
