@@ -1,4 +1,4 @@
-import { planEndReason, type BillingRecord, type PlanStatus } from "./planStatus";
+import { isFreeWeekLastWeekend, planEndReason, type BillingRecord, type PlanStatus } from "./planStatus";
 import { PLAN_PRICES, planPriceText, type PlanPrices } from "./planPrices";
 import { SCHEDULE_TIMEZONE } from "./scheduleTimezone";
 
@@ -30,7 +30,7 @@ export function planCardFacts(
   if (status.kind === "free_week" && !record) {
     return {
       status: "Free week", tone: "info", plan: null, nextDate: { label: "Last day", date: lastDayOfPeriodEndingAt(status.endsAt) },
-      note: "No card on file. You pick a plan on the last weekend.", action: null,
+      note: "No card on file. You pick a plan on the last weekend.", action: isFreeWeekLastWeekend(status, realNow) ? "pick" : null,
     };
   }
   const text = planPriceText(prices);

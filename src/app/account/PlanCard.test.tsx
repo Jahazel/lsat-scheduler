@@ -122,6 +122,41 @@ describe("Account Plan card", () => {
     expect(within(card).queryByRole("link")).toBeNull();
   });
 
+  const renderNoCardFreeWeek = (now: Date) => {
+    const facts = planCardFacts(planStatus("student", { endsAt: FREE_WEEK_ENDS }, null, now), null, now, PRICES);
+    if (!facts) throw new Error("A student with a free week has a Plan card");
+    render(<PlanCard facts={facts} />, { wrapper: FailureToastProvider });
+    return screen.getByRole("region", { name: "Plan" });
+  };
+
+  it("shows no button until the last weekend starts", () => {
+    const card = renderNoCardFreeWeek(at("2026-11-21T05:59:59.000Z"));
+    expect(within(card).getByText("Free week", { selector: "span" })).toBeTruthy();
+    expect(within(card).queryByRole("button")).toBeNull();
+    expect(within(card).queryByRole("link")).toBeNull();
+  });
+
+  it.each([
+    ["Saturday", "2026-11-21T06:00:00.000Z"],
+    ["Sunday", "2026-11-23T05:59:59.000Z"],
+  ])("shows Pick a plan, which opens Plan choice, on the last weekend's %s", (_, iso) => {
+    const card = renderNoCardFreeWeek(at(iso));
+    expect(within(card).getByText("Free week", { selector: "span" })).toBeTruthy();
+    expect(rows(card)).toEqual([["Plan", "No plan"], ["Last day", "Sun, Nov 22"]]);
+    expect(within(card).getByText("No card on file. You pick a plan on the last weekend.")).toBeTruthy();
+    expect(within(card).getByRole("link", { name: "Pick a plan" }).getAttribute("href")).toBe("/dashboard/upload");
+    expect(within(card).queryByRole("button")).toBeNull();
+  });
+
+  it("shows a student whose free week ended with no plan the lapsed card and Pick a plan", () => {
+    const card = renderNoCardFreeWeek(FREE_WEEK_ENDS);
+    expect(within(card).getByText("Lapsed", { selector: "span" })).toBeTruthy();
+    expect(rows(card)).toEqual([["Plan", "No plan"], ["Weekly schedules", "Paused"]]);
+    expect(within(card).getByText("Pick a plan to get new weekly schedules.")).toBeTruthy();
+    expect(within(card).getByRole("link", { name: "Pick a plan" }).getAttribute("href")).toBe("/dashboard/upload");
+    expect(within(card).queryByRole("button")).toBeNull();
+  });
+
   it("is not shown to an admin or to a student who has not picked a plan", () => {
     const now = at("2026-11-25T15:00:00.000Z");
     expect(planCardFacts(planStatus("admin", null, paid, now), paid, now, PRICES)).toBeNull();
