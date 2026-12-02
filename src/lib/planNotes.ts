@@ -28,11 +28,19 @@ export function freeWeekEndingNote(
   const lead = sunday ? "Your free week ends today." : "Your free week ends Sunday.";
   if (record && planEndReason(record)) return { lead, rest: "You won't be charged." };
 
+  if (!record) return { lead, rest: "Pick a plan when it ends to keep getting new weekly schedules." };
+
   const text = planPriceText(prices);
-  const [name, price] = status.plan === "weekly" ? ["Weekly", text.weekly] : ["Monthly", text.monthly];
+  const [name, price] = record.plan === "weekly" ? ["Weekly", text.weekly] : ["Monthly", text.monthly];
   const starts = `Your ${name} plan starts ${sunday ? "tomorrow" : "Monday"} at ${price}.`;
   return { lead, rest: nextWeekSaved ? `${starts} Your plan for next week appears then.` : starts };
 }
+
+const LAPSED_LEADS: Record<Extract<PlanStatus, { kind: "lapsed" }>["reason"], string> = {
+  cancelled: "Your plan has ended.",
+  payment_failed: "Your payment didn't go through.",
+  free_week_ended: "Your free week has ended.",
+};
 
 export function planProblemNote(status: PlanStatus): PlanNote | null {
   if (status.kind === "retrying") {
@@ -43,7 +51,7 @@ export function planProblemNote(status: PlanStatus): PlanNote | null {
     };
   }
   if (status.kind !== "lapsed") return null;
-  const lead = status.reason === "cancelled" ? "Your plan has ended." : "Your payment didn't go through.";
+  const lead = LAPSED_LEADS[status.reason];
   return { lead, rest: PLAN_REFUSAL, action: "pick_plan" };
 }
 

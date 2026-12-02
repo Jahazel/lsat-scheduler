@@ -565,9 +565,7 @@ it("onboarding works for an Account that signed in before and has no Student (D4
 
   expect(await findStudentByAccountId(existing.id)).toMatchObject({ currentScore: 150, goalScore: 165 });
   expect(await accountRows()).toHaveLength(1);
-  vi.stubEnv("EMAIL_HASH_SECRET", "accounts-students-test-secret-0123456789");
-  expect(renderToStaticMarkup(await OnboardingPage({ searchParams: Promise.resolve({}) }))).toContain("Pick your plan");
-  vi.unstubAllEnvs();
+  await expect(OnboardingPage({ searchParams: Promise.resolve({}) })).rejects.toThrow("redirect:/dashboard");
 });
 
 it("Study settings keep the stored current score and check the goal against it, whatever the request sends", async () => {
@@ -584,14 +582,12 @@ it("Study settings keep the stored current score and check the goal against it, 
   expect(await studentRows()).toEqual(before);
 });
 
-it("Study settings page sends a signed-out visitor to Log in, and an Account without a Student or a plan to onboarding", async () => {
+it("Study settings page sends a signed-out visitor to Log in and an Account without a Student to onboarding, and opens in the free week", async () => {
   await expect(StudySettingsPage()).rejects.toThrow("redirect:/login");
   const owner = await account("page@example.test");
   session(owner);
   await expect(StudySettingsPage()).rejects.toThrow("redirect:/onboarding");
   await onboard();
-  await expect(StudySettingsPage()).rejects.toThrow("redirect:/onboarding");
-  await database.writeBillingRecordAsOwner(owner.id);
   const page = renderToStaticMarkup(await StudySettingsPage());
   expect(page).toContain("Updates with each weekly upload");
   expect(page).toContain(">150<");
@@ -608,6 +604,15 @@ it("Study settings send an Account without a Student to onboarding", async () =>
 it("Google sign-in returns through the role-aware login route", async () => {
   await signInWithGoogle();
   expect(request.signIn).toHaveBeenCalledWith("google", { redirectTo: "/login" });
+});
+
+it("Account starts a missed free week for a student with a profile and no plan, and shows it on the Plan card", async () => {
+  const owner = await account("missed@example.test");
+  session(owner);
+  await onboard();
+  await database.owner.execute(sql`truncate free_weeks, used_free_weeks`);
+  const markup = renderToStaticMarkup(await AccountPage());
+  expect(markup).toContain("No card on file. You pick a plan on the last weekend.");
 });
 
 it.each(["student", "admin"] as const)("Account shows the %s's email and offers deletion only to students", async (role) => {
