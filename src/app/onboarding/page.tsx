@@ -14,7 +14,7 @@ import { createStudentProfile } from "./actions";
 const CLIP_SIDEWAYS_SLIDE = "overflow-x-clip";
 
 export default async function OnboardingPage({ searchParams }: { searchParams: Promise<PlanChoiceSearchParams> }) {
-  const { user, student, clock } = await enterOnboarding();
+  const { session: { user }, student, clock } = await enterOnboarding();
   if (student) {
     const realNow = new Date();
     const standing = await planChoiceStanding(user.id, realNow);

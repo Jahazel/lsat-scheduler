@@ -60,7 +60,7 @@ it("returns the signed-in Student, their plan, and the real clock", async () => 
   const accountId = await signIn("paying", { student: true, plan: true });
   const before = Date.now();
   const entry = await enterStudentPage({ noPlan: "onboarding" });
-  expect(entry.user.id).toBe(accountId);
+  expect(entry.session.user.id).toBe(accountId);
   expect(entry.student).toMatchObject({ currentScore: 150, goalTestDate: "2027-06-01" });
   expect(entry.plan.status.kind).not.toBe("no_plan");
   expect(entry.plan.record).toMatchObject({ plan: "weekly", stripeStatus: "active" });

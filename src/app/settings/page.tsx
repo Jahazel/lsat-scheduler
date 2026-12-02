@@ -7,7 +7,7 @@ import { saveStudySettings } from "./actions";
 import { StudySettingsForm } from "./StudySettingsForm";
 
 export default async function StudySettingsPage() {
-  const { user, student, clock } = await enterStudentPage({ noPlan: "onboarding" });
+  const { session: { user }, student, clock } = await enterStudentPage({ noPlan: "onboarding" });
   const today = dateInScheduleTimezone(clock.now);
 
   return (
