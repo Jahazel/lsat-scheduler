@@ -396,6 +396,7 @@ Every row of [Accepted risks](release-gate.md#accepted-risks), with its status o
 | Production migration secret in GitHub | 2026-10-24 | |
 | Second free week with a different email | 2026-11-09 | |
 | First promotion before the checklist is complete | 2026-11-16 | |
+| Real site open after November 30 before the checklist is complete | 2026-12-01 | |
 
 ### Items outside the checklist
 

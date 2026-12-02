@@ -97,7 +97,7 @@ Built on [issue 350](https://github.com/Jahazel/lsat-scheduler/issues/350): the 
 
 ### Private responses
 
-12. Every private response sends `Cache-Control: private, no-store`. This covers pages, Route Handlers, and Server Action responses.
+12. Every private response sends `Cache-Control: private, no-store`. This covers pages, Route Handlers, and Server Action responses. Exception (owner, 2026-12-01, [#972](https://github.com/Jahazel/lsat-scheduler/issues/972)): a Server Action reply may send `no-store` without `private`, because Next.js writes its own `Cache-Control` on it and `no-store` already stops every cache from keeping it.
 13. Public pages may be cached: the landing page, the legal pages, login, and signup.
 14. Sign-out ends with a full page load. It sends no `Clear-Site-Data`: Chrome holds that page until it has wiped its whole cache, and Log out hung. The owner chose on November 4, 2026 to drop the header. Rule 12 keeps private pages out of the browser's HTTP cache and the CDN, and the full page load clears the router's memory. The back-forward cache is checked by hand in launch check A5.
 
