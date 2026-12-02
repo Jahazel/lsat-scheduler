@@ -239,6 +239,7 @@ it.each([
     showsPassageTypes: "yes", rows: [{ type: "Law", accuracy: 59 }],
   }), mockRules, "RC")],
   ["badNumber", 1, "analytics", () => readAnalyticsReply(analyticsReply({ rows: [{ type: "Strengthen", accuracy: 143 }] }), mockRules, "LR")],
+  ["noValues", 2, "analytics", () => readAnalyticsReply(analyticsReply({ rows: [{ type: "Strengthen" }, { type: "Inference" }] }), mockRules, "LR")],
   ["badNumber", 1, "practice-test-section", () => readSectionReply({ name: "record_practice_test_section", input: {
     page: "section_review", prepTest: 158, section: 2, kind: "LR", score: -4, reachesEnd: true, rows: [{ question: 97, result: "correct", tags: ["Flaw"] }],
   } })],

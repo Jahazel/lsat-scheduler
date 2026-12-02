@@ -114,6 +114,7 @@ it.each([
   ["LR", "more rows than there are types", "tooManyRows", mockRules.lrStemTypes.length + mockRules.lrLogicTypes.length + 1, [toolUse("record_analytics_rows", {
     rows: Array.from({ length: mockRules.lrStemTypes.length + mockRules.lrLogicTypes.length + 1 }, () => ({ type: "Strengthen", accuracy: 50 })),
   })]],
+  ["LR", "rows with no accuracy or priority", "noValues", 2, [toolUse("record_analytics_rows", { rows: [{ type: "Strengthen" }, { type: "Inference" }] })]],
   ["LR", "no rows list", "wrongShape", null, [toolUse("record_analytics_rows", { types: ["Strengthen"] })]],
   ["LR", "another tool", "wrongTool", null, [toolUse("record_practice_test_section", { rows: [] })]],
   ["LR", "no tool", "wrongTool", null, [{ type: "text", text: "I can't see any rows." }]],
