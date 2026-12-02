@@ -26,7 +26,7 @@ const commands = {
     args: " student|admin <email> [--not-onboarded]\n       local.mjs seed <run-dir> history <email> [--past-weeks <1-12>] [--held-week <Monday>]",
     valid: (extra) => ["student", "admin"].includes(extra[0]) && (extra.length === 2 || extra.length === 3 && extra[2] === "--not-onboarded")
       || extra[0] === "history" && /@/.test(extra[1] ?? "") && historyOptions(extra.slice(2)) !== null,
-    does: "Create a fixture Account, onboarded with the feature map's baseline answers unless --not-onboarded. history gives a student who confirmed a weekly upload past weeks: --past-weeks copies their newest weekly schedule to each earlier Monday, with the first third of its activities done, and --held-week writes a billing record whose free week ends on that Monday with no first payment yet, which holds that week. Prints JSON.",
+    does: "Create a fixture Account, onboarded with the feature map's baseline answers unless --not-onboarded. history gives a student who confirmed a weekly upload past weeks: --past-weeks copies their newest weekly schedule that has started to each earlier Monday, with the first third of its activities done, and --held-week writes a billing record whose free week ends on that Monday with no first payment yet, which holds that week. Prints JSON.",
     example: "seed \"$VERIFY_RUN_DIR\" history amy@example.test --past-weeks 2 --held-week 2026-11-09",
   },
   session: {
@@ -43,7 +43,7 @@ const commands = {
   compare: {
     args: " [--as <email>] <path>...",
     valid: (extra) => compareOptions(extra) !== null,
-    does: "Check that a refactor keeps pages the same. Captures each page's main-region accessibility tree on HEAD, on git merge-base HEAD origin/main, and on HEAD again, and prints which pages differ. For the merge-base pass it puts the base version of every file the branch changed back in the working tree, outside .agents/, and restores HEAD afterwards. Needs a dev run, and no uncommitted change to those files. --as signs in with a session cookie for that Account. Prints JSON.",
+    does: "Check that a refactor keeps pages the same. Captures each page's main-region accessibility tree on HEAD, on git merge-base HEAD origin/main, and on HEAD again, and prints which pages differ: drive's one-line summary, then the report as the last JSON document. For the merge-base pass it puts the base version of every file the branch changed back in the working tree, outside .agents/, and restores HEAD afterwards. Needs a dev run, and no uncommitted change to those files. --as signs in with a session cookie for that Account. Prints JSON.",
     example: "compare \"$VERIFY_RUN_DIR\" --as amy@example.test /progress /dashboard",
   },
   inspect: {
@@ -396,21 +396,25 @@ if (command === "seed" && extra[0] === "history") {
   const { DAY_ORDER } = await tsImport("../../../../src/lib/engine.ts", import.meta.url);
   const { scheduleActivityId } = await tsImport("../../../../src/lib/currentWeeklySchedule.ts", import.meta.url);
   const { midnightInScheduleTimezone } = await tsImport("../../../../src/lib/planStatus.ts", import.meta.url);
+  const { currentWeekInTimezone } = await tsImport("../../../../src/lib/currentWeeklySchedule.ts", import.meta.url);
+  const { SCHEDULE_TIMEZONE } = await tsImport("../../../../src/lib/scheduleTimezone.ts", import.meta.url);
   process.env.EMAIL_HASH_SECRET = readFileSync(resolve(run, "scratch/email-hash-secret"), "utf8");
   const { emailHash } = await tsImport("../../../../src/lib/emailHash.ts", import.meta.url);
   const activityIds = (schedule) => DAY_ORDER.flatMap((day) => schedule.days[day].activities.map((_, index) => scheduleActivityId(day, index)));
   const result = await postgres((db) => db.transaction(async (tx) => {
     const [student] = (await tx.execute(sql`
-      select accounts.id as account_id, students.id as student_id from accounts join students on students.account_id = accounts.id where accounts.email = ${email}
+      select accounts.id as account_id, accounts.simulated_date::text as simulated_date, students.id as student_id from accounts join students on students.account_id = accounts.id where accounts.email = ${email}
     `)).rows;
     if (!student) throw new Error(`No onboarded student for ${email}. Seed one first.`);
+    // A weekend upload saves next week's schedule, which must not be copied onto this week.
+    const thisMonday = currentWeekInTimezone(student.simulated_date ? new Date(`${student.simulated_date}T12:00:00Z`) : new Date(), SCHEDULE_TIMEZONE);
     const copied = [];
     if (pastWeeks > 0) {
       const [source] = (await tx.execute(sql`
         select id, week_start_date::text as week_start_date, generated_at, schedule from weekly_schedules
-        where student_id = ${student.student_id} order by week_start_date desc limit 1
+        where student_id = ${student.student_id} and week_start_date <= ${thisMonday} order by week_start_date desc limit 1
       `)).rows;
-      if (!source) throw new Error(`${email} has no weekly schedule to copy. Confirm a weekly upload as ${email} first, as features/weekly-schedule.md says.`);
+      if (!source) throw new Error(`${email} has no weekly schedule for the week of ${thisMonday} or earlier to copy. Confirm a weekly upload as ${email} first, as features/weekly-schedule.md says.`);
       for (const copy of pastWeekCopies({ weekStartDate: source.week_start_date, generatedAt: source.generated_at, schedule: source.schedule }, pastWeeks, activityIds)) {
         const [saved] = (await tx.execute(sql`
           insert into weekly_schedules (student_id, week_start_date, generated_at, schedule, source_snapshot_ids, generation_inputs, policy_version)
