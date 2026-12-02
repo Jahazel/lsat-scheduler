@@ -1,11 +1,8 @@
 import { redirect } from "next/navigation";
-import { auth } from "@/auth";
-import { loadChosenPlan } from "@/lib/billingRepository";
 import { listApprovedAnalyticsSnapshots } from "@/lib/analyticsSnapshotRepository";
 import { planChoicePlace } from "@/lib/planStatus";
 import { readScanningOff } from "@/lib/scanSpending";
-import { studentSideClock } from "@/lib/studentClock";
-import { findStudentByAccountId } from "@/lib/studentRepository";
+import { enterStudentPage } from "@/lib/studentEntry";
 import type { Student } from "@/lib/types";
 import { listWeeklySchedulesForStudent } from "@/lib/weeklyScheduleRepository";
 import { openWeeklyUpload } from "@/lib/weeklyUpload";
@@ -16,12 +13,7 @@ import { confirmWeeklyUpload } from "./actions";
 import WeeklyUploadFlow from "./WeeklyUploadFlow";
 
 export default async function WeeklyUploadPage({ searchParams }: { searchParams: Promise<PlanChoiceSearchParams> }) {
-  const session = await auth();
-  if (!session?.user) redirect("/login");
-
-  const doc = await findStudentByAccountId(session.user.id);
-  if (!doc) redirect("/onboarding");
-  const { status } = await loadChosenPlan(session.user.id);
+  const { student: doc, plan: { status }, clock } = await enterStudentPage({ noPlan: "onboarding" });
   if (planChoicePlace(status) === "weekly_upload") {
     return (
       <div data-page-fade>
@@ -40,8 +32,7 @@ export default async function WeeklyUploadPage({ searchParams }: { searchParams:
     accommodationMultiplier: doc.accommodationMultiplier,
     goalTestDate: doc.goalTestDate,
   };
-  const [clock, schedules, snapshots] = await Promise.all([
-    studentSideClock(session.user),
+  const [schedules, snapshots] = await Promise.all([
     listWeeklySchedulesForStudent(doc.id),
     listApprovedAnalyticsSnapshots(doc.id),
   ]);

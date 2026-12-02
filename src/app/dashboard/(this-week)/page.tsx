@@ -1,8 +1,6 @@
 import { isAdminUser } from "@/lib/accessControl";
-import { studentSideClock } from "@/lib/studentClock";
 import { redirect } from "next/navigation";
-import { auth } from "@/auth";
-import { findStudentByAccountId } from "@/lib/studentRepository";
+import { enterStudentPage } from "@/lib/studentEntry";
 import {
   currentWeekInTimezone, loadOrGenerateCurrentWeek, localDateInTimezone, nextWeekHasUpload,
 } from "@/lib/currentWeeklySchedule";
@@ -18,7 +16,6 @@ import { DRILL_LINK_PARAMETER } from "@/lib/drillSetupGuide";
 import { PageCue } from "@/components/SiteMotion";
 import { PageArrival } from "@/components/PagePlaceholder";
 import { CurrentWeekReport } from "@/components/AdminTestContext";
-import { loadChosenPlan } from "@/lib/billingRepository";
 import { isHeldWeek } from "@/lib/planStatus";
 import { freeWeekEndingNote, planProblemNote, showsUploadCard } from "@/lib/planNotes";
 import { HeldWeek, PlanNotices } from "@/components/PlanNotes";
@@ -34,15 +31,7 @@ export default async function DashboardPage({
   // Past weeks moved to Progress; keep old deep links working.
   const pastWeek = Array.isArray(historyWeek) ? historyWeek[0] : historyWeek;
   if (pastWeek) redirect(`/progress?week=${encodeURIComponent(pastWeek)}`);
-  const session = await auth();
-  if (!session?.user) {
-    redirect("/login");
-  }
-
-  const doc = await findStudentByAccountId(session.user.id);
-  if (!doc) {
-    redirect("/onboarding");
-  }
+  const { session: { user }, student: doc, plan: { status: plan, record }, clock } = await enterStudentPage({ noPlan: "onboarding" });
 
   const student: Student = {
     currentScore: doc.currentScore,
@@ -53,8 +42,6 @@ export default async function DashboardPage({
     goalTestDate: doc.goalTestDate,
   };
 
-  const { status: plan, record } = await loadChosenPlan(session.user.id);
-  const clock = await studentSideClock(session.user);
   const now = clock.now;
   const currentWeek = await loadOrGenerateCurrentWeek({
     ...postgresCurrentWeekRepositories,
@@ -66,7 +53,7 @@ export default async function DashboardPage({
     },
     studentId: doc.id,
     student,
-    studentName: session.user.name ?? "Your",
+    studentName: user.name ?? "Your",
     rules: mockRules,
     timezone: SCHEDULE_TIMEZONE,
     now: () => now,
@@ -96,7 +83,7 @@ export default async function DashboardPage({
     <div data-page-fade className="min-h-screen">
       <PageCue page="this-week" />
       <PageArrival page="This week" look="fade" />
-      {isAdminUser(session.user) && (
+      {isAdminUser(user) && (
         <CurrentWeekReport week={currentWeekInTimezone(now, SCHEDULE_TIMEZONE)} hasSchedule={!preview} />
       )}
       <ScheduleCheckInView
