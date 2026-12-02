@@ -19,7 +19,10 @@
       }
     ],
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      // Next.js handles "server-only" itself. The plain-Node scripts, such as the
+      // release-migrations workflow, load the empty file instead of the throwing one.
+      "server-only": ["./node_modules/server-only/empty.js"]
     }
   },
   "include": [
