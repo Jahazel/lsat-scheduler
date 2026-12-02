@@ -117,6 +117,19 @@ describe("weekend upload card", () => {
     expect(within(upload!).getByRole("link", { name: "Plan next week" }).getAttribute("href")).toBe("/dashboard/upload");
   });
 
+  it("keeps Plan next week on the free week's last weekend, under the note that offers Pick a plan", () => {
+    const lastSaturday = new Date("2026-11-21T18:00:00.000Z");
+    const status = planStatus("student", { endsAt: FREE_WEEK_ENDS }, null, lastSaturday);
+    const note = freeWeekEndingNote(status, null, lastSaturday, false);
+    render(<PlanNotices note={note} uploadDue={showsUploadCard(status, null, [], lastSaturday, lastSaturday)} />);
+
+    const plan = within(screen.getByRole("region", { name: "Your plan" }));
+    expect(plan.getByText("Your free week ends Sunday.")).toBeTruthy();
+    expect(plan.getByRole("link", { name: "Pick a plan" }).getAttribute("href")).toBe("/dashboard/upload");
+    const upload = within(screen.getByRole("region", { name: "Next week" })).getByRole("link", { name: "Plan next week" });
+    expect(upload.getAttribute("href")).toBe("/dashboard/upload");
+  });
+
   it("hides when the plan has ended", () => {
     renderWeekend({ ...paid, stripeStatus: "canceled", cancelAtPeriodEnd: true, paidPeriodEndsAt: new Date("2026-12-21T06:00:00.000Z") });
     expect(screen.getByRole("region", { name: "Your plan" })).toBeTruthy();
