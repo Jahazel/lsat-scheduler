@@ -15,7 +15,7 @@ const row = (name: string, extra: Partial<StudentRow> = {}): StudentRow => ({
   id: `id-${name || "blank"}`,
   name,
   email: `${name.toLowerCase() || "blank"}@example.test`,
-  plan: "paid",
+  plan: { kind: "paid" },
   needsAnalytics: false,
   thisWeek: "ready",
   weeklyMinutes: 570,
@@ -26,9 +26,9 @@ const row = (name: string, extra: Partial<StudentRow> = {}): StudentRow => ({
 
 const ROWS = [
   row("Maya"),
-  row("Daniel", { plan: "free_week", needsAnalytics: true }),
-  row("Priya", { plan: "retrying" }),
-  row("Lucas", { plan: "lapsed", thisWeek: "none" }),
+  row("Daniel", { plan: { kind: "free_week" }, needsAnalytics: true }),
+  row("Priya", { plan: { kind: "retrying" } }),
+  row("Lucas", { plan: { kind: "lapsed", reason: "payment_failed" }, thisWeek: "none" }),
 ];
 
 function show(link: Partial<ListState> = {}, rows = ROWS) {
@@ -37,7 +37,7 @@ function show(link: Partial<ListState> = {}, rows = ROWS) {
   next.link = query.slice(1);
   return render(<StudentsLedger rows={rows} upcomingTestMonthCount={4} />);
 }
-const NAMES = /^(Maya|Daniel|Priya|Lucas|Old|New)$/;
+const NAMES = /^(Maya|Daniel|Priya|Lucas|Tess|Old|New)$/;
 const shownNames = () => within(screen.getByRole("table")).getAllByText(NAMES).map((name) => name.textContent);
 const counts = () => screen.getByText((_, element) => element?.tagName === "P" && /on a paid plan/.test(element.textContent ?? "")).textContent;
 
@@ -50,7 +50,7 @@ describe("Students", () => {
   });
 
   it("shows each student's plan, analytics, this week, study time, test month, and join day, and links to their page", () => {
-    show({}, [row("Daniel", { plan: "free_week", needsAnalytics: true })]);
+    show({}, [row("Daniel", { plan: { kind: "free_week" }, needsAnalytics: true })]);
     const cells = within(screen.getByRole("table")).getAllByRole("cell").map((cell) => cell.textContent);
     expect(cells).toEqual(["Danieldaniel@example.test", "Free week", "Needed", "Ready", "9 h 30 min", "Feb 2027", "Nov 9"]);
     expect(within(screen.getByRole("table")).getByRole("link")).toHaveProperty("pathname", "/admin/students/id-Daniel");
@@ -58,12 +58,12 @@ describe("Students", () => {
   });
 
   it("shows Held for a held week in the table and the phone and tablet rows, and None in the table only", () => {
-    show({}, [row("Daniel", { plan: "free_week", thisWeek: "held" }), row("Lucas", { plan: "lapsed", thisWeek: "none" })]);
+    show({}, [row("Daniel", { plan: { kind: "free_week" }, thisWeek: "held" }), row("Lucas", { plan: { kind: "lapsed", reason: "payment_failed" }, thisWeek: "none" })]);
     const thisWeek = within(screen.getByRole("table")).getAllByRole("row").slice(1).map((tr) => within(tr).getAllByRole("cell")[3].textContent);
     expect(thisWeek).toEqual(["Held", "None"]);
     expect(within(screen.getByRole("list")).getAllByRole("link").map((link) => link.textContent)).toEqual([
       "DanielFree weekHelddaniel@example.test · 9 h 30 min per week",
-      "LucasLapsedlucas@example.test · 9 h 30 min per week",
+      "LucasLapsedPayment failedlucas@example.test · 9 h 30 min per week",
     ]);
   });
 
@@ -108,6 +108,23 @@ describe("Students", () => {
     expect(shownNames()).toEqual(["Priya"]);
     expect(window.location.search).toBe("?plan=trouble&week=ready");
     expect(screen.getByRole("button", { name: "Retrying or lapsed +1" })).toBeTruthy();
+  });
+
+  it("shows Lapsed with its reason, and Free week ended lists only students whose free week ended", async () => {
+    const user = userEvent.setup();
+    const tess = row("Tess", { plan: { kind: "lapsed", reason: "free_week_ended" }, thisWeek: "none" });
+    show({}, [...ROWS, tess]);
+    const plans = within(screen.getByRole("table")).getAllByRole("row").slice(1).map((tr) => within(tr).getAllByRole("cell")[1].textContent);
+    expect(plans).toEqual(["Free week", "LapsedPayment failed", "Paid", "Retrying", "LapsedFree week ended"]);
+    expect(counts()).toMatch(/3 retrying or lapsed/);
+
+    await user.click(screen.getByRole("button", { name: "Filter" }));
+    const ended = within(screen.getByRole("menu", { name: "Filter" })).getByRole("menuitemradio", { name: /^Free week ended/ });
+    expect(ended.textContent).toBe("Free week ended1");
+    await user.click(ended);
+    expect(shownNames()).toEqual(["Tess"]);
+    expect(window.location.search).toBe("?plan=free_week_ended");
+    expect(screen.getByRole("button", { name: "Free week ended" })).toBeTruthy();
   });
 
   it("the Filter menu closes on Escape and returns focus to its button", async () => {

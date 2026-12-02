@@ -4,10 +4,10 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useId, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { FOCUS, cx } from "@/components/ui/classes";
-import { planStatusLabel } from "@/lib/planStatus";
+import type { PlanTag } from "@/lib/planStatus";
 import type { Fact } from "@/lib/studentFacts";
-import { listQuery, listStateFrom, type PlanKind } from "@/lib/studentList";
-import { Badge, PRESS } from "../../StudentsLedger";
+import { listQuery, listStateFrom } from "@/lib/studentList";
+import { Badge, PRESS, PlanBadge } from "../../StudentsLedger";
 import { DETAIL_CARD } from "./ThisWeekPanel";
 
 const TABS = [
@@ -44,7 +44,7 @@ export function AllStudentsLink({ className }: { className?: string }) {
   );
 }
 
-export type DetailStudent = { id: string; initials: string; name: string | null; email: string; plan: PlanKind; needsAnalytics: boolean };
+export type DetailStudent = { id: string; initials: string; name: string | null; email: string; plan: PlanTag; needsAnalytics: boolean };
 
 function FactsCard({ student, facts }: { student: DetailStudent; facts: Fact[] }) {
   return (
@@ -57,7 +57,7 @@ function FactsCard({ student, facts }: { student: DetailStudent; facts: Fact[] }
             <p className="text-small [overflow-wrap:anywhere] text-smoke">{student.email}</p>
             <div className="flex flex-wrap items-center gap-2">
               {student.needsAnalytics && <Badge tone="accent">Needs analytics</Badge>}
-              <Badge>{planStatusLabel({ kind: student.plan })}</Badge>
+              <PlanBadge plan={student.plan} />
               <span className="inline-flex shrink-0 items-center rounded-pill border border-vellum-line px-2 py-0.5 text-caption whitespace-nowrap text-smoke">Read only</span>
             </div>
           </div>
