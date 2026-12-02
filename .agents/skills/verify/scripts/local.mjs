@@ -400,6 +400,12 @@ if (command === "logs") {
 if (command === "cleanup") {
   const state = loadState();
   if (state.status === "stopped") { console.log("Already stopped. Evidence retained."); }
+  else if (state.status === "restarting") {
+    await existingDatabase(state.postgresDatabase).cleanup();
+    rmSync(resolve(run, "scratch"), { recursive: true, force: true });
+    save("instance.json", { ...state, status: "stopped" });
+    console.log(`Cleanup complete. The interrupted restart's database is dropped. Evidence remains at ${run}`);
+  }
   else {
     assertSupervisor(state);
     process.kill(state.supervisorPid, "SIGTERM");
