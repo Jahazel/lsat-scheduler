@@ -56,7 +56,7 @@ function imageBlock(imageBuffer: Buffer, mediaType: ScreenshotMediaType) {
   return { type: "image" as const, source: { type: "base64" as const, media_type: mediaType, data: imageBuffer.toString("base64") } };
 }
 
-export type ReplyCheck = "wrongTool" | "unknownLabel" | "tooManyRows" | "badTrueFalse" | "badNumber" | "wrongShape";
+export type ReplyCheck = "wrongTool" | "unknownLabel" | "tooManyRows" | "badTrueFalse" | "badNumber" | "noValues" | "wrongShape";
 
 export class ModelReplyRefused extends Error {
   name = "ModelReplyRefused";
@@ -191,6 +191,10 @@ For every row visible in the image, call ${TOOL_NAME} with one entry per row. Us
 
 function readLRReply(reply: ToolReply, rules: RulesConfig): AnalyticsExtraction {
   const { rows } = parseToolInput(reply, TOOL_NAME, lrToolInput([...rules.lrStemTypes, ...rules.lrLogicTypes]));
+  // A practice-test page lists question types too, but never with an accuracy or a priority tier.
+  if (rows.length > 0 && rows.every((row) => row.accuracy === undefined && row.priority === undefined)) {
+    throw new ModelReplyRefused("noValues", rows.length);
+  }
   return {
     rows: rows.map(({ type, accuracy, priority }) => {
       const row: AnalyticsExtractedRow = { type, category: categoryFor(type, rules), accuracy };

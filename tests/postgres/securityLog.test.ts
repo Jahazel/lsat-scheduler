@@ -8,7 +8,7 @@ import { redirect } from "next/navigation";
 import { answerAction, answerGoogleSignIn, answerRequest, recordSecurityEvent, type SecurityEntry, type SecurityEvent } from "../../src/lib/securityLog";
 import { readAnalyticsReply, readSectionReply, type ToolReply } from "../../src/lib/claudeExtract";
 import { mockRules } from "../../src/lib/mockData";
-import { scanWithLimits } from "../../src/lib/scanGuard";
+import { NO_LR_VALUES, scanWithLimits } from "../../src/lib/scanGuard";
 
 const MAYA = "maya.chen@fastmail.com";
 const PASSWORD = "correct horse battery staple";
@@ -239,6 +239,7 @@ it.each([
     showsPassageTypes: "yes", rows: [{ type: "Law", accuracy: 59 }],
   }), mockRules, "RC")],
   ["badNumber", 1, "analytics", () => readAnalyticsReply(analyticsReply({ rows: [{ type: "Strengthen", accuracy: 143 }] }), mockRules, "LR")],
+  ["noValues", 2, "analytics", () => readAnalyticsReply(analyticsReply({ rows: [{ type: "Strengthen" }, { type: "Inference" }] }), mockRules, "LR")],
   ["badNumber", 1, "practice-test-section", () => readSectionReply({ name: "record_practice_test_section", input: {
     page: "section_review", prepTest: 158, section: 2, kind: "LR", score: -4, reachesEnd: true, rows: [{ question: 97, result: "correct", tags: ["Flaw"] }],
   } })],
@@ -246,8 +247,9 @@ it.each([
   const id = await passwordAccount();
   const response = await scanWithLimits(id, kind, async () => read());
 
-  expect(response.status).toBe(502);
-  expect(await response.json()).toEqual({ error: "Couldn't read that screenshot" });
+  const wrongPage = check === "noValues";
+  expect(response.status).toBe(wrongPage ? 422 : 502);
+  expect(await response.json()).toEqual({ error: wrongPage ? NO_LR_VALUES : "Couldn't read that screenshot" });
   const rows = (await database.owner.execute(sql`
     select event, result, route, account_id, email_hash, error_code, error_type, row_count from security_log where event <> 'limit_refused'
   `)).rows;
@@ -256,7 +258,7 @@ it.each([
     account_id: id, email_hash: null, error_code: null, error_type: null, row_count: rowCount,
   }]);
   const everything = JSON.stringify(rows.map((row) => ({ ...row, account_id: null })));
-  for (const value of ["Strengthen", "Ignore", "Law", "yes", "Flaw", "158", "143", "97", "61", "47", "53", "59"]) {
+  for (const value of ["Strengthen", "Inference", "Ignore", "Law", "yes", "Flaw", "158", "143", "97", "61", "47", "53", "59"]) {
     expect(everything).not.toContain(value);
   }
 });
