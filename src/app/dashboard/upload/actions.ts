@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { SnapshotApprovalError, SnapshotSaveLimitReached } from "@/lib/analyticsSnapshots";
 import { loadAccountPlan } from "@/lib/billingRepository";
-import { mayStartWeeklyUpload, PLAN_REFUSAL } from "@/lib/planStatus";
+import { mayUploadForWeek, PLAN_REFUSAL, weeklyUploadWeek } from "@/lib/planStatus";
 import { AdminAccessRequired, requireCurrentAdmin } from "@/lib/requireAdmin";
 import { answerAction, recordSecurityEvent } from "@/lib/securityLog";
 import { readScanningOff } from "@/lib/scanSpending";
@@ -35,9 +35,9 @@ export async function confirmWeeklyUpload(input: unknown): Promise<Answer<Weekly
 
     const student = await findStudentByAccountId(session.user.id);
     if (!student) redirect("/onboarding");
-    if (!mayStartWeeklyUpload((await loadAccountPlan(session.user.id)).status)) return { error: PLAN_REFUSAL };
-
     const clock = await studentSideClock(session.user);
+    if (!mayUploadForWeek((await loadAccountPlan(session.user.id)).status, weeklyUploadWeek(clock.now))) return { error: PLAN_REFUSAL };
+
     const [schedules, scanningOff] = await Promise.all([listWeeklySchedulesForStudent(student.id), readScanningOff(clock.real)]);
     try {
       await approveWeeklyUpload(

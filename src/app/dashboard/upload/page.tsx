@@ -14,12 +14,13 @@ import WeeklyUploadFlow from "./WeeklyUploadFlow";
 
 export default async function WeeklyUploadPage({ searchParams }: { searchParams: Promise<PlanChoiceSearchParams> }) {
   const { student: doc, plan: { status }, clock } = await enterStudentPage({ noPlan: "onboarding" });
-  if (planChoicePlace(status) === "weekly_upload") {
+  if (planChoicePlace(status, clock.now) === "weekly_upload") {
     return (
       <div data-page-fade>
         <PageCue page="this-week" />
         <PageArrival page="Weekly upload" look="fade" />
-        <PlanChoiceScreen place="weekly_upload" freeWeekEndsAt={null} realNow={new Date()} searchParams={await searchParams} />
+        <PlanChoiceScreen place="weekly_upload" freeWeekEndsAt={status.kind === "free_week" ? status.endsAt : null}
+          realNow={clock.real} searchParams={await searchParams} />
       </div>
     );
   }

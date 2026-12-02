@@ -444,6 +444,25 @@ it("refuses Checkout and Plan choice in a free week with no card, and sends onbo
   expect(stripe.sessions).toEqual([]);
 });
 
+it("opens Plan choice in a free week with no card only from its last weekend, where Checkout charges at once and returns to the weekly upload", async () => {
+  await onboardedStudent(undefined, undefined, null);
+  expect(await freeWeekRows()).toEqual([expect.objectContaining({ ends_at: "2026-11-23 06:00:00+00" })]);
+
+  vi.setSystemTime(new Date("2026-11-21T05:59:59Z"));
+  await expect(openStripeCheckout("weekly")).rejects.toThrow("redirect:/dashboard");
+  expect(stripe.sessions).toEqual([]);
+
+  vi.setSystemTime(new Date("2026-11-21T15:00:00Z"));
+  await expect(onboarding()).rejects.toThrow("redirect:/dashboard/upload");
+  await expect(hasPlanStarted()).resolves.toBe(false);
+  await expect(openStripeCheckout("monthly")).resolves.toEqual({ checkoutUrl: `${CHECKOUT_URL}cs_test1` });
+  expect(stripe.sessions[0].form.has("subscription_data[trial_end]")).toBe(false);
+  expect(Object.fromEntries(["success_url", "cancel_url"].map((key) => [key, stripe.sessions[0].form.get(key)]))).toEqual({
+    success_url: `${SITE}/dashboard/upload?checkout=done`,
+    cancel_url: `${SITE}/dashboard/upload?checkout=closed&plan=monthly`,
+  });
+});
+
 it("refuses Checkout for an admin, a visitor with no session, and an Account that has not saved onboarding", async () => {
   await expect(openStripeCheckout("weekly")).rejects.toThrow("redirect:/login");
   await onboardedStudent("admin@example.test", "admin");

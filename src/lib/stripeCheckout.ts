@@ -35,7 +35,7 @@ export async function planChoiceStanding(accountId: string, realNow: Date, db: D
   if (!row) return { kind: "no_account" };
   const status = planStatus(row.role, row.freeWeek, row.record, realNow);
   if (status.kind === "admin") return { kind: "admin" };
-  const place = planChoicePlace(status);
+  const place = planChoicePlace(status, realNow);
   if (!place) return { kind: "has_plan" };
   return {
     kind: "choose",

@@ -19,6 +19,8 @@ import { CurrentWeekReport } from "@/components/AdminTestContext";
 import { isHeldWeek } from "@/lib/planStatus";
 import { freeWeekEndingNote, planProblemNote, showsUploadCard } from "@/lib/planNotes";
 import { HeldWeek, PlanNotices } from "@/components/PlanNotes";
+import { NEXT_WEEK_LEAD, WeekTitle } from "@/components/WeekHeader";
+import { PAGE_COLUMN, cx } from "@/components/ui/classes";
 
 type DashboardSearchParams = { historyWeek?: string | string[]; [DRILL_LINK_PARAMETER]?: string | string[] };
 
@@ -58,10 +60,12 @@ export default async function DashboardPage({
     timezone: SCHEDULE_TIMEZONE,
     now: () => now,
     plan,
+    billingRecord: record,
   });
   if (currentWeek.kind === "analytics_required" || currentWeek.kind === "plan_required") redirect("/dashboard/upload");
   const { schedule } = currentWeek;
   const preview = currentWeek.kind === "next_week_preview";
+  const nextWeek = currentWeek.kind === "schedule" ? currentWeek.nextWeek : null;
   const realNow = new Date();
   const problem = planProblemNote(plan);
   if (isHeldWeek(record, schedule.weekStartDate)) return (
@@ -96,6 +100,25 @@ export default async function DashboardPage({
         notice={(note || uploadDue) && <PlanNotices note={note} uploadDue={uploadDue} />}
         thisWeek={{ drillLink: (Array.isArray(drill) ? drill[0] : drill) ?? null, road: roadToTestDay(doc, now, SCHEDULE_TIMEZONE) }}
       />
+      {nextWeek && (
+        <section aria-label="Next week" data-page-section>
+          <ScheduleCheckInView
+            scheduleId={nextWeek.id}
+            schedule={nextWeek.schedule}
+            student={nextWeek.generationInputs.student}
+            checkIns={[]}
+            readOnly
+            header={(
+              <div className={PAGE_COLUMN}>
+                <WeekTitle weekOf={nextWeek.weekStartDate} preview heading="h2">
+                  <p className="text-body text-smoke">{NEXT_WEEK_LEAD}</p>
+                </WeekTitle>
+              </div>
+            )}
+            padding={cx(PAGE_COLUMN, "pt-6 pb-16 md:pb-24")}
+          />
+        </section>
+      )}
     </div>
   );
 }

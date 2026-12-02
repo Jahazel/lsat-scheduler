@@ -15,7 +15,7 @@ const shortDate = new Intl.DateTimeFormat("en-US", { timeZone: SCHEDULE_TIMEZONE
 
 export const oneLineDate = (at: Date) => shortDate.format(at).replaceAll(" ", "\u00a0");
 
-const lastDayOfPeriodEndingAt = (at: Date) => oneLineDate(new Date(at.getTime() - 1));
+export const lastDayOfPeriodEndingAt = (at: Date) => oneLineDate(new Date(at.getTime() - 1));
 
 const WONT_RENEW = "It won't renew.";
 

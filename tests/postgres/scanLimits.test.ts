@@ -222,6 +222,22 @@ it("lets a student in the free week or retrying scan on both routes", async () =
   expect(request.extractor).toHaveBeenCalledTimes(2);
 });
 
+it("lets a student in a free week with no card scan for a week before its end, and refuses both routes from its last weekend", async () => {
+  vi.stubEnv("SCREENSHOT_EXTRACTOR", "fake");
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-10-24T04:59:59Z"));
+  await signedInStudent("last-weekend@example.test");
+  await database.owner.update(freeWeeks).set({ endsAt: new Date("2026-10-26T05:00:00Z") });
+  for (const response of await scanBothRoutes()) expect(response.status).toBe(200);
+
+  vi.setSystemTime(new Date("2026-10-24T05:00:00Z"));
+  for (const response of await scanBothRoutes()) {
+    expect(response.status).toBe(402);
+    expect(await response.json()).toEqual({ error: "Pick a plan to get new weekly schedules." });
+  }
+  expect(request.extractor).toHaveBeenCalledOnce();
+});
+
 it("lets onboarding's analytics scan run before plan choice, while the Account has no student yet", async () => {
   vi.stubEnv("SCREENSHOT_EXTRACTOR", "fake");
   await signedInStudent("onboarding@example.test", { onboarded: false });

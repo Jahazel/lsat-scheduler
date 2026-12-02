@@ -1,8 +1,8 @@
 import { localDateInTimezone, showsUploadReminder } from "./currentWeeklySchedule";
 import type { ApprovedAnalyticsSnapshot } from "./types";
-import { oneLineDate } from "./planCard";
+import { lastDayOfPeriodEndingAt, oneLineDate } from "./planCard";
 import { PLAN_PRICES, planPriceText, type PlanPrices } from "./planPrices";
-import { PLAN_REFUSAL, planEndReason, type BillingRecord, type PlanStatus } from "./planStatus";
+import { isFreeWeekLastWeekend, PLAN_REFUSAL, planEndReason, type BillingRecord, type PlanStatus } from "./planStatus";
 import { SCHEDULE_TIMEZONE } from "./scheduleTimezone";
 
 export type PlanNote = { lead: string; rest: string; action?: "update_card" | "pick_plan" };
@@ -22,18 +22,26 @@ function daysLeftInEndingFreeWeek(status: PlanStatus, realNow: Date) {
 export function freeWeekEndingNote(
   status: PlanStatus, record: BillingRecord | null, realNow: Date, nextWeekSaved: boolean, prices: PlanPrices = PLAN_PRICES,
 ): PlanNote | null {
+  if (status.kind !== "free_week") return null;
+  if (!record) return noCardFreeWeekNote(status, realNow);
   const daysLeft = daysLeftInEndingFreeWeek(status, realNow);
-  if (daysLeft === null || status.kind !== "free_week") return null;
+  if (daysLeft === null) return null;
   const sunday = daysLeft === 1;
   const lead = sunday ? "Your free week ends today." : "Your free week ends Sunday.";
-  if (record && planEndReason(record)) return { lead, rest: "You won't be charged." };
-
-  if (!record) return { lead, rest: "Pick a plan when it ends to keep getting new weekly schedules." };
+  if (planEndReason(record)) return { lead, rest: "You won't be charged." };
 
   const text = planPriceText(prices);
   const [name, price] = record.plan === "weekly" ? ["Weekly", text.weekly] : ["Monthly", text.monthly];
   const starts = `Your ${name} plan starts ${sunday ? "tomorrow" : "Monday"} at ${price}.`;
   return { lead, rest: nextWeekSaved ? `${starts} Your plan for next week appears then.` : starts };
+}
+
+function noCardFreeWeekNote(status: Extract<PlanStatus, { kind: "free_week" }>, realNow: Date): PlanNote {
+  if (!isFreeWeekLastWeekend(status, realNow)) {
+    return { lead: `Your free week ends ${lastDayOfPeriodEndingAt(status.endsAt)}.`, rest: "You pick a plan on the last weekend." };
+  }
+  const lead = daysLeftInEndingFreeWeek(status, realNow) === 1 ? "Your free week ends today." : "Your free week ends Sunday.";
+  return { lead, rest: "Pick a plan to get next week's weekly schedule.", action: "pick_plan" };
 }
 
 const LAPSED_LEADS: Record<Extract<PlanStatus, { kind: "lapsed" }>["reason"], string> = {

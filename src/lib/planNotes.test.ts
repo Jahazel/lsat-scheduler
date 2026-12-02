@@ -55,11 +55,25 @@ describe("freeWeekEndingNote", () => {
     expect(noteAt("2026-11-20T18:00:00.000Z", cancelled)).toEqual({ lead: "Your free week ends Sunday.", rest: "You won't be charged." });
   });
 
-  it("tells a student in a free week with no card to pick a plan when it ends", () => {
-    const now = new Date("2026-11-21T18:00:00.000Z");
+  it.each([
+    ["on its first day", "2026-11-11T18:00:00.000Z"],
+    ["on its last Friday", "2026-11-21T05:59:59.999Z"],
+  ])("tells a student in a free week with no card when it ends, with no pay button, %s", (_when, iso) => {
+    const now = new Date(iso);
     const status = planStatus("student", { endsAt: FREE_WEEK_ENDS }, null, now);
     expect(freeWeekEndingNote(status, null, now, false, PRICES)).toEqual({
-      lead: "Your free week ends Sunday.", rest: "Pick a plan when it ends to keep getting new weekly schedules.",
+      lead: "Your free week ends Sun,\u00a0Nov\u00a022.", rest: "You pick a plan on the last weekend.",
+    });
+  });
+
+  it.each([
+    ["Saturday", "2026-11-21T06:00:00.000Z", "Your free week ends Sunday."],
+    ["Sunday", "2026-11-23T05:59:59.999Z", "Your free week ends today."],
+  ])("offers Pick a plan on the free week's last %s", (_day, iso, lead) => {
+    const now = new Date(iso);
+    const status = planStatus("student", { endsAt: FREE_WEEK_ENDS }, null, now);
+    expect(freeWeekEndingNote(status, null, now, false, PRICES)).toEqual({
+      lead, rest: "Pick a plan to get next week's weekly schedule.", action: "pick_plan",
     });
   });
 
