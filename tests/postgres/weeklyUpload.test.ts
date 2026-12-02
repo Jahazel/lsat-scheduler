@@ -328,6 +328,23 @@ it("shows Plan choice in place of the weekly upload on the free week's last week
   await expect(uploadPage()).rejects.toThrow("redirect:/dashboard");
 });
 
+it("keeps next week's weekly schedule, built on Saturday, closed on Monday for a student who cancelled before it, until they pick a plan", async () => {
+  const { studentId, accountId } = await studentWithThisWeek();
+  vi.setSystemTime(SATURDAY);
+  await expect(confirmWeeklyUpload(upload(SATURDAY))).rejects.toThrow("redirect:/dashboard");
+  expect(await dashboard()).toContain("Your plan for next week");
+  await database.owner.execute(sql`update billing_records set stripe_status = 'canceled', cancellation_reason = 'cancellation_requested',
+    paid_period_ends_at = ${new Date("2026-10-19T04:59:59Z")} where account_id = ${accountId}`);
+
+  vi.setSystemTime(NEXT_MONDAY);
+  await expect(dashboard()).rejects.toThrow("redirect:/dashboard/upload");
+  expect(await uploadPage()).toContain("Your weekly schedules are paused.");
+
+  await database.owner.execute(sql`update billing_records set stripe_status = 'active', cancellation_reason = null where account_id = ${accountId}`);
+  expect(await dashboard()).toContain("Your plan for this week");
+  expect((await listWeeklySchedulesForStudent(studentId)).filter(({ weekStartDate }) => weekStartDate === "2026-10-19")).toHaveLength(1);
+});
+
 it("shows a lapsed student's held weekly schedule on This week as soon as Stripe confirms the new plan, with no new upload", async () => {
   const { studentId, accountId } = await studentWithThisWeek("student", inFreeWeek);
   vi.setSystemTime(SATURDAY);

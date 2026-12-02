@@ -210,7 +210,8 @@ describe("plan status", () => {
     ["a retry that lapses before Monday", { kind: "retrying", plan: "weekly", lapsesAt: at("2026-11-29T18:00:00.000Z") }, paid, false],
     ["a no-card free week that covers the week", { kind: "free_week", endsAt: at("2026-12-07T06:00:00.000Z"), cardOnFile: false }, null, true],
     ["a no-card free week that ends on its Monday", { kind: "free_week", endsAt: at("2026-11-30T06:00:00.000Z"), cardOnFile: false }, null, false],
-    ["a card-first free week", { kind: "free_week", endsAt: FREE_WEEK_ENDS, cardOnFile: true }, inFreeWeek, false],
+    ["a card-first free week's held week", { kind: "free_week", endsAt: at("2026-11-30T06:00:00.000Z"), cardOnFile: true }, inFreeWeek, false],
+    ["a card-first free week's own full week", { kind: "free_week", endsAt: at("2026-12-07T06:00:00.000Z"), cardOnFile: true }, inFreeWeek, true],
     ["an admin", { kind: "admin" }, null, true],
   ] as const)("says whether the plan known now covers the week starting Mon, Nov 30, for %s", (_name, status, record, covers) => {
     expect(planCoversWeek(status, record, "2026-11-30")).toBe(covers);

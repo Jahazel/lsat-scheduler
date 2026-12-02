@@ -1,6 +1,6 @@
 import { DAY_ORDER, generateWeek, type WeekShapeOptions } from "./engine";
 import type { ApprovedPracticeTestResult } from "./practiceTestResult";
-import { mayUploadForWeek, planCoversWeek, type BillingRecord, type PlanStatus } from "./planStatus";
+import { isHeldWeek, mayUploadForWeek, planCoversWeek, type BillingRecord, type PlanStatus } from "./planStatus";
 import { newestApprovedSnapshots, nextWeekOptions, performanceTrend } from "./nextWeekInputs";
 import { isoDateInWeek, unscheduledDaySentence } from "./scheduleReasonText";
 import type {
@@ -50,7 +50,7 @@ interface LoadOrGenerateCurrentWeekInput extends CurrentWeekRepositories {
   timezone: string;
   now: () => Date;
   plan: PlanStatus;
-  billingRecord?: BillingRecord | null;
+  billingRecord: BillingRecord | null;
 }
 
 function localDateParts(date: Date, timezone: string) {
@@ -162,7 +162,9 @@ export async function loadOrGenerateCurrentWeek(
   const weekStartDate = currentWeekInTimezone(now, input.timezone);
   const nextWeekStartDate = isoDateInWeek(weekStartDate, 7);
   const existing = await input.weeklySchedules.findByStudentAndWeek(input.studentId, weekStartDate);
-  if (!existing && !mayUploadForWeek(input.plan, weekStartDate)) {
+  const builtAhead = existing && currentWeekInTimezone(new Date(existing.generatedAt), input.timezone) < weekStartDate;
+  const checksPlan = existing ? builtAhead && !isHeldWeek(input.billingRecord, weekStartDate) : true;
+  if (checksPlan && !mayUploadForWeek(input.plan, weekStartDate)) {
     const saved = isUploadWeekend(now, input.timezone) && await input.weeklySchedules.findByStudentAndWeek(input.studentId, nextWeekStartDate);
     return saved ? { kind: "next_week_preview", schedule: saved } : { kind: "plan_required" };
   }
@@ -174,7 +176,7 @@ export async function loadOrGenerateCurrentWeek(
   if (current) await input.activityCheckIns.ensureForSchedule(current);
 
   const nextWeekAllowed = current
-    ? planCoversWeek(input.plan, input.billingRecord ?? null, nextWeekStartDate)
+    ? planCoversWeek(input.plan, input.billingRecord, nextWeekStartDate)
     : mayUploadForWeek(input.plan, nextWeekStartDate);
   const nextWeek = isUploadWeekend(now, input.timezone) && nextWeekAllowed
     ? await input.weeklySchedules.findByStudentAndWeek(input.studentId, nextWeekStartDate)

@@ -84,7 +84,7 @@ export function mayUploadForWeek(status: PlanStatus, weekOf: string) {
 export function planCoversWeek(status: PlanStatus, record: BillingRecord | null, weekOf: string) {
   if (!mayUploadForWeek(status, weekOf)) return false;
   const weekStart = midnightInScheduleTimezone(weekOf);
-  if (status.kind === "free_week") return !status.cardOnFile;
+  if (status.kind === "free_week") return weekOf < localDateInTimezone(status.endsAt, SCHEDULE_TIMEZONE);
   if (status.kind === "retrying") return weekStart < status.lapsesAt;
   if (status.kind !== "paid" || !record || !planEndReason(record)) return true;
   return record.paidPeriodEndsAt !== null && weekStart < record.paidPeriodEndsAt;
