@@ -606,6 +606,15 @@ it("Google sign-in returns through the role-aware login route", async () => {
   expect(request.signIn).toHaveBeenCalledWith("google", { redirectTo: "/login" });
 });
 
+it("Account starts a missed free week for a student with a profile and no plan, and shows it on the Plan card", async () => {
+  const owner = await account("missed@example.test");
+  session(owner);
+  await onboard();
+  await database.owner.execute(sql`truncate free_weeks, used_free_weeks`);
+  const markup = renderToStaticMarkup(await AccountPage());
+  expect(markup).toContain("No card on file. You pick a plan on the last weekend.");
+});
+
 it.each(["student", "admin"] as const)("Account shows the %s's email and offers deletion only to students", async (role) => {
   const owner = await account("owner@example.test", role);
   session(owner);

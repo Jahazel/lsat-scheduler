@@ -9,6 +9,7 @@ import { DeletionCard } from "./DeletionCard";
 import { SessionsCard } from "./SessionsCard";
 import { PageArrival } from "@/components/PagePlaceholder";
 import { loadAccountPlan } from "@/lib/billingRepository";
+import { startMissedFreeWeek } from "@/lib/freeWeek";
 import { deletionEndsStripePlan } from "@/lib/planStatus";
 import { planCardFacts } from "@/lib/planCard";
 import { PlanCard } from "./PlanCard";
@@ -23,6 +24,7 @@ export default async function AccountPage() {
   if (!doc) {
     redirect("/onboarding");
   }
+  await startMissedFreeWeek(session.user.id, new Date());
   const [isPasswordAccount, { status, record }] = await Promise.all([
     isAccountId(session.user.id) && findPasswordAccountById(session.user.id).then(Boolean),
     loadAccountPlan(session.user.id),
