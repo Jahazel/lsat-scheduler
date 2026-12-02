@@ -33,7 +33,7 @@ describe("Privacy page", () => {
   it("states the release-day facts", () => {
     const { container } = render(<PrivacyPage />);
     const text = container.textContent ?? "";
-    expect(text).toContain("Last updated: November 10, 2026");
+    expect(text).toContain("Last updated: December 2, 2026");
     expect(text).toContain("We keep daily database backups for 14 days.");
     expect(text).toContain("After a restore, we delete again every Account that was deleted before.");
     expect(text).toContain("We delete these records after 90 days.");
@@ -43,14 +43,17 @@ describe("Privacy page", () => {
     expect(text).toContain("Google handles sign-in if you choose “Continue with Google.”");
   });
 
-  it("names Stripe as the seller and payment processor, what DrillMap sends Stripe, and the used free week list with its 12-month limit", () => {
+  it("names Stripe as the seller and payment processor, what DrillMap sends Stripe once a plan is picked, and the used free week list with its 12-month limit", () => {
     const { container } = render(<PrivacyPage />);
-    const text = container.textContent ?? "";
+    const text = (container.textContent ?? "").replace(/\s+/g, " ");
     expect(text).toContain("Stripe sells your plan and takes your payment. Stripe is the seller");
     expect(text).toContain("Stripe sells plans and takes payments, as described above.");
-    expect(text).toContain("To start your plan, DrillMap sends Stripe your email address, your Account ID, the plan you picked, and the date your free week ends.");
+    expect(text).toContain("Stripe gets your details only when you pick a plan. Your free week needs no card, and DrillMap sends Stripe nothing for it.");
+    expect(text).toContain("When you pick a plan, DrillMap sends Stripe your email address, your Account ID, and the plan you picked.");
+    expect(text).not.toContain("To start your plan, DrillMap sends Stripe");
+    expect(text).toContain("DrillMap stores the date your free week ends.");
     expect(text).toContain("Each email address gets one free week in 12 months.");
-    expect(text).toContain("we save a scrambled form (hash) of your email address and the date in the used free week list.");
+    expect(text).toContain("When your free week starts, we save a scrambled form (hash) of your email address and the date in the used free week list.");
     expect(text).toContain("We keep each row for 12 months, even if you delete your Account, and then delete it.");
     expect(text).toContain("Used free week list: 12 months from the day your free week starts.");
   });
@@ -80,7 +83,7 @@ describe("Privacy page", () => {
   it("shows the legal header with its date line and the page tabs, with this page marked", () => {
     render(<PrivacyPage />);
     expect(screen.getByText("Legal")).toBeDefined();
-    expect(screen.getByText("Last updated: November 10, 2026")).toBeDefined();
+    expect(screen.getByText("Last updated: December 2, 2026")).toBeDefined();
     const tabs = within(screen.getByRole("navigation", { name: "Legal pages" })).getAllByRole("link");
     expect(tabs.map((tab) => [tab.textContent, tab.getAttribute("href")])).toEqual([
       ["Terms", "/legal/terms"],
