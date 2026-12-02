@@ -53,6 +53,11 @@ const commands = {
     does: "Print server errors from app.log. Pass the last output's \"to\" as --from to see only newer errors.",
     example: "logs \"$VERIFY_RUN_DIR\" --from 18342",
   },
+  restart: {
+    args: "", valid: (extra) => extra.length === 0,
+    does: "Relaunch a run on the current commit after Doctor reports that HEAD changed. Keeps the run directory, its database with the seeded fixture Accounts, its scratch folder, and --production if launch used it. Applies new migrations. Keep this terminal open, as with launch.",
+    example: "restart \"$VERIFY_RUN_DIR\"",
+  },
   cleanup: {
     args: "", valid: (extra) => extra.length === 0,
     does: "Stop this run's app and drop its database. Evidence stays in the run directory.",
@@ -62,7 +67,7 @@ const commands = {
 const usage = (name) => `local.mjs ${name} <run-dir>${commands[name].args}`;
 const help = (name) => `Usage: ${usage(name)}\n\n${commands[name].does}\n\nExample:\n  ./.agents/skills/verify/scripts/local.mjs ${commands[name].example}\n`;
 const overview = () => `Usage: local.mjs <command> <run-dir> [arguments]\n       local.mjs <command> --help\n\n`
-  + `<run-dir> is below .verification/evidence/. launch needs a new one, such as .verification/evidence/20261025T120000Z;\nthe other commands take the directory that launch made.\n`
+  + `<run-dir> is below .verification/evidence/. launch needs a new one, such as .verification/evidence/20261025T120000Z;\nrestart and the other commands take the directory that launch made.\n`
   + `Run from the repository root. Every command needs DATABASE_URL set to a loopback Postgres owner connection.\n\nCommands:\n`
   + Object.entries(commands).map(([name, { does }]) => `  ${name.padEnd(Math.max(...Object.keys(commands).map((key) => key.length)))} ${does.split(". ")[0].replace(/\.$/, "")}.`).join("\n")
   + `\n\nThe full recipe is .agents/skills/verify/SKILL.md.\n`;
@@ -90,6 +95,7 @@ if (!directory || !commands[command].valid(extra)) refuse(`Usage: ${usage(comman
 
 const { createPostgresTestDatabase } = await tsImport("../../../../tests/postgres/testDatabase.ts", import.meta.url);
 const { closePostgresDatabase, createPostgresConnection, postgresSettingForDatabase, requirePostgresTestTarget } = await tsImport("../../../../src/lib/postgres.ts", import.meta.url);
+const { applyPostgresMigrations } = await tsImport("../../../../src/lib/postgresMigrations.ts", import.meta.url);
 const { sql } = await import("drizzle-orm");
 requirePostgresTestTarget();
 
@@ -105,14 +111,14 @@ const revision = () => execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, e
 const save = (name, value) => writeFileSync(resolve(run, name), JSON.stringify(value, null, 2) + "\n");
 const stateSchema = z.object({
   root: z.literal(root), run: z.literal(run), url: z.literal(url),
-  supervisorPid: z.number().int().positive(),
-  appPid: z.number().int().positive(), revision: z.string(), status: z.enum(["starting", "ready", "stopped"]),
+  supervisorPid: z.number().int().positive(), production: z.boolean().default(false),
+  appPid: z.number().int().positive(), revision: z.string(), status: z.enum(["starting", "ready", "restarting", "stopped"]),
   postgresDatabase: z.string().regex(/^drillmap_test_[a-f0-9]+$/),
 });
 const loadState = () => stateSchema.parse(JSON.parse(readFileSync(statePath, "utf8")));
 function assertSupervisor(state) {
   const args = execFileSync("ps", ["-p", String(state.supervisorPid), "-o", "command="], { encoding: "utf8" });
-  if (!args.includes("skills/verify/scripts/local.mjs") || !args.includes("launch") || !args.includes(relative(root, run))) {
+  if (!args.includes("skills/verify/scripts/local.mjs") || !/ (?:launch|restart) /.test(args) || !args.includes(relative(root, run))) {
     throw new Error("The recorded process is not this run's verification supervisor.");
   }
 }
@@ -147,8 +153,13 @@ function belongsTo(pid, ancestor) {
 }
 async function doctor() {
   const state = loadState();
+  const restartCommand = `./.agents/skills/verify/scripts/local.mjs restart ${relative(root, run)}`;
+  if (state.status === "stopped") throw new Error("This run is stopped and its database dropped. Launch a new run.");
+  if (state.status !== "ready") throw new Error(`Instance is not ready (status: ${state.status}). Wait for the Ready line, or run ${restartCommand}.`);
   assertSupervisor(state);
-  if (state.status !== "ready" || state.revision !== revision()) throw new Error("Instance is not ready or HEAD changed. Restart it.");
+  if (state.revision !== revision()) {
+    throw new Error(`HEAD changed from ${state.revision.slice(0, 7)} to ${revision().slice(0, 7)}. Run ${restartCommand} in a terminal that stays open. It keeps this run's directory, fixture Accounts, and scratch folder.`);
+  }
   if (!listener(3100).every((pid) => belongsTo(pid, state.appPid))) {
     throw new Error("The app port belongs to another process.");
   }
@@ -158,8 +169,18 @@ async function doctor() {
   return { healthy: true, url, postgresDatabase: state.postgresDatabase, revision: state.revision, next: JSON.parse(readFileSync(resolve(root, "node_modules/next/package.json"))).version };
 }
 
-async function launch() {
-  if (existsSync(statePath)) throw new Error("Choose a new run directory. Evidence directories cannot be reused.");
+function existingDatabase(name) {
+  const admin = createPostgresConnection({ database: "postgres" });
+  return {
+    name, setting: postgresSettingForDatabase(name),
+    cleanup: async () => {
+      try { await admin.db.execute(sql`drop database ${sql.identifier(name)} with (force)`); } finally { await admin.close(); }
+    },
+  };
+}
+
+async function launch(previous) {
+  if (!previous && existsSync(statePath)) throw new Error("Choose a new run directory. Evidence directories cannot be reused.");
   const lock = resolve(root, ".next/dev/lock");
   if (existsSync(lock)) {
     const owner = z.object({ pid: z.number().int().positive() }).parse(JSON.parse(readFileSync(lock, "utf8")));
@@ -182,7 +203,7 @@ async function launch() {
     if (!exits) child.on("exit", (code) => { if (!stopping) { console.error(`${program} exited with ${code}`); void stop(1); } });
     return child;
   };
-  async function stop(code) {
+  async function stop(code, { handOff = false } = {}) {
     if (stopping) return;
     stopping = true;
     const stopped = [];
@@ -198,6 +219,12 @@ async function launch() {
       }
       stopped.push(child.pid ?? null);
     }
+    if (state && (handOff || previous && code !== 0 && state.status !== "ready")) {
+      save("instance.json", { ...state, status: "restarting" });
+      console.log(handOff ? "Stopped the app for restart. The database and scratch folder stay for the new supervisor."
+        : `The restart failed. The database and scratch folder stay: fix the cause, then run restart again, or run cleanup.`);
+      process.exit(code);
+    }
     if (postgresDatabase) await postgresDatabase.cleanup();
     rmSync(resolve(run, "scratch"), { recursive: true, force: true });
     if (state) save("instance.json", { ...state, status: "stopped" });
@@ -207,14 +234,26 @@ async function launch() {
   }
   process.on("SIGINT", () => void stop(0));
   process.on("SIGTERM", () => void stop(0));
+  process.on("SIGUSR2", () => void stop(0, { handOff: true }));
   try {
-    postgresDatabase = await createPostgresTestDatabase();
-    const authSecret = randomBytes(32).toString("base64");
-    mkdirSync(resolve(run, "scratch"), { recursive: true });
-    writeFileSync(resolve(run, "scratch/auth-secret"), authSecret, { mode: 0o600 });
-    const emailHashSecret = randomBytes(32).toString("base64");
-    writeFileSync(resolve(run, "scratch/email-hash-secret"), emailHashSecret, { mode: 0o600 });
-    const production = extra[0] === "--production";
+    let authSecret, emailHashSecret;
+    if (previous) {
+      state = { ...previous, supervisorPid: process.pid, status: "starting" };
+      save("instance.json", state);
+      postgresDatabase = existingDatabase(previous.postgresDatabase);
+      const connection = createPostgresConnection({ database: previous.postgresDatabase });
+      try { await applyPostgresMigrations({ db: connection.db }); } finally { await connection.close(); }
+      authSecret = readFileSync(resolve(run, "scratch/auth-secret"), "utf8");
+      emailHashSecret = readFileSync(resolve(run, "scratch/email-hash-secret"), "utf8");
+    } else {
+      postgresDatabase = await createPostgresTestDatabase();
+      authSecret = randomBytes(32).toString("base64");
+      mkdirSync(resolve(run, "scratch"), { recursive: true });
+      writeFileSync(resolve(run, "scratch/auth-secret"), authSecret, { mode: 0o600 });
+      emailHashSecret = randomBytes(32).toString("base64");
+      writeFileSync(resolve(run, "scratch/email-hash-secret"), emailHashSecret, { mode: 0o600 });
+    }
+    const production = previous ? previous.production : extra[0] === "--production";
     const appEnv = { ...process.env, NODE_ENV: production ? "production" : "development", DATABASE_URL: postgresDatabase.setting,
       AUTH_SECRET: authSecret, EMAIL_HASH_SECRET: emailHashSecret, AUTH_URL: url, NEXTAUTH_URL: url, AUTH_TRUST_HOST: "true", SITE_URL: url, RESEND_API_KEY: "", EMAIL_FROM: "",
       AUTH_GOOGLE_ID: "", AUTH_GOOGLE_SECRET: "", GOOGLE_CLIENT_ID: "", GOOGLE_CLIENT_SECRET: "",
@@ -234,7 +273,7 @@ async function launch() {
         if (response.status === 200 && (await response.text()).includes("Log in")) {
           state.status = "ready";
           save("instance.json", state);
-          console.log(`Ready: ${url}\nRun: ${run}\nStop with Ctrl+C or local.mjs cleanup ${directory}`);
+          console.log(`Ready: ${url}\nRun: ${run}\nStop with Ctrl+C or local.mjs cleanup ${directory}${previous ? "\nRestarted on the current commit with the same database, fixture Accounts, and scratch folder." : ""}`);
           return;
         }
       } catch { /* Readiness retries stop at the deadline below. */ }
@@ -248,6 +287,18 @@ async function launch() {
 }
 
 if (command === "launch") await launch();
+if (command === "restart") {
+  let previous = loadState();
+  if (previous.status === "stopped") throw new Error("This run was cleaned up and its database dropped. Launch a new run.");
+  if (previous.status !== "restarting") {
+    assertSupervisor(previous);
+    process.kill(previous.supervisorPid, "SIGUSR2");
+    for (let attempt = 0; attempt < 100 && !["restarting", "stopped"].includes(loadState().status); attempt++) await delay(250);
+    previous = loadState();
+    if (previous.status !== "restarting") throw new Error(`The running supervisor did not hand over the run (status: ${previous.status}). Run cleanup, then launch a new run.`);
+  }
+  await launch(previous);
+}
 if (command === "doctor") console.log(JSON.stringify(await doctor(), null, 2));
 if (command === "inspect") {
   await doctor();
@@ -350,6 +401,13 @@ if (command === "logs") {
 if (command === "cleanup") {
   const state = loadState();
   if (state.status === "stopped") { console.log("Already stopped. Evidence retained."); }
+  else if (state.status === "restarting") {
+    await existingDatabase(state.postgresDatabase).cleanup();
+    rmSync(resolve(run, "scratch"), { recursive: true, force: true });
+    save("instance.json", { ...state, status: "stopped" });
+    save("cleanup.json", { stoppedPids: [], scratchRemoved: !existsSync(resolve(run, "scratch")), finishedAt: new Date().toISOString() });
+    console.log(`Cleanup complete. Evidence remains at ${run}`);
+  }
   else {
     assertSupervisor(state);
     process.kill(state.supervisorPid, "SIGTERM");

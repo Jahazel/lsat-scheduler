@@ -23,13 +23,20 @@ export function chromiumLaunchOptions({ showScrollbars = false } = {}) {
   return showScrollbars ? { headless: true, ignoreDefaultArgs: ["--hide-scrollbars"] } : { headless: true };
 }
 
+export function freeDriveName(run, name) {
+  let chosen = name;
+  for (let number = 2; existsSync(resolve(run, chosen)); number++) chosen = `${name}-${number}`;
+  return chosen;
+}
+
 export async function drive(directory, name, steps, options) {
   if (!directory || !/^[a-z0-9-]+$/.test(name ?? "")) throw new Error("Usage: drive(.verification/evidence/<run-name>, <lowercase-drive-name>, steps[, { showScrollbars: true }])");
   const run = resolve(root, directory);
-  const out = resolve(run, name);
   const base = resolve(root, ".verification/evidence");
   if (!relative(base, run) || relative(base, run).startsWith("..")) throw new Error("Use a directory below .verification/evidence/.");
-  if (existsSync(out)) throw new Error(`${relative(root, out)} already exists. Choose a new drive name, or a new run for smoke.`);
+  const chosen = freeDriveName(run, name);
+  if (chosen !== name) console.error(`${name} already exists in this run, so this drive saves to ${chosen}.`);
+  const out = resolve(run, chosen);
   mkdirSync(out);
   const local = (command, ...args) => JSON.parse(execFileSync(process.execPath, [helper, command, directory, ...args], { cwd: root, encoding: "utf8" }));
   const save = (file, value) => writeFileSync(resolve(out, file), JSON.stringify(value, null, 2) + "\n");
