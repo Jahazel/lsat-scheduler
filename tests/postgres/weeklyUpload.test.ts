@@ -4,6 +4,7 @@ import type { Session } from "next-auth";
 import { afterAll, beforeEach, expect, it, vi } from "vitest";
 import { setUpAppTestDatabase } from "./appTestDatabase";
 import { createStudent, findStudentByAccountId } from "../../src/lib/studentRepository";
+import { startMissedFreeWeek } from "../../src/lib/freeWeek";
 import { createApprovedAnalyticsSnapshot, listApprovedAnalyticsSnapshots } from "../../src/lib/analyticsSnapshotRepository";
 import { listWeeklySchedulesForStudent } from "../../src/lib/weeklyScheduleRepository";
 import { postgresActivityCheckIns } from "../../src/lib/activityCheckInRepository";
@@ -31,7 +32,7 @@ const database = setUpAppTestDatabase();
 beforeEach(async () => {
   state.session = null;
   vi.useFakeTimers({ toFake: ["Date"] });
-  await database.owner.execute(sql`truncate accounts cascade`);
+  await database.owner.execute(sql`truncate accounts, used_free_weeks cascade`);
   await database.owner.execute(sql`truncate scan_spending`);
   await database.owner.execute(sql`update scan_settings set scanning_off = false, monthly_limit_usd = 10`);
 });
@@ -244,11 +245,48 @@ it("brings a lapsed student back from Stripe to plan choice, or to Starting your
   expect(done).toContain("Stripe is confirming your card. Your weekly upload opens next.");
 });
 
-it("sends a student with no plan from the weekly upload page to onboarding's plan choice", async () => {
-  await studentWithThisWeek("student", null);
+const freeWeekRows = async () => (await database.owner.execute(sql`select ends_at::text from free_weeks`)).rows;
+
+it("starts an unused free week when a student with a profile and no plan opens a student page, and a second start changes nothing", async () => {
+  const { accountId } = await studentWithThisWeek("student", null);
   vi.setSystemTime(SATURDAY);
 
+  expect(await uploadPage()).toContain("Plan next week");
+  const started = [{ ends_at: "2026-10-26 05:00:00+00" }];
+  expect(await freeWeekRows()).toEqual(started);
+  expect(await startMissedFreeWeek(accountId, NEXT_MONDAY)).toBe(false);
+  await dashboard();
+  expect(await freeWeekRows()).toEqual(started);
+  expect((await database.owner.execute(sql`select email_hash from used_free_weeks`)).rows).toHaveLength(1);
+});
+
+it("sends a student whose email used its free week from the weekly upload page to onboarding's plan choice", async () => {
+  await studentWithThisWeek("student", null);
+  vi.setSystemTime(SATURDAY);
+  await uploadPage();
+  await database.owner.execute(sql`delete from free_weeks`);
+
   await expect(uploadPage()).rejects.toThrow("redirect:/onboarding");
+});
+
+it("lets a student in a free week with no card confirm the weekly upload, and refuses it from the free week's end with Plan choice on the upload page", async () => {
+  const { studentId, accountId } = await studentWithThisWeek("student", null);
+  expect(await startMissedFreeWeek(accountId, MONDAY)).toBe(true);
+  vi.setSystemTime(SATURDAY);
+  await expect(confirmWeeklyUpload(upload(SATURDAY))).rejects.toThrow("redirect:/dashboard");
+  expect((await saved(studentId, accountId)).snapshots).toHaveLength(2);
+
+  await database.owner.execute(sql`update free_weeks set ends_at = ${SATURDAY}`);
+  const before = await saved(studentId, accountId);
+  await expect(confirmWeeklyUpload(upload(SATURDAY))).resolves.toEqual(PLAN_REFUSAL);
+  expect(await saved(studentId, accountId)).toEqual(before);
+  const page = await uploadPage();
+  expect(page).toContain("Pick a plan");
+  expect(page).toContain("Your weekly schedules are paused.");
+  expect(await dashboard()).toContain("Your free week has ended.");
+
+  await database.writeBillingRecordAsOwner(accountId, { stripeStatus: "active", firstChargeSucceeded: false });
+  expect(await uploadPage()).not.toContain("Your weekly schedules are paused.");
 });
 
 it("shows a lapsed student's held weekly schedule on This week as soon as Stripe confirms the new plan, with no new upload", async () => {
