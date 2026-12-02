@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  deletionEndsStripePlan, freeWeekEnd, isHeldWeek, mayUploadForWeek, planChoicePlace, planStatus, type BillingRecord, type PlanStatus,
+  deletionEndsStripePlan, freeWeekEnd, isHeldWeek, mayUploadForWeek, planChoicePlace, planCoversWeek, planStatus, type BillingRecord, type PlanStatus,
 } from "./planStatus";
 
 const at = (iso: string) => new Date(iso);
@@ -199,6 +199,21 @@ describe("plan status", () => {
       { kind: "lapsed", reason: "cancelled" },
     ];
     expect(statuses.map((status) => mayUploadForWeek(status, "2026-11-16"))).toEqual([true, true, true, true, false, false]);
+  });
+
+  it.each([
+    ["a renewing paid plan", { kind: "paid", plan: "weekly" }, paid, true],
+    ["a cancelled plan paid into next week", { kind: "paid", plan: "weekly" }, { ...paid, cancelAtPeriodEnd: true, paidPeriodEndsAt: at("2026-12-07T06:00:00.000Z") }, true],
+    ["a cancelled plan whose paid period ends Sunday", { kind: "paid", plan: "weekly" },
+      { ...paid, cancelAtPeriodEnd: true, paidPeriodEndsAt: at("2026-11-30T05:59:59.000Z") }, false],
+    ["a retry that lapses after Monday starts", { kind: "retrying", plan: "weekly", lapsesAt: at("2026-11-30T06:00:01.000Z") }, paid, true],
+    ["a retry that lapses before Monday", { kind: "retrying", plan: "weekly", lapsesAt: at("2026-11-29T18:00:00.000Z") }, paid, false],
+    ["a no-card free week that covers the week", { kind: "free_week", endsAt: at("2026-12-07T06:00:00.000Z"), cardOnFile: false }, null, true],
+    ["a no-card free week that ends on its Monday", { kind: "free_week", endsAt: at("2026-11-30T06:00:00.000Z"), cardOnFile: false }, null, false],
+    ["a card-first free week", { kind: "free_week", endsAt: FREE_WEEK_ENDS, cardOnFile: true }, inFreeWeek, false],
+    ["an admin", { kind: "admin" }, null, true],
+  ] as const)("says whether the plan known now covers the week starting Mon, Nov 30, for %s", (_name, status, record, covers) => {
+    expect(planCoversWeek(status, record, "2026-11-30")).toBe(covers);
   });
 
   it("ends a Stripe plan at deletion for the card-first free week, paid, and retrying, and not for admin, no plan, or lapsed", () => {

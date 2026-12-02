@@ -7,7 +7,7 @@ import {
 import { mockAnalytics, mockRules, mockStudent, mockStudentName } from "./mockData";
 import { DAY_ORDER, generateWeek } from "./engine";
 import type { ApprovedPracticeTestResult } from "./practiceTestResult";
-import type { PlanStatus } from "./planStatus";
+import type { BillingRecord, PlanStatus } from "./planStatus";
 import type { ApprovedAnalyticsSnapshot, PersistedWeeklySchedule } from "./types";
 
 const monday = new Date("2026-09-14T14:00:00.000Z");
@@ -506,6 +506,24 @@ describe("loadOrGenerateCurrentWeek", () => {
       expect(result.nextWeek).toMatchObject({ weekStartDate: "2026-09-21", sourceSnapshotIds: ["saturday", "monday"] });
       expect(repositories.checkIns().every((checkIn) => checkIn.scheduleId === result.schedule.id)).toBe(true);
       await expect(load(repositories, { kind: "paid", plan: "weekly" }, sunday)).resolves.toEqual(result);
+    });
+
+    it("waits for Monday to build next week for a student whose cancelled plan ends before it", async () => {
+      const repositories = inMemoryRepositories([
+        approvedSnapshot("monday", "2026-09-14T13:00:00.000Z"), approvedSnapshot("saturday", "2026-09-19T17:00:00.000Z"),
+      ]);
+      const billingRecord: BillingRecord = {
+        plan: "weekly", stripeStatus: "active", freeWeekEndsAt: null, paidPeriodEndsAt: new Date("2026-09-21T04:59:59.000Z"),
+        firstChargeSucceeded: true, renewalFailedAt: null, cancelAtPeriodEnd: true, cancellationReason: "cancellation_requested",
+      };
+
+      const result = await loadOrGenerateCurrentWeek({
+        studentId: "student-1", student: mockStudent, studentName: mockStudentName, rules: mockRules, timezone: "America/Chicago",
+        now: () => new Date("2026-09-19T18:00:00.000Z"), ...repositories, plan: { kind: "paid", plan: "weekly" }, billingRecord,
+      });
+
+      expect(result).toMatchObject({ kind: "schedule", schedule: { weekStartDate: "2026-09-14" }, nextWeek: null });
+      expect(repositories.schedules.map((schedule) => schedule.weekStartDate)).toEqual(["2026-09-14"]);
     });
 
     it.each([

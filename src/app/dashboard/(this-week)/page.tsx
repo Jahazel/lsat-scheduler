@@ -73,6 +73,7 @@ export default async function DashboardPage({
     timezone: SCHEDULE_TIMEZONE,
     now: () => now,
     plan,
+    billingRecord: record,
   });
   if (currentWeek.kind === "analytics_required" || currentWeek.kind === "plan_required") redirect("/dashboard/upload");
   const { schedule } = currentWeek;

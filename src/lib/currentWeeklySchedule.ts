@@ -1,6 +1,6 @@
 import { DAY_ORDER, generateWeek, type WeekShapeOptions } from "./engine";
 import type { ApprovedPracticeTestResult } from "./practiceTestResult";
-import { mayUploadForWeek, type PlanStatus } from "./planStatus";
+import { mayUploadForWeek, planCoversWeek, type BillingRecord, type PlanStatus } from "./planStatus";
 import { newestApprovedSnapshots, nextWeekOptions, performanceTrend } from "./nextWeekInputs";
 import { isoDateInWeek, unscheduledDaySentence } from "./scheduleReasonText";
 import type {
@@ -50,6 +50,7 @@ interface LoadOrGenerateCurrentWeekInput extends CurrentWeekRepositories {
   timezone: string;
   now: () => Date;
   plan: PlanStatus;
+  billingRecord?: BillingRecord | null;
 }
 
 function localDateParts(date: Date, timezone: string) {
@@ -172,7 +173,10 @@ export async function loadOrGenerateCurrentWeek(
     ?? await buildAndSaveWeek(input, await snapshots(), weekStartDate, currentDayInTimezone(now, input.timezone));
   if (current) await input.activityCheckIns.ensureForSchedule(current);
 
-  const nextWeek = isUploadWeekend(now, input.timezone) && mayUploadForWeek(input.plan, nextWeekStartDate)
+  const nextWeekAllowed = current
+    ? planCoversWeek(input.plan, input.billingRecord ?? null, nextWeekStartDate)
+    : mayUploadForWeek(input.plan, nextWeekStartDate);
+  const nextWeek = isUploadWeekend(now, input.timezone) && nextWeekAllowed
     ? await input.weeklySchedules.findByStudentAndWeek(input.studentId, nextWeekStartDate)
       ?? await buildAndSaveWeek(input, await snapshots(), nextWeekStartDate, "MONDAY")
     : null;
