@@ -90,6 +90,14 @@ export function planCoversWeek(status: PlanStatus, record: BillingRecord | null,
   return record.paidPeriodEndsAt !== null && weekStart < record.paidPeriodEndsAt;
 }
 
+export function planCoveredWeekStart(status: PlanStatus, record: BillingRecord | null, weekOf: string) {
+  if (mayUploadForWeek(status, weekOf)) return true;
+  if (status.kind !== "lapsed" || !record) return false;
+  const retryEnd = record.renewalFailedAt ? record.renewalFailedAt.getTime() + RETRYING_DAYS * DAY_MS : 0;
+  const lastAllowed = Math.max(record.paidPeriodEndsAt?.getTime() ?? 0, retryEnd);
+  return midnightInScheduleTimezone(weekOf).getTime() < lastAllowed;
+}
+
 export const weeklyUploadWeek = (now: Date) => uploadWeekOf(now, SCHEDULE_TIMEZONE);
 
 export function planChoicePlace(status: PlanStatus, now: Date): PlanChoicePlace | null {
