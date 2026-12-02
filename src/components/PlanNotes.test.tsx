@@ -24,7 +24,7 @@ const inFreeWeek: BillingRecord = {
 describe("free week ending note", () => {
   it("sits above Monday as a card titled with its first sentence", () => {
     const friday = new Date("2026-11-20T18:00:00.000Z");
-    const note = freeWeekEndingNote(planStatus("student", inFreeWeek, friday), inFreeWeek, friday, false, { weeklyCents: 1000, monthlyCents: 2999 });
+    const note = freeWeekEndingNote(planStatus("student", null, inFreeWeek, friday), inFreeWeek, friday, false, { weeklyCents: 1000, monthlyCents: 2999 });
     if (!note) throw new Error("The free week's Friday has a note");
     render(<ScheduleCheckInView scheduleId="schedule-1" schedule={generateWeek(mockStudent, mockAnalytics, mockRules, mockStudentName)}
       student={mockStudent} checkIns={[]} notice={<PlanNotice note={note} />} />);
@@ -43,7 +43,7 @@ describe("retrying and lapsed notes", () => {
     ...inFreeWeek, stripeStatus: "active", firstChargeSucceeded: true, paidPeriodEndsAt: new Date("2026-12-28T06:00:00.000Z"),
   };
   function renderNote(record: BillingRecord, iso: string) {
-    const note = planProblemNote(planStatus("student", record, new Date(iso)));
+    const note = planProblemNote(planStatus("student", null, record, new Date(iso)));
     if (!note) throw new Error("This plan has a problem note");
     render(<PlanNotice note={note} />);
     return screen.getByRole("region", { name: "Your plan" });
@@ -72,7 +72,7 @@ describe("retrying and lapsed notes", () => {
 
   it("puts the lapsed note above the last weekly schedule's Monday", () => {
     const record = { ...paid, stripeStatus: "canceled" as const, cancelAtPeriodEnd: true };
-    const note = planProblemNote(planStatus("student", record, new Date("2026-12-29T18:00:00.000Z")));
+    const note = planProblemNote(planStatus("student", null, record, new Date("2026-12-29T18:00:00.000Z")));
     if (!note) throw new Error("A lapsed student has a note");
     render(<ScheduleCheckInView scheduleId="schedule-1" schedule={generateWeek(mockStudent, mockAnalytics, mockRules, mockStudentName)}
       student={mockStudent} checkIns={[]} notice={<PlanNotice note={note} />} />);
@@ -90,7 +90,7 @@ describe("weekend upload card", () => {
     ...inFreeWeek, stripeStatus: "active", firstChargeSucceeded: true, paidPeriodEndsAt: new Date("2027-01-04T06:00:00.000Z"),
   };
   function renderWeekend(record: BillingRecord) {
-    const status = planStatus("student", record, SATURDAY);
+    const status = planStatus("student", null, record, SATURDAY);
     const note = planProblemNote(status);
     const uploadDue = showsUploadCard(status, record, [], SATURDAY, SATURDAY);
     render(<ScheduleCheckInView scheduleId="schedule-1" schedule={generateWeek(mockStudent, mockAnalytics, mockRules, mockStudentName)}
@@ -143,7 +143,7 @@ describe("held weekly schedule", () => {
   it("shows the lapsed note above the title and the lapsed waiting card", () => {
     const record: BillingRecord = { ...inFreeWeek, stripeStatus: "canceled", cancelAtPeriodEnd: true };
     const now = new Date("2026-11-24T18:00:00.000Z");
-    held({ problem: planProblemNote(planStatus("student", record, now)), lapsed: true });
+    held({ problem: planProblemNote(planStatus("student", null, record, now)), lapsed: true });
     const headings = screen.getAllByRole("heading").map((heading) => heading.textContent);
     expect(headings).toEqual(["Your plan for this week", "Your week is saved."]);
     expect(within(screen.getByRole("region", { name: "Your plan" })).getByText("Your plan has ended.")).toBeTruthy();
@@ -159,7 +159,7 @@ describe("held weekly schedule", () => {
 
   it("drops the waiting card under the free-week-ending note, which says when next week appears", () => {
     const saturday = new Date("2026-11-21T18:00:00.000Z");
-    const freeWeekEnding = freeWeekEndingNote(planStatus("student", inFreeWeek, saturday), inFreeWeek, saturday, true, { weeklyCents: 1000, monthlyCents: 2999 });
+    const freeWeekEnding = freeWeekEndingNote(planStatus("student", null, inFreeWeek, saturday), inFreeWeek, saturday, true, { weeklyCents: 1000, monthlyCents: 2999 });
     held({ preview: true, freeWeekEnding });
     const notice = screen.getByRole("region", { name: "Your plan" });
     expect(within(notice).getByText("Your Weekly plan starts Monday at $10. Your plan for next week appears then.")).toBeTruthy();

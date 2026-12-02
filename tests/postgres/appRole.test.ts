@@ -531,6 +531,19 @@ it("reads, inserts, and updates billing records but cannot delete them, and dele
   expect((await ownerDb().execute(sql`select 1 from billing_records`)).rows).toEqual([]);
 });
 
+it("reads and starts free weeks but cannot change or delete them, and deleting an Account removes its free week", async () => {
+  const [account] = (await ownerDb().execute<{ id: string }>(sql`
+    insert into accounts (email, name, google_id) values ('free-week@example.test', 'Free', 'google-free-week') returning id
+  `)).rows;
+  await appDb().execute(sql`insert into free_weeks (account_id, ends_at) values (${account.id}, '2026-11-30T06:00:00Z')`);
+  expect((await appDb().execute(sql`select account_id from free_weeks`)).rows).toEqual([{ account_id: account.id }]);
+  for (const query of [sql`update free_weeks set ends_at = now()`, sql`delete from free_weeks`, sql`truncate free_weeks`]) {
+    await expect(appDb().execute(query)).rejects.toMatchObject({ cause: { code: "42501" } });
+  }
+  await appDb().execute(sql`delete from accounts where id = ${account.id}`);
+  expect((await ownerDb().execute(sql`select 1 from free_weeks`)).rows).toEqual([]);
+});
+
 it("reads and inserts handled Stripe messages, and removes them only through the 30-day prune", async () => {
   await ownerDb().execute(sql`truncate stripe_messages`);
   await appDb().execute(sql`insert into stripe_messages (id) values ('evt_new')`);

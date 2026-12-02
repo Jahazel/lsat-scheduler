@@ -3,6 +3,7 @@ import { z } from "zod";
 import { approvedSnapshotColumns, countSnapshotSave } from "./analyticsSnapshotRepository";
 import type { prepareApprovedSnapshot } from "./analyticsSnapshots";
 import { isAccountId } from "./accountRepository";
+import { startFreeWeek } from "./freeWeek";
 import { getPostgresDatabase } from "./postgres";
 import { accounts, analyticsSnapshots, students } from "./postgresSchema";
 import type { OfficialAttempt } from "./studentProfile";
@@ -101,9 +102,11 @@ export async function createStudent(
   {
     snapshot = null,
     officialAttempts = [],
+    realNow = new Date(),
   }: {
     snapshot?: { values: ReturnType<typeof prepareApprovedSnapshot>; realNow: Date } | null;
     officialAttempts?: OfficialAttempt[];
+    realNow?: Date;
   } = {},
 ) {
   if (!isAccountId(accountId)) return null;
@@ -118,6 +121,7 @@ export async function createStudent(
       await countSnapshotSave(transaction, { accountId, realNow: snapshot.realNow });
       await transaction.insert(analyticsSnapshots).values(approvedSnapshotColumns(row.id, snapshot.values, row.currentScore));
     }
+    await startFreeWeek(transaction, accountId, realNow);
     return persistedStudent(row);
   });
 }

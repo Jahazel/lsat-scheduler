@@ -2,12 +2,11 @@ import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { isAccountId } from "./accountRepository";
 import { configuredSiteUrl } from "./email";
-import { emailHash } from "./emailHash";
 import { PLAN_CHOICE_PATHS, type PlanChoicePlace, type PlanName } from "./planChoice";
 import { localDateInTimezone } from "./currentWeeklySchedule";
-import { freeWeekEnd, midnightInScheduleTimezone, planChoicePlace, planStatus } from "./planStatus";
+import { midnightInScheduleTimezone, planChoicePlace, planStatus } from "./planStatus";
 import { getPostgresDatabase, type PostgresTransaction } from "./postgres";
-import { accounts, billingRecords, usedFreeWeeks } from "./postgresSchema";
+import { accounts, billingRecords, freeWeeks } from "./postgresSchema";
 import { isoDateInWeek } from "./scheduleReasonText";
 import { SCHEDULE_TIMEZONE } from "./scheduleTimezone";
 import { stripeRequest, stripeSecretKey } from "./stripeApi";
@@ -18,7 +17,6 @@ export type PlanChoiceStanding =
   | {
     kind: "choose";
     place: PlanChoicePlace;
-    freeWeekEndsAt: Date | null;
     email: string;
     customerId: string | null;
     subscriptionId: string | null;
@@ -29,31 +27,23 @@ type Database = ReturnType<typeof getPostgresDatabase> | PostgresTransaction;
 export async function planChoiceStanding(accountId: string, realNow: Date, db: Database = getPostgresDatabase()): Promise<PlanChoiceStanding> {
   if (!isAccountId(accountId)) return { kind: "no_account" };
   const [row] = await db
-    .select({ role: accounts.role, email: accounts.email, record: billingRecords })
+    .select({ role: accounts.role, email: accounts.email, record: billingRecords, freeWeek: freeWeeks })
     .from(accounts)
     .leftJoin(billingRecords, eq(billingRecords.accountId, accounts.id))
+    .leftJoin(freeWeeks, eq(freeWeeks.accountId, accounts.id))
     .where(eq(accounts.id, accountId));
   if (!row) return { kind: "no_account" };
-  const status = planStatus(row.role, row.record, realNow);
+  const status = planStatus(row.role, row.freeWeek, row.record, realNow);
   if (status.kind === "admin") return { kind: "admin" };
   const place = planChoicePlace(status);
   if (!place) return { kind: "has_plan" };
-  const freeWeekLeft = !row.record && !(await usedFreeWeek(db, row.email));
   return {
     kind: "choose",
     place,
-    freeWeekEndsAt: freeWeekLeft ? freeWeekEnd(realNow) : null,
     email: row.email,
     customerId: row.record?.stripeCustomerId ?? null,
     subscriptionId: row.record?.stripeSubscriptionId ?? null,
   };
-}
-
-// A row stays until the daily cleanup removes it 12 months on, so any row means the email has used its free week.
-async function usedFreeWeek(db: Database, email: string) {
-  const [used] = await db.select({ usedOn: usedFreeWeeks.usedOn }).from(usedFreeWeeks)
-    .where(eq(usedFreeWeeks.emailHash, emailHash(email)));
-  return Boolean(used);
 }
 
 const PRICE_SETTING: Record<PlanName, string> = { weekly: "STRIPE_PRICE_WEEKLY", monthly: "STRIPE_PRICE_MONTHLY" };
@@ -170,7 +160,6 @@ export async function startCheckout(accountId: string, plan: PlanName, realNow: 
       success_url: returnUrl(standing.place, { checkout: "done" }),
       cancel_url: returnUrl(standing.place, { checkout: "closed", plan }),
     };
-    if (standing.freeWeekEndsAt) form["subscription_data[trial_end]"] = String(Math.floor(standing.freeWeekEndsAt.getTime() / 1000));
     const session = z.object({ url: checkoutUrl }).parse(await stripeRequest("checkout/sessions", secretKey, form));
     return { kind: "checkout", url: session.url };
   });

@@ -3,7 +3,7 @@ import { afterAll, beforeEach, expect, it, vi } from "vitest";
 import { setUpAppTestDatabase } from "./appTestDatabase";
 import { png, screenshotRequest } from "../../src/lib/screenshotFixtures/files";
 import { getPostgresDatabase } from "../../src/lib/postgres";
-import { actionCounters, runningScans } from "../../src/lib/postgresSchema";
+import { actionCounters, freeWeeks, runningScans } from "../../src/lib/postgresSchema";
 import { freeScanPlace, takeScanPlace, type ScanPlace, type ScanRefusal } from "../../src/lib/scanPlaces";
 
 const request = vi.hoisted(() => ({ accountId: "student-a", extractor: vi.fn() }));
@@ -24,7 +24,7 @@ beforeEach(async () => {
   vi.unstubAllEnvs();
   request.accountId = "student-a";
   request.extractor.mockClear();
-  await database.owner.execute(sql`truncate accounts, action_counters, running_scans, scan_spending cascade`);
+  await database.owner.execute(sql`truncate accounts, action_counters, running_scans, scan_spending, used_free_weeks cascade`);
 });
 afterAll(() => {
   vi.useRealTimers();
@@ -187,14 +187,17 @@ async function signedInStudent(email: string, { onboarded = true } = {}) {
 }
 
 it.each([
-  ["with no plan", null],
-  ["lapsed after a failed first charge", { stripeStatus: "past_due", freeWeekEndsAt: new Date("2026-10-19T05:00:00Z"), firstChargeSucceeded: false }],
-  ["lapsed after a renewal failed for 7 days", { stripeStatus: "past_due", renewalFailedAt: new Date("2026-10-17T15:00:00Z") }],
-] as const)("refuses a student %s on both scan routes before any scan, counting nothing", async (_name, billing) => {
+  ["with no plan", null, null],
+  ["whose free week ended with no plan", null, new Date("2026-10-19T05:00:00Z")],
+  ["lapsed after a failed first charge", { stripeStatus: "past_due", freeWeekEndsAt: new Date("2026-10-19T05:00:00Z"), firstChargeSucceeded: false }, null],
+  ["lapsed after a renewal failed for 7 days", { stripeStatus: "past_due", renewalFailedAt: new Date("2026-10-17T15:00:00Z") }, null],
+] as const)("refuses a student %s on both scan routes before any scan, counting nothing", async (_name, billing, freeWeekEnded) => {
   vi.stubEnv("SCREENSHOT_EXTRACTOR", "fake");
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-10-24T15:00:00Z"));
   const accountId = await signedInStudent("refused@example.test");
+  if (freeWeekEnded) await database.owner.update(freeWeeks).set({ endsAt: freeWeekEnded });
+  else await database.owner.delete(freeWeeks);
   if (billing) await database.writeBillingRecordAsOwner(accountId, billing);
 
   for (const response of await scanBothRoutes()) {
@@ -210,8 +213,7 @@ it("lets a student in the free week or retrying scan on both routes", async () =
   vi.stubEnv("SCREENSHOT_EXTRACTOR", "fake");
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-10-24T15:00:00Z"));
-  const free = await signedInStudent("free@example.test");
-  await database.writeBillingRecordAsOwner(free, { stripeStatus: "trialing", freeWeekEndsAt: new Date("2026-10-26T05:00:00Z"), firstChargeSucceeded: false });
+  await signedInStudent("free@example.test");
   for (const response of await scanBothRoutes()) expect(response.status).toBe(200);
 
   const retrying = await signedInStudent("retrying@example.test");
