@@ -2,11 +2,10 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 const dateOnly = (date) => /^\d{4}-\d{2}-\d{2}$/.test(date) && new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) === date;
 
-export const isMonday = (date) => dateOnly(date) && new Date(`${date}T00:00:00Z`).getUTCDay() === 1;
+const isMonday = (date) => dateOnly(date) && new Date(`${date}T00:00:00Z`).getUTCDay() === 1;
 
-export const weeksBefore = (monday, weeks) => new Date(Date.parse(`${monday}T00:00:00Z`) - weeks * 7 * DAY_MS).toISOString().slice(0, 10);
+const weeksBefore = (monday, weeks) => new Date(Date.parse(`${monday}T00:00:00Z`) - weeks * 7 * DAY_MS).toISOString().slice(0, 10);
 
-/** Reads `[--past-weeks <1-12>] [--held-week <Monday>]`, at least one of them. Returns null when the words do not fit. */
 export function historyOptions(words) {
   const options = {};
   for (let index = 0; index < words.length; index += 2) {
@@ -18,10 +17,6 @@ export function historyOptions(words) {
   return Object.keys(options).length ? options : null;
 }
 
-/**
- * Copies a confirmed weekly schedule to each of the `count` Mondays before it. In every copy the first third of the
- * activities, rounded up, are done and the rest are not, so a past week reads `X of Y done` with 0 < X < Y.
- */
 export function pastWeekCopies(source, count, activityIds) {
   return Array.from({ length: count }, (_, index) => {
     const weekStartDate = weeksBefore(source.weekStartDate, index + 1);
