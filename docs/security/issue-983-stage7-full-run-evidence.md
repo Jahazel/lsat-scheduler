@@ -257,9 +257,9 @@ The owner fills this in #987 and #980. A dated record from any version counts (#
 | --- | --- | --- | --- |
 | B9 | | | |
 | F3 | | | |
-| G1 | | | |
-| G2 | | | |
-| G3 | | | |
+| G1 | 2026-12-02 | `npm audit --omit=dev` on `645602d`; the Dependabot alerts list; [`advisory-notes.md`](advisory-notes.md); branch protection on `main` (#980). | Runtime packages: 0 advisories. Dependabot: 0 open alerts. The notes file exists with the entry format and no notes. Branch protection requires the `Dependency security check` job, so a failed `npm audit --omit=dev` stops a merge to `main`. Admins can skip it (`enforce_admins` is off). The job fails on every runtime advisory, noted or not. Development packages: `npm audit` lists 13 advisories (3 critical, 2 high, 8 moderate), tracked in [#1073](https://github.com/Jahazel/lsat-scheduler/issues/1073). |
+| G2 | 2026-12-02 | GitHub API for the repository settings; gitleaks 8.30.1 on the owner's Mac (#980). | Dependabot alerts and Dependabot security updates turned on at 02:31 UTC. Full-history scan: `gitleaks git --redact --log-opts="--all"` on every branch, `main` at `645602d`. 3,338 commits scanned, no leaks found. No allowlist file. The `Secret scan` job passed in the G3 run. |
+| G3 | 2026-12-02 | [Checks run 46792534168](https://github.com/Jahazel/lsat-scheduler/actions/runs/46792534168), the push of `645602d` to `main` (#980). | The run started at 02:06 UTC after the push. All five jobs passed: `checks`, `New suppressions`, `Dependency security check`, `Postgres tests`, `Secret scan`. |
 | H1 | | | |
 | H2 | | | |
 | H3 | | | |
@@ -287,7 +287,7 @@ Each item in the launch checklist's [Unknown items](release-gate.md#unknown-item
 | Alert delivery | I3 | | |
 | External backups and restore history | I1, I2 | | |
 | Recovery codes for each provider account | H1 | | |
-| GitHub branch protection (blocked by plan) | G3 | | |
+| GitHub branch protection (blocked by plan) | G3 | 2026-12-02 | Not blocked. `main` has branch protection. It requires `Secret scan`, `Dependency security check`, `checks`, and `Postgres tests`, with up-to-date branches. Force pushes and deletion are off. Admins can skip it. |
 | Whether the Stripe account can turn on Managed Payments with free trials | J15 | | |
 
 ## Results
