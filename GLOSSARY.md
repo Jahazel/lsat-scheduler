@@ -170,6 +170,14 @@ _Avoid_: past due, grace period, overdue
 A student with no paid plan and no free week left: their free week ended before they picked a plan, they cancelled and their paid period ended, or a charge still failed after 7 days. A lapsed student can sign in and read This week and Progress, but gets no new weekly schedule until they pay for a plan. It is not an Inactive Account.
 _Avoid_: inactive, expired, locked
 
+**Plan status**:
+Where a student stands with paying for DrillMap. It is one of: No plan (onboarding is not finished, so no free week has started), Free week, Paid, Retrying, or Lapsed. A lapsed student also has an end reason. An admin has no plan status and shows as Admin.
+_Avoid_: subscription status, account status, billing state, user type
+
+**End reason**:
+Why a lapsed student lapsed. It is one of: Free week ended (the free week ended before they picked a plan), Cancelled (they cancelled and their paid period ended), or Payment failed (their first charge failed, or a later charge still failed after 7 days). The admin sees it next to Lapsed.
+_Avoid_: churn reason, cancellation reason, lapse type
+
 ### Failures
 
 **Unexpected failure**:
