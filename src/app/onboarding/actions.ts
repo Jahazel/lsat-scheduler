@@ -49,6 +49,7 @@ export async function createStudentProfile(
       student = await createStudent(session.user.id, studentFields, {
         snapshot: approvedSnapshot && { values: approvedSnapshot, realNow: clock.real },
         officialAttempts: attempts,
+        realNow: clock.real,
       });
     } catch (error) {
       if (error instanceof SnapshotSaveLimitReached) {

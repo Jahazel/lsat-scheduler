@@ -1,7 +1,7 @@
 import { currentWeekInTimezone, localDateInTimezone } from "./currentWeeklySchedule";
 import type { PlanChoicePlace } from "./planChoice";
 import { isoDateInWeek } from "./scheduleReasonText";
-import type { billingRecords } from "./postgresSchema";
+import type { billingRecords, freeWeeks } from "./postgresSchema";
 import { SCHEDULE_TIMEZONE } from "./scheduleTimezone";
 import { firstChargeFailed, givesNoWeeklySchedules } from "./stripeStatus";
 
@@ -11,12 +11,14 @@ type PlanName = BillingRow["plan"];
 export type BillingRecord = Pick<BillingRow,
   "plan" | "stripeStatus" | "freeWeekEndsAt" | "paidPeriodEndsAt" | "firstChargeSucceeded" | "renewalFailedAt" | "cancelAtPeriodEnd" | "cancellationReason">;
 
-type EndReason = "payment_failed" | "cancelled";
+export type FreeWeek = Pick<typeof freeWeeks.$inferSelect, "endsAt">;
+
+type EndReason = "payment_failed" | "cancelled" | "free_week_ended";
 
 export type PlanStatus =
   | { kind: "admin" }
   | { kind: "no_plan" }
-  | { kind: "free_week"; plan: PlanName; endsAt: Date }
+  | { kind: "free_week"; endsAt: Date }
   | { kind: "paid"; plan: PlanName }
   | { kind: "retrying"; plan: PlanName; lapsesAt: Date }
   | { kind: "lapsed"; reason: EndReason };
@@ -24,7 +26,7 @@ export type PlanStatus =
 const RETRYING_DAYS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export function planEndReason(record: BillingRecord): EndReason | null {
+export function planEndReason(record: BillingRecord): Exclude<EndReason, "free_week_ended"> | null {
   if (record.cancelAtPeriodEnd) return "cancelled";
   if (!givesNoWeeklySchedules(record.stripeStatus)) return null;
   return record.cancellationReason === "cancellation_requested" ? "cancelled" : "payment_failed";
@@ -32,15 +34,22 @@ export function planEndReason(record: BillingRecord): EndReason | null {
 
 export const PLAN_REFUSAL = "Pick a plan to get new weekly schedules.";
 
-export function planStatus(role: string, record: BillingRecord | null, realNow: Date): PlanStatus {
+export function planStatus(role: string, freeWeek: FreeWeek | null, record: BillingRecord | null, realNow: Date): PlanStatus {
   if (role === "admin") return { kind: "admin" };
-  if (!record) return { kind: "no_plan" };
+  const billing = record && billingStatus(record, realNow);
+  if (billing && billing.kind !== "lapsed") return billing;
+  if (freeWeek && realNow < freeWeek.endsAt) return { kind: "free_week", endsAt: freeWeek.endsAt };
+  if (billing) return billing;
+  return freeWeek ? { kind: "lapsed", reason: "free_week_ended" } : { kind: "no_plan" };
+}
+
+function billingStatus(record: BillingRecord, realNow: Date): PlanStatus {
   const { plan, stripeStatus } = record;
   const endReason = planEndReason(record);
   const lapsed = { kind: "lapsed", reason: endReason ?? "payment_failed" } as const;
 
   if (!record.firstChargeSucceeded) {
-    if (record.freeWeekEndsAt && realNow < record.freeWeekEndsAt) return { kind: "free_week", plan, endsAt: record.freeWeekEndsAt };
+    if (record.freeWeekEndsAt && realNow < record.freeWeekEndsAt) return { kind: "free_week", endsAt: record.freeWeekEndsAt };
     return firstChargeFailed(stripeStatus) || endReason === "cancelled" ? lapsed : { kind: "paid", plan };
   }
 
@@ -77,8 +86,8 @@ export function planChoicePlace(status: PlanStatus): PlanChoicePlace | null {
   return null;
 }
 
-export const deletionEndsPlan = (status: PlanStatus) =>
-  status.kind === "free_week" || status.kind === "paid" || status.kind === "retrying";
+export const deletionEndsStripePlan = (status: PlanStatus, record: BillingRecord | null) =>
+  record !== null && (status.kind === "free_week" || status.kind === "paid" || status.kind === "retrying");
 
 export function isHeldWeek(record: Pick<BillingRecord, "freeWeekEndsAt" | "firstChargeSucceeded"> | null, weekStartDate: string) {
   if (!record?.freeWeekEndsAt || record.firstChargeSucceeded) return false;

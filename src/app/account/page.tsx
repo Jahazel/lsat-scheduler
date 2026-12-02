@@ -6,7 +6,7 @@ import { ChangePasswordCard } from "./ChangePasswordCard";
 import { DeletionCard } from "./DeletionCard";
 import { SessionsCard } from "./SessionsCard";
 import { PageArrival } from "@/components/PagePlaceholder";
-import { deletionEndsPlan } from "@/lib/planStatus";
+import { deletionEndsStripePlan } from "@/lib/planStatus";
 import { planCardFacts } from "@/lib/planCard";
 import { PlanCard } from "./PlanCard";
 
@@ -37,7 +37,7 @@ export default async function AccountPage() {
           mode={isAdminUser(session.user) ? { kind: "admin" }
             : isPasswordAccount ? { kind: "password" }
             : { kind: "google", signedInRecently: signedInRecently(session.signedInAt) }}
-          planEnds={deletionEndsPlan(status)}
+          planEnds={deletionEndsStripePlan(status, record)}
         />
       </div>
     </div>

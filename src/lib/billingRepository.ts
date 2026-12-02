@@ -4,7 +4,7 @@ import { isAccountId } from "./accountRepository";
 import { configuredSiteUrl } from "./email";
 import { planStatus, type BillingRecord, type PlanStatus } from "./planStatus";
 import { getPostgresDatabase, type PostgresTransaction } from "./postgres";
-import { accounts, billingRecords } from "./postgresSchema";
+import { accounts, billingRecords, freeWeeks } from "./postgresSchema";
 import { stripeRequest, stripeSecretKey } from "./stripeApi";
 import { stripeCannotCancel } from "./stripeStatus";
 
@@ -23,9 +23,11 @@ function selectAccountPlans() {
       renewalFailedAt: billingRecords.renewalFailedAt,
       cancelAtPeriodEnd: billingRecords.cancelAtPeriodEnd,
       cancellationReason: billingRecords.cancellationReason,
+      freeWeekEnds: freeWeeks.endsAt,
     })
     .from(accounts)
-    .leftJoin(billingRecords, eq(billingRecords.accountId, accounts.id));
+    .leftJoin(billingRecords, eq(billingRecords.accountId, accounts.id))
+    .leftJoin(freeWeeks, eq(freeWeeks.accountId, accounts.id));
 }
 
 type AccountPlanRow = Awaited<ReturnType<typeof selectAccountPlans>>[number];
@@ -39,7 +41,8 @@ function accountPlan(row: AccountPlanRow, realNow: Date): AccountPlan {
       cancellationReason: row.cancellationReason,
     }
     : null;
-  return { status: planStatus(row.role, record, realNow), record };
+  const freeWeek = row.freeWeekEnds ? { endsAt: row.freeWeekEnds } : null;
+  return { status: planStatus(row.role, freeWeek, record, realNow), record };
 }
 
 export async function loadAccountPlan(accountId: string): Promise<AccountPlan> {

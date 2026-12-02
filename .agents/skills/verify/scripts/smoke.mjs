@@ -40,9 +40,9 @@ async function verificationLink(email) {
   }
   throw new Error(`No verification email for ${email} in app.log.`);
 }
-const LIMITATIONS = ["No nonempty analytics or schedule history in the deletion fixture", "Google refusal and Disabled Account states are opened by their reason links; real Google sign-in and its refusals need the copy", "Stripe Checkout and the plan's end at deletion are stand-in billing record writes", "No capacity-notice settings entry, mobile navigation, or screenshot extraction"];
+const LIMITATIONS = ["No nonempty analytics or schedule history in the deletion fixture", "Google refusal and Disabled Account states are opened by their reason links; real Google sign-in and its refusals need the copy", "No Stripe Checkout runs", "No capacity-notice settings entry, mobile navigation, or screenshot extraction"];
 
-const result = await drive(directory, "smoke", async ({ page, url, log, goto, signInAs, heading, capture, records, local, newSession }) => {
+const result = await drive(directory, "smoke", async ({ page, url, log, goto, signInAs, heading, capture, records, newSession }) => {
   const initial = records("records-before");
   assert.equal(initial.accounts.length, 0, "Smoke requires an empty disposable database.");
   await goto("/");
@@ -179,21 +179,15 @@ const result = await drive(directory, "smoke", async ({ page, url, log, goto, si
   assert.equal(onboarded.students[0].goal_test_date, "2027-06-01");
   assert.deepEqual(dailyCapacities(onboarded.students[0]), [90, 90, 90, 90, 90, 150, 90]);
   assert.equal(onboarded.weekly_schedules.length, 0);
-  assert.equal(onboarded.billing_records.length, 0, "Skipping analytics starts no plan.");
-  await page.getByRole("button", { name: "Choose your plan", exact: true }).click();
-  await heading("Pick your plan");
-  await page.getByRole("button", { name: "Add card on Stripe", exact: true }).waitFor();
-  await capture("onboarding-pick-your-plan");
-  log("Return from Stripe Checkout, then stand in for its webhook by writing the free-week billing record");
-  await goto("/onboarding?checkout=done");
-  await heading("Starting your plan…");
-  await capture("onboarding-starting-your-plan");
-  local("plan", email, "start");
+  assert.equal(onboarded.billing_records.length, 0, "The free week needs no card.");
+  assert.equal(onboarded.free_weeks.length, 1, "The profile save starts the free week.");
+  log("The Week reveal is the last onboarding step: Go to This week, which sends a student with no weekly schedule to the weekly upload");
+  await page.getByRole("button", { name: "Go to This week", exact: true }).click();
   await heading(WEEKLY_UPLOAD);
   assert.equal(new URL(page.url()).pathname, "/dashboard/upload");
   log("Require the header's full navigation after the in-page move, with no reload");
   await page.getByRole("navigation", { name: "Primary" }).filter({ visible: true }).first().waitFor();
-  await capture("weekly-upload-after-plan-start");
+  await capture("weekly-upload-in-free-week");
   log("Open Study settings through navigation");
   await page.getByRole("link", { name: "Study settings", exact: true }).click();
   await heading("Study settings");
@@ -254,13 +248,11 @@ const result = await drive(directory, "smoke", async ({ page, url, log, goto, si
   const deletion = page.locator("form").filter({ has: page.locator('input[name="confirmation"]') });
   await deletion.getByLabel("Current password", { exact: true }).fill(PASSWORD);
   await deletion.getByLabel("Type DELETE to confirm", { exact: true }).fill("DELETE");
-  log("Stand in for Stripe ending the plan; with no Stripe, deletion would stop at Your Account is being deleted");
-  local("plan", email, "end");
-  log("Delete the disposable student's Account");
+  log("Delete the disposable student's Account in its free week, with no Stripe step");
   await page.getByRole("button", { name: "Delete account", exact: true }).click();
   await page.locator("main").getByRole("link", { name: "Start free week", exact: true }).first().waitFor();
   const deleted = records("records-deleted");
-  for (const collection of ["accounts", "students", "billing_records", "analytics_snapshots", "weekly_schedules", "activity_check_ins"]) assert.equal(deleted[collection].length, 0);
+  for (const collection of ["accounts", "students", "free_weeks", "billing_records", "analytics_snapshots", "weekly_schedules", "activity_check_ins"]) assert.equal(deleted[collection].length, 0);
   log("Reload Account in the second browser after the deletion");
   await second.page.reload();
   await second.page.getByText("Your session ended. Log in again.", { exact: true }).waitFor();

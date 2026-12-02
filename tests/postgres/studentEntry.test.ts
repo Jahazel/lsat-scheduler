@@ -3,6 +3,7 @@ import type { Session } from "next-auth";
 import { beforeEach, expect, it, vi } from "vitest";
 import { setUpAppTestDatabase } from "./appTestDatabase";
 import { dateInScheduleTimezone } from "../../src/lib/adminTestWorkspace";
+import { emailHash } from "../../src/lib/emailHash";
 import { createStudent } from "../../src/lib/studentRepository";
 import type { Student } from "../../src/lib/types";
 
@@ -14,7 +15,7 @@ import { enterOnboarding, enterStudentPage } from "../../src/lib/studentEntry";
 
 const database = setUpAppTestDatabase();
 beforeEach(async () => {
-  await database.owner.execute(sql`truncate accounts cascade`);
+  await database.owner.execute(sql`truncate accounts, used_free_weeks cascade`);
   state.session = null;
 });
 
@@ -49,11 +50,17 @@ it("sends an Account with no Student to onboarding, whatever the plan rule", asy
 });
 
 it("sends a Student with no plan to onboarding only when the page needs a plan", async () => {
+  await database.owner.execute(sql`insert into used_free_weeks (email_hash) values (${emailHash("planless@example.test")})`);
   await signIn("planless", { student: true });
   await expect(enterStudentPage({ noPlan: "onboarding" })).rejects.toThrow("redirect:/onboarding");
   const entry = await enterStudentPage({ noPlan: "allow" });
   expect(entry.plan.status.kind).toBe("no_plan");
   expect(entry.student.goalScore).toBe(165);
+});
+
+it("starts a missed free week for a Student whose email never had one", async () => {
+  await signIn("missed", { student: true });
+  expect((await enterStudentPage({ noPlan: "onboarding" })).plan.status.kind).toBe("free_week");
 });
 
 it("returns the signed-in Student, their plan, and the real clock", async () => {
