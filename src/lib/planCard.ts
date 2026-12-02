@@ -8,7 +8,7 @@ export type PlanCardFacts = {
   plan: { name: string; price: string; per: string } | null;
   nextDate: { label: string; date: string } | null;
   note: string | null;
-  action: "manage" | "pick";
+  action: "manage" | "pick" | null;
 };
 
 const shortDate = new Intl.DateTimeFormat("en-US", { timeZone: SCHEDULE_TIMEZONE, weekday: "short", month: "short", day: "numeric" });
@@ -27,8 +27,14 @@ export function planCardFacts(
   if (status.kind === "lapsed") {
     return { status: "Lapsed", tone: "warning", plan: null, nextDate: null, note: "Pick a plan to get new weekly schedules.", action: "pick" };
   }
+  if (status.kind === "free_week" && !record) {
+    return {
+      status: "Free week", tone: "info", plan: null, nextDate: { label: "Last day", date: lastDayOfPeriodEndingAt(status.endsAt) },
+      note: "No card on file. You pick a plan on the last weekend.", action: null,
+    };
+  }
   const text = planPriceText(prices);
-  const plan = status.plan === "weekly"
+  const plan = (status.kind === "free_week" ? record?.plan : status.plan) === "weekly"
     ? { name: "Weekly", price: text.weekly, per: "a week" }
     : { name: "Monthly", price: text.monthly, per: "a month" };
   const facts = { tone: "info", plan, action: "manage" } as const;

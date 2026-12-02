@@ -166,6 +166,11 @@ export const billingRecords = pgTable("billing_records", {
   cancellationReason: text("cancellation_reason", { enum: ["cancellation_requested", "payment_failed", "payment_disputed"] }),
 });
 
+export const freeWeeks = pgTable("free_weeks", {
+  accountId: uuid("account_id").primaryKey().references(() => accounts.id, { onDelete: "cascade" }),
+  endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+});
+
 export const usedFreeWeeks = pgTable("used_free_weeks", {
   emailHash: text("email_hash").primaryKey(),
   usedOn: date("used_on", { mode: "string" }).notNull().defaultNow(),

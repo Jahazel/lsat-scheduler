@@ -11,7 +11,7 @@ const inFreeWeek: BillingRecord = {
 
 function noteAt(iso: string, record: BillingRecord = inFreeWeek, nextWeekSaved = false) {
   const now = new Date(iso);
-  return freeWeekEndingNote(planStatus("student", record, now), record, now, nextWeekSaved, PRICES);
+  return freeWeekEndingNote(planStatus("student", null, record, now), record, now, nextWeekSaved, PRICES);
 }
 
 describe("freeWeekEndingNote", () => {
@@ -55,6 +55,14 @@ describe("freeWeekEndingNote", () => {
     expect(noteAt("2026-11-20T18:00:00.000Z", cancelled)).toEqual({ lead: "Your free week ends Sunday.", rest: "You won't be charged." });
   });
 
+  it("tells a student in a free week with no card to pick a plan when it ends", () => {
+    const now = new Date("2026-11-21T18:00:00.000Z");
+    const status = planStatus("student", { endsAt: FREE_WEEK_ENDS }, null, now);
+    expect(freeWeekEndingNote(status, null, now, false, PRICES)).toEqual({
+      lead: "Your free week ends Sunday.", rest: "Pick a plan when it ends to keep getting new weekly schedules.",
+    });
+  });
+
   it("is gone once the free week ends, and never shows outside a free week", () => {
     expect(noteAt("2026-11-23T06:00:00.000Z")).toBeNull();
     const now = new Date("2026-11-21T18:00:00.000Z");
@@ -67,7 +75,7 @@ describe("planProblemNote", () => {
   const paid: BillingRecord = {
     ...inFreeWeek, stripeStatus: "active", firstChargeSucceeded: true, paidPeriodEndsAt: new Date("2026-12-28T06:00:00.000Z"),
   };
-  const noteAt = (record: BillingRecord, iso: string) => planProblemNote(planStatus("student", record, new Date(iso)));
+  const noteAt = (record: BillingRecord, iso: string) => planProblemNote(planStatus("student", null, record, new Date(iso)));
 
   it("asks a retrying student to update their card by a deadline that stays on one line", () => {
     const failing = { ...paid, stripeStatus: "past_due" as const, renewalFailedAt: new Date("2026-12-28T07:00:00.000Z") };
@@ -81,6 +89,12 @@ describe("planProblemNote", () => {
   it("tells a student whose first charge failed that their payment didn't go through", () => {
     expect(noteAt({ ...inFreeWeek, stripeStatus: "past_due" }, "2026-11-23T18:00:00.000Z")).toEqual({
       lead: "Your payment didn't go through.", rest: "Pick a plan to get new weekly schedules.", action: "pick_plan",
+    });
+  });
+
+  it("tells a student whose free week ended with no plan to pick one", () => {
+    expect(planProblemNote(planStatus("student", { endsAt: FREE_WEEK_ENDS }, null, FREE_WEEK_ENDS))).toEqual({
+      lead: "Your free week has ended.", rest: "Pick a plan to get new weekly schedules.", action: "pick_plan",
     });
   });
 
@@ -108,10 +122,10 @@ describe("planProblemNote", () => {
 
   it("shows no note to admins, paid students, free week students, or a student with no plan", () => {
     const now = "2026-11-21T18:00:00.000Z";
-    expect(planProblemNote(planStatus("admin", { ...inFreeWeek, stripeStatus: "past_due" }, new Date(now)))).toBeNull();
+    expect(planProblemNote(planStatus("admin", null, { ...inFreeWeek, stripeStatus: "past_due" }, new Date(now)))).toBeNull();
     expect(noteAt(paid, now)).toBeNull();
     expect(noteAt(inFreeWeek, now)).toBeNull();
-    expect(planProblemNote(planStatus("student", null, new Date(now)))).toBeNull();
+    expect(planProblemNote(planStatus("student", null, null, new Date(now)))).toBeNull();
   });
 });
 
@@ -119,13 +133,13 @@ describe("hidesUploadReminder", () => {
   it("hides the Plan next week reminder from a lapsed student", () => {
     const failed = { ...inFreeWeek, stripeStatus: "past_due" as const };
     const saturday = new Date("2026-11-28T18:00:00.000Z");
-    expect(hidesUploadReminder(planStatus("student", failed, saturday), failed, saturday)).toBe(true);
+    expect(hidesUploadReminder(planStatus("student", null, failed, saturday), failed, saturday)).toBe(true);
   });
 
 
   it("hides the Plan next week reminder on a cancelled free week's last weekend only", () => {
     const cancelled = { ...inFreeWeek, cancelAtPeriodEnd: true };
-    const hides = (record: BillingRecord, iso: string) => hidesUploadReminder(planStatus("student", record, new Date(iso)), record, new Date(iso));
+    const hides = (record: BillingRecord, iso: string) => hidesUploadReminder(planStatus("student", null, record, new Date(iso)), record, new Date(iso));
     expect(hides(cancelled, "2026-11-21T18:00:00.000Z")).toBe(true);
     expect(hides(cancelled, "2026-11-14T18:00:00.000Z")).toBe(false);
     expect(hides(inFreeWeek, "2026-11-21T18:00:00.000Z")).toBe(false);
