@@ -111,7 +111,7 @@ const revision = () => execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, e
 const save = (name, value) => writeFileSync(resolve(run, name), JSON.stringify(value, null, 2) + "\n");
 const stateSchema = z.object({
   root: z.literal(root), run: z.literal(run), url: z.literal(url),
-  supervisorPid: z.number().int().positive(), production: z.boolean(),
+  supervisorPid: z.number().int().positive(), production: z.boolean().default(false),
   appPid: z.number().int().positive(), revision: z.string(), status: z.enum(["starting", "ready", "restarting", "stopped"]),
   postgresDatabase: z.string().regex(/^drillmap_test_[a-f0-9]+$/),
 });
@@ -153,12 +153,13 @@ function belongsTo(pid, ancestor) {
 }
 async function doctor() {
   const state = loadState();
-  assertSupervisor(state);
   const restartCommand = `./.agents/skills/verify/scripts/local.mjs restart ${relative(root, run)}`;
-  if (state.status === "ready" && state.revision !== revision()) {
+  if (state.status === "stopped") throw new Error("This run is stopped and its database dropped. Launch a new run.");
+  if (state.status !== "ready") throw new Error(`Instance is not ready (status: ${state.status}). Wait for the Ready line, or run ${restartCommand}.`);
+  assertSupervisor(state);
+  if (state.revision !== revision()) {
     throw new Error(`HEAD changed from ${state.revision.slice(0, 7)} to ${revision().slice(0, 7)}. Run ${restartCommand} in a terminal that stays open. It keeps this run's directory, fixture Accounts, and scratch folder.`);
   }
-  if (state.status !== "ready") throw new Error(`Instance is not ready (status: ${state.status}). Wait for the Ready line, or run ${restartCommand}.`);
   if (!listener(3100).every((pid) => belongsTo(pid, state.appPid))) {
     throw new Error("The app port belongs to another process.");
   }
@@ -218,10 +219,11 @@ async function launch(previous) {
       }
       stopped.push(child.pid ?? null);
     }
-    if (handOff && state) {
+    if (state && (handOff || previous && code !== 0)) {
       save("instance.json", { ...state, status: "restarting" });
-      console.log("Stopped the app for restart. The database and scratch folder stay for the new supervisor.");
-      process.exit(0);
+      console.log(handOff ? "Stopped the app for restart. The database and scratch folder stay for the new supervisor."
+        : `The restart failed. The database and scratch folder stay: fix the cause, then run restart again, or run cleanup.`);
+      process.exit(code);
     }
     if (postgresDatabase) await postgresDatabase.cleanup();
     rmSync(resolve(run, "scratch"), { recursive: true, force: true });
@@ -404,7 +406,8 @@ if (command === "cleanup") {
     await existingDatabase(state.postgresDatabase).cleanup();
     rmSync(resolve(run, "scratch"), { recursive: true, force: true });
     save("instance.json", { ...state, status: "stopped" });
-    console.log(`Cleanup complete. The interrupted restart's database is dropped. Evidence remains at ${run}`);
+    save("cleanup.json", { stoppedPids: [], scratchRemoved: !existsSync(resolve(run, "scratch")), finishedAt: new Date().toISOString() });
+    console.log(`Cleanup complete. Evidence remains at ${run}`);
   }
   else {
     assertSupervisor(state);

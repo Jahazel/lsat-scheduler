@@ -52,7 +52,7 @@ A new commit, such as a review fix, makes Doctor fail with `HEAD changed from <o
 ./.agents/skills/verify/scripts/local.mjs restart "$VERIFY_RUN_DIR"
 ```
 
-Run it the way you ran `launch`, in a terminal session that stays open, and wait for the `Ready:` line. It stops the old app, keeps the run directory, its database with every seeded fixture Account and record, and its `scratch` folder with the session secret, and applies any new migrations. It then starts the app on the current commit, in production mode again if launch used `--production`. Session cookies from `local.mjs session` stay valid. The old launch terminal exits. Run Doctor again before driving. `restart` refuses a run that cleanup already stopped, because its database is gone; launch a new run then.
+Run it the way you ran `launch`, in a terminal session that stays open, and wait for the `Ready:` line. It stops the old app, keeps the run directory, its database with every seeded fixture Account and record, and its `scratch` folder with the session secret, and applies any new migrations. It then starts the app on the current commit, in production mode again if launch used `--production`. Session cookies from `local.mjs session` stay valid. The old launch terminal exits. Run Doctor again before driving. When the restart fails, for example because the new commit does not build, it stops the app but keeps the database and `scratch`; fix the cause and run `restart` again, or run cleanup. `restart` refuses a run that cleanup already stopped, because its database is gone; launch a new run then.
 
 ## Drive
 
