@@ -1,11 +1,9 @@
 import { and, eq, inArray, ne } from "drizzle-orm";
-import { redirect } from "next/navigation";
 import { z } from "zod";
 import { isAccountId } from "./accountRepository";
 import { configuredSiteUrl } from "./email";
 import { planStatus, type BillingRecord, type PlanStatus } from "./planStatus";
 import { getPostgresDatabase, type PostgresTransaction } from "./postgres";
-import { startMissedFreeWeek } from "./freeWeek";
 import { accounts, billingRecords, freeWeeks } from "./postgresSchema";
 import { stripeRequest, stripeSecretKey } from "./stripeApi";
 import { stripeCannotCancel } from "./stripeStatus";
@@ -103,11 +101,4 @@ export async function endPlanNow(accountId: string, db: PostgresTransaction) {
     if (stripeCannotCancel(subscription.status)) continue;
     await stripeRequest(`subscriptions/${subscription.id}`, secretKey, undefined, "DELETE");
   }
-}
-
-export async function loadChosenPlan(accountId: string): Promise<AccountPlan> {
-  const plan = await loadAccountPlan(accountId);
-  if (plan.status.kind !== "no_plan") return plan;
-  if (await startMissedFreeWeek(accountId, new Date())) return loadAccountPlan(accountId);
-  redirect("/onboarding");
 }
