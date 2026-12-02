@@ -22,12 +22,14 @@ export default async function WeeklyUploadPage({ searchParams }: { searchParams:
   const doc = await findStudentByAccountId(session.user.id);
   if (!doc) redirect("/onboarding");
   const { status } = await loadChosenPlan(session.user.id);
-  if (planChoicePlace(status) === "weekly_upload") {
+  const clock = await studentSideClock(session.user);
+  if (planChoicePlace(status, clock.now) === "weekly_upload") {
     return (
       <div data-page-fade>
         <PageCue page="this-week" />
         <PageArrival page="Weekly upload" look="fade" />
-        <PlanChoiceScreen place="weekly_upload" freeWeekEndsAt={null} realNow={new Date()} searchParams={await searchParams} />
+        <PlanChoiceScreen place="weekly_upload" freeWeekEndsAt={status.kind === "free_week" ? status.endsAt : null}
+          realNow={clock.real} searchParams={await searchParams} />
       </div>
     );
   }
@@ -40,8 +42,7 @@ export default async function WeeklyUploadPage({ searchParams }: { searchParams:
     accommodationMultiplier: doc.accommodationMultiplier,
     goalTestDate: doc.goalTestDate,
   };
-  const [clock, schedules, snapshots] = await Promise.all([
-    studentSideClock(session.user),
+  const [schedules, snapshots] = await Promise.all([
     listWeeklySchedulesForStudent(doc.id),
     listApprovedAnalyticsSnapshots(doc.id),
   ]);

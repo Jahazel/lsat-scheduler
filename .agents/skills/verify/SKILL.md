@@ -108,6 +108,17 @@ Seed each fixture Account with one command. The Account is onboarded with the fe
 
 The command prints the email, the role, the Account ID, and whether it is onboarded. Every fixture gets a made-up Google ID and no password. Sign in as an Admin with `local.mjs session "$VERIFY_RUN_DIR" verify-admin@example.test`. It prints a session cookie `name`, `value`, and `url`. Set that cookie in the browser, then open `/admin`. In T3, sign out first and wait for the public landing page. Then set it with `preview_evaluate` and `document.cookie = "<name>=<value>; path=/; SameSite=Lax"`. A signed-in student's HttpOnly session cookie blocks that overwrite. The cookie is signed with this run's secret and expires in one hour. The first protected request re-signs it with the 14-day idle limit. The same command mints student sessions, for example a second browser's session in [Account sessions](features/account-sessions.md). Add `--signed-in-minutes-ago <minutes>` to backdate the sign-in time, for example to reach the Account deletion sign-in step. Seeding uses the app's own Account and student save functions against this run's database. A seeded Account is fixture setup and proves no user feature. When the change touches onboarding, seed with `--not-onboarded` and enter the answers through the UI.
 
+### Test clock
+
+Students read the real clock; only an Admin's student side has a Simulated date. To put a student on another day, such as the free week's last weekend, shift every Node process of the run with [scripts/clock.cjs](scripts/clock.cjs). Set it in the shell before `launch` or `restart`, and keep the same shell for `seed`, `plan`, `session`, and `drive`:
+
+```bash
+export NODE_OPTIONS="--require $PWD/.agents/skills/verify/scripts/clock.cjs"
+export VERIFY_CLOCK_OFFSET_MS=$(( $(date -d 2026-12-12T16:00:00Z +%s%3N) - $(date +%s%3N) ))
+```
+
+To move the clock, set a new offset and run `restart`; the database and fixtures stay. In a `drive` script, call `await context.clock.install({ time: Date.now() })` first, so the browser's clock matches the server's: the weekly upload refuses a screenshot read stamped days before the server's time. Postgres `now()` stays real, so `plan <email> end-free-week` ends the free week at the real time, and the per-day limits below count real days. A session minted at one clock expires an hour later on that clock; mint a new one after a restart.
+
 Each Account can save analytics 5 times per America/Chicago day on the real clock. An onboarding Confirm snapshot and each weekly upload count once. Simulated date and Start over do not give saves back. Plan a run's approvals per Account, and seed a fresh Account when one runs out. The count is the `analyticsSnapshotSave` row in `action_counters`.
 
 Password signups have a limit too: 10 an hour from one IP address, counted in the `signupFromIpAddress` row in `action_counters`. A verification link resend counts as a signup. Every local signup comes from the same IP address, so the 11th signup or resend in an hour sends no email, and `app.log` gets no `Fake email to <email>` entry. The page still says a link was sent: Signup still shows `Check your email`. Before a run's 11th signup or resend in an hour, reset the count; each reset allows 10 more:

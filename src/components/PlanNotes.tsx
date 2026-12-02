@@ -23,7 +23,7 @@ export function PlanNotices({ note, uploadDue }: { note: PlanNote | null; upload
   return (
     <div className="flex flex-col gap-4 md:gap-6">
       {note && <PlanNotice note={note} />}
-      {uploadDue && <UploadCard outline={note?.action === "update_card"} />}
+      {uploadDue && <UploadCard outline={note?.action !== undefined} />}
     </div>
   );
 }

@@ -114,7 +114,7 @@ async function saved(studentId: string, accountId: string) {
   };
 }
 
-it("a Saturday confirmation saves the snapshot, the practice-test result, and the score, then opens This week without the reminder", async () => {
+it("a Saturday confirmation saves the snapshot, the practice-test result, and the score, then opens This week with next week's weekly schedule under it", async () => {
   const { studentId, accountId } = await studentWithThisWeek();
   vi.setSystemTime(SATURDAY);
   expect(await dashboard()).toContain("Plan next week");
@@ -130,7 +130,8 @@ it("a Saturday confirmation saves the snapshot, the practice-test result, and th
   const thisWeek = await dashboard();
   expect(thisWeek).toContain("Your plan for this week");
   expect(thisWeek).not.toContain("Plan next week");
-  expect(await listWeeklySchedulesForStudent(studentId)).toHaveLength(1);
+  expect(thisWeek.indexOf("Your plan for next week")).toBeGreaterThan(thisWeek.indexOf("Your plan for this week"));
+  expect((await listWeeklySchedulesForStudent(studentId)).map(({ weekStartDate }) => weekStartDate)).toEqual(["2026-10-19", "2026-10-12"]);
 });
 
 const FREE_WEEK_ENDS = new Date("2026-10-19T05:00:00Z");
@@ -287,6 +288,44 @@ it("lets a student in a free week with no card confirm the weekly upload, and re
 
   await database.writeBillingRecordAsOwner(accountId, { stripeStatus: "active", firstChargeSucceeded: false });
   expect(await uploadPage()).not.toContain("Your weekly schedules are paused.");
+});
+
+it("shows Plan choice in place of the weekly upload on the free week's last weekend, keeps This week usable, and shows next week at once after paying and uploading", async () => {
+  const LAST_SATURDAY = new Date("2026-10-24T17:00:00Z");
+  const { studentId, accountId } = await studentWithThisWeek("student", null);
+  expect(await startMissedFreeWeek(accountId, MONDAY)).toBe(true);
+  vi.setSystemTime(SATURDAY);
+  await expect(confirmWeeklyUpload(upload(SATURDAY))).rejects.toThrow("redirect:/dashboard");
+  vi.setSystemTime(NEXT_MONDAY);
+  const freeWeekNote = await dashboard();
+  expect(freeWeekNote).toContain("Your free week ends Sun,\u00a0Oct\u00a025.");
+  expect(freeWeekNote).not.toContain("Pick a plan");
+
+  vi.setSystemTime(LAST_SATURDAY);
+  const lastWeekend = await dashboard();
+  expect(lastWeekend).toContain("Your plan for this week");
+  expect(lastWeekend).toContain("Your free week ends Sunday.");
+  expect(lastWeekend).toContain("Pick a plan");
+  expect(lastWeekend).toContain("Plan next week");
+  const planChoice = await uploadPage();
+  expect(planChoice).toContain("Your free week ends <span class=\"whitespace-nowrap\">Sunday, Oct 25</span>. You pay today, and your weekly upload opens right after.");
+  expect(planChoice).toContain("Add card on Stripe");
+  const before = await saved(studentId, accountId);
+  await expect(confirmWeeklyUpload(upload(LAST_SATURDAY, { weekOf: "2026-10-26" }))).resolves.toEqual(PLAN_REFUSAL);
+  expect(await saved(studentId, accountId)).toEqual(before);
+  const [thisWeek] = (await listWeeklySchedulesForStudent(studentId)).filter(({ weekStartDate }) => weekStartDate === "2026-10-19");
+  await expect(saveActivityCheckIn({ scheduleId: thisWeek!.id, activityId: "MONDAY:0", status: "completed" }))
+    .resolves.toMatchObject({ status: "completed" });
+
+  await database.writeBillingRecordAsOwner(accountId, { stripeStatus: "active" });
+  expect(await uploadPage()).not.toContain("Add card on Stripe");
+  await expect(confirmWeeklyUpload(upload(LAST_SATURDAY, { weekOf: "2026-10-26" }))).rejects.toThrow("redirect:/dashboard");
+  const paid = await dashboard();
+  expect(paid).toContain("Your plan for this week");
+  expect(paid).toContain("Next week · starts Monday, Oct 26");
+  expect(paid).toContain("Your plan for next week");
+  expect((await listWeeklySchedulesForStudent(studentId)).map(({ weekStartDate }) => weekStartDate)).toContain("2026-10-26");
+  await expect(uploadPage()).rejects.toThrow("redirect:/dashboard");
 });
 
 it("shows a lapsed student's held weekly schedule on This week as soon as Stripe confirms the new plan, with no new upload", async () => {
