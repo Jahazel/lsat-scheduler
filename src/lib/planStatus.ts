@@ -76,6 +76,19 @@ export function planStatusLabel(status: Pick<PlanStatus, "kind">) {
   return PLAN_STATUS_LABELS[status.kind];
 }
 
+export type PlanTag = { kind: Exclude<PlanStatus["kind"], "lapsed"> } | { kind: "lapsed"; reason: EndReason };
+
+export const planTag = (status: PlanStatus): PlanTag =>
+  status.kind === "lapsed" ? { kind: "lapsed", reason: status.reason } : { kind: status.kind };
+
+const END_REASON_LABELS: Record<EndReason, string> = {
+  payment_failed: "Payment failed",
+  cancelled: "Cancelled",
+  free_week_ended: "Free week ended",
+};
+
+export const endReasonLabel = (status: PlanTag) => status.kind === "lapsed" ? END_REASON_LABELS[status.reason] : null;
+
 export function mayStartWeeklyUpload(status: PlanStatus) {
   return status.kind !== "no_plan" && status.kind !== "lapsed";
 }

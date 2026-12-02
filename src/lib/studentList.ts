@@ -1,4 +1,4 @@
-import type { PlanStatus } from "./planStatus";
+import type { PlanStatus, PlanTag } from "./planStatus";
 
 export type PlanKind = PlanStatus["kind"];
 export type ThisWeek = "ready" | "held" | "none";
@@ -9,7 +9,7 @@ export type StudentRow = {
   id: string;
   name: string;
   email: string;
-  plan: PlanKind;
+  plan: PlanTag;
   needsAnalytics: boolean;
   thisWeek: ThisWeek;
   weeklyMinutes: number;
@@ -17,7 +17,7 @@ export type StudentRow = {
   joinedAt: Date;
 };
 
-export const PLAN_FILTER_KEYS = ["all", "paid", "free_week", "trouble", "no_plan"] as const;
+export const PLAN_FILTER_KEYS = ["all", "paid", "free_week", "trouble", "free_week_ended", "no_plan"] as const;
 export type PlanFilter = (typeof PLAN_FILTER_KEYS)[number];
 export const SORT_KEYS = ["name", "newest", "plan"] as const;
 export type Sort = (typeof SORT_KEYS)[number];
@@ -27,10 +27,11 @@ export const LIST_START: ListState = { q: "", plan: "all", analytics: false, wee
 
 export const PLAN_FILTERS: Record<PlanFilter, { label: string; test: (row: StudentRow) => boolean }> = {
   all: { label: "All students", test: () => true },
-  paid: { label: "Paid", test: (row) => row.plan === "paid" },
-  free_week: { label: "Free week", test: (row) => row.plan === "free_week" },
-  trouble: { label: "Retrying or lapsed", test: (row) => row.plan === "retrying" || row.plan === "lapsed" },
-  no_plan: { label: "No plan", test: (row) => row.plan === "no_plan" },
+  paid: { label: "Paid", test: (row) => row.plan.kind === "paid" },
+  free_week: { label: "Free week", test: (row) => row.plan.kind === "free_week" },
+  trouble: { label: "Retrying or lapsed", test: (row) => row.plan.kind === "retrying" || row.plan.kind === "lapsed" },
+  free_week_ended: { label: "Free week ended", test: (row) => row.plan.kind === "lapsed" && row.plan.reason === "free_week_ended" },
+  no_plan: { label: "No plan", test: (row) => row.plan.kind === "no_plan" },
 };
 
 export const SORTS: Record<Sort, string> = { name: "Name", newest: "Newest", plan: "Plan status" };
@@ -45,7 +46,7 @@ const byName = (a: StudentRow, b: StudentRow) =>
 const COMPARE: Record<Sort, (a: StudentRow, b: StudentRow) => number> = {
   name: byName,
   newest: (a, b) => b.joinedAt.getTime() - a.joinedAt.getTime() || byName(a, b),
-  plan: (a, b) => PLAN_ORDER[a.plan] - PLAN_ORDER[b.plan] || byName(a, b),
+  plan: (a, b) => PLAN_ORDER[a.plan.kind] - PLAN_ORDER[b.plan.kind] || byName(a, b),
 };
 
 export function visible(rows: StudentRow[], state: ListState): StudentRow[] {
@@ -71,6 +72,7 @@ export function countsOf(rows: StudentRow[]): Counts {
     paid: count(PLAN_FILTERS.paid.test),
     free_week: count(PLAN_FILTERS.free_week.test),
     trouble: count(PLAN_FILTERS.trouble.test),
+    free_week_ended: count(PLAN_FILTERS.free_week_ended.test),
     no_plan: count(PLAN_FILTERS.no_plan.test),
     analytics: count((row) => row.needsAnalytics),
     week: count((row) => row.thisWeek === "ready"),

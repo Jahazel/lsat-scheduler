@@ -29,11 +29,11 @@ const profile: Student = {
   dailyCapacityMinutes: { MONDAY: 90, TUESDAY: 60, WEDNESDAY: 90, THURSDAY: 90, FRIDAY: 90, SATURDAY: 90, SUNDAY: 60 },
 };
 
-async function student(name: string, role: "student" | "admin" = "student") {
+async function student(name: string, role: "student" | "admin" = "student", { paid = true } = {}) {
   const email = `${name.toLowerCase()}@example.test`;
   const account = await database.createAccountAsOwner({ email, name, role });
   if (!account) throw new Error("Account fixture already exists");
-  if (role === "student") await database.writeBillingRecordAsOwner(account.id);
+  if (role === "student" && paid) await database.writeBillingRecordAsOwner(account.id);
   const saved = await createStudent(account.id, profile);
   if (!saved) throw new Error("Student fixture already exists");
   return { account: { ...account, email, name }, saved };
@@ -100,7 +100,7 @@ it("loads a student's facts, this week, and uploads, and hides a held this week"
   const view = await loadStudentView(sam.saved.id, now);
   expect(view).toMatchObject({
     student: { id: sam.saved.id, email: "sam@example.test", goalScore: 165, weeklyMinutes: 570 },
-    plan: "paid",
+    plan: { kind: "paid" },
     needsAnalytics: false,
     thisWeek: { kind: "schedule", schedule: { weekStartDate: "2026-10-12" } },
   });
@@ -137,4 +137,22 @@ it("lists each student's row with this week ready, held, or none and their weekl
     { name: "None", thisWeek: "none", weeklyMinutes: 570, needsAnalytics: true },
     { name: "Ready", thisWeek: "ready", weeklyMinutes: 570, needsAnalytics: false },
   ]);
+});
+
+it("shows a no-card free week as Free week, and as Lapsed with the reason free week ended once it ends", async () => {
+  vi.setSystemTime(new Date("2026-10-12T16:00:00Z"));
+  const trying = await student("Trying", "student", { paid: false });
+  await student("Paying");
+  const plans = async () => (await listStudentRows(new Date())).map(({ name, plan }) => ({ name, plan }));
+
+  expect(await plans()).toEqual([{ name: "Paying", plan: { kind: "paid" } }, { name: "Trying", plan: { kind: "free_week" } }]);
+  expect((await loadStudentView(trying.saved.id, new Date()))?.plan).toEqual({ kind: "free_week" });
+
+  vi.setSystemTime(new Date("2026-10-26T04:59:59Z"));
+  expect((await plans())[1].plan).toEqual({ kind: "free_week" });
+
+  vi.setSystemTime(new Date("2026-10-26T05:00:00Z"));
+  const ended = { kind: "lapsed", reason: "free_week_ended" };
+  expect(await plans()).toEqual([{ name: "Paying", plan: { kind: "paid" } }, { name: "Trying", plan: ended }]);
+  expect((await loadStudentView(trying.saved.id, new Date()))?.plan).toEqual(ended);
 });
