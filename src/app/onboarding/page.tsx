@@ -1,12 +1,11 @@
 import { redirect } from "next/navigation";
-import { auth } from "@/auth";
 import { isAdminUser } from "@/lib/accessControl";
 import { PageArrival } from "@/components/PagePlaceholder";
 import { PLAN_CHOICE_PATHS } from "@/lib/planChoice";
 import { readScanningOff } from "@/lib/scanSpending";
 import { planChoiceStanding } from "@/lib/stripeCheckout";
-import { studentSideToday } from "@/lib/studentClock";
-import { findStudentByAccountId } from "@/lib/studentRepository";
+import { dateInScheduleTimezone } from "@/lib/adminTestWorkspace";
+import { enterOnboarding } from "@/lib/studentEntry";
 import { upcomingTestMonths } from "@/lib/testMonthRepository";
 import OnboardingWizard from "./OnboardingWizard";
 import { PlanChoiceScreen, type PlanChoiceSearchParams } from "./PlanChoiceScreen";
@@ -15,15 +14,10 @@ import { createStudentProfile } from "./actions";
 const CLIP_SIDEWAYS_SLIDE = "overflow-x-clip";
 
 export default async function OnboardingPage({ searchParams }: { searchParams: Promise<PlanChoiceSearchParams> }) {
-  const session = await auth();
-  if (!session?.user) {
-    redirect("/login");
-  }
-
-  const existing = await findStudentByAccountId(session.user.id);
-  if (existing) {
+  const { user, student, clock } = await enterOnboarding();
+  if (student) {
     const realNow = new Date();
-    const standing = await planChoiceStanding(session.user.id, realNow);
+    const standing = await planChoiceStanding(user.id, realNow);
     if (standing.kind !== "choose") redirect("/dashboard");
     if (standing.place !== "onboarding") redirect(PLAN_CHOICE_PATHS[standing.place]);
     return (
@@ -34,16 +28,16 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
     );
   }
 
-  const today = await studentSideToday(session.user);
+  const today = dateInScheduleTimezone(clock.now);
   return (
     <div className={CLIP_SIDEWAYS_SLIDE}>
       <OnboardingWizard
-        accountId={session.user.id}
-        firstName={session.user.name?.trim().split(/\s+/)[0] || "there"}
+        accountId={user.id}
+        firstName={user.name?.trim().split(/\s+/)[0] || "there"}
         today={today}
         goalTestDateOptions={await upcomingTestMonths(today)}
         scanningOff={(await readScanningOff(new Date())).analytics}
-        admin={isAdminUser(session.user)}
+        admin={isAdminUser(user)}
         onSave={createStudentProfile}
       />
       <PageArrival page="Onboarding" />
