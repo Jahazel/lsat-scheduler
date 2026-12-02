@@ -36,9 +36,9 @@ const commands = {
     example: "session \"$VERIFY_RUN_DIR\" verify-admin@example.test",
   },
   plan: {
-    args: " <email> start|end", valid: (extra) => extra.length === 2 && ["start", "end"].includes(extra[1]),
-    does: "Stand in for Stripe, which never runs locally. start writes what Stripe's webhook writes after Checkout: the free-week Weekly plan and the used free week, or a paid Weekly plan with no free week when the email already used one, since Checkout then charges at once. Its JSON plan is 'free week' or 'paid'. end removes the billing record, as if Stripe ended the plan, so Account deletion can finish. Prints JSON.",
-    example: "plan \"$VERIFY_RUN_DIR\" verify-smoke@example.test start",
+    args: " <email> start|end-free-week|pay|end", valid: (extra) => extra.length === 2 && ["start", "end-free-week", "pay", "end"].includes(extra[1]),
+    does: "Stand in for the clock and for Stripe, which never runs locally. start starts the no-card free week the way a profile save or the next student page visit does, for a student with a profile, no plan, and an email that has not used a free week. end-free-week moves that free week's end to now, so the student is lapsed with the reason free week ended. pay writes what Stripe's webhook writes after Checkout charges at once: a paid Weekly plan. end removes the billing record, as if Stripe ended the plan. Its JSON plan is 'free week', 'free week ended', 'paid', or 'ended'. Prints JSON.",
+    example: "plan \"$VERIFY_RUN_DIR\" verify-smoke@example.test pay",
   },
   compare: {
     args: " [--as <email>] <path>...",
@@ -320,7 +320,7 @@ if (command === "inspect") {
   const records = await postgres(async (db) => {
     const result = {};
     result.accounts = (await db.execute(sql`select id, email, name, role, simulated_date, disabled_at, session_version from accounts`)).rows;
-    for (const name of ["students", "billing_records", "analytics_snapshots", "practice_test_results", "weekly_schedules", "activity_check_ins", "action_counters"]) {
+    for (const name of ["students", "free_weeks", "billing_records", "analytics_snapshots", "practice_test_results", "weekly_schedules", "activity_check_ins", "action_counters"]) {
       result[name] = (await db.execute(sql`select * from ${sql.identifier(name)}`)).rows;
     }
     return result;
@@ -445,6 +445,7 @@ if (command === "seed" && extra[0] !== "history") {
   await doctor();
   const [role, email, onboarding] = extra;
   process.env.DATABASE_URL = postgresSettingForDatabase(loadState().postgresDatabase);
+  process.env.EMAIL_HASH_SECRET = readFileSync(resolve(run, "scratch/email-hash-secret"), "utf8");
   const { createAccount } = await tsImport("../../../../src/lib/accountRepository.ts", import.meta.url);
   const { getPostgresDatabase } = await tsImport("../../../../src/lib/postgres.ts", import.meta.url);
   const { createStudent } = await tsImport("../../../../src/lib/studentRepository.ts", import.meta.url);
@@ -492,30 +493,28 @@ if (command === "session") {
 if (command === "plan") {
   await doctor();
   const [email, change] = extra;
+  process.env.DATABASE_URL = postgresSettingForDatabase(loadState().postgresDatabase);
   process.env.EMAIL_HASH_SECRET = readFileSync(resolve(run, "scratch/email-hash-secret"), "utf8");
-  const { emailHash } = await tsImport("../../../../src/lib/emailHash.ts", import.meta.url);
-  const { freeWeekEnd } = await tsImport("../../../../src/lib/planStatus.ts", import.meta.url);
-  let plan = "none";
-  const written = await postgres((db) => db.transaction(async (tx) => {
-    if (change === "end") return tx.execute(sql`delete from billing_records where account_id = (select id from accounts where email = ${email})`);
-    const alreadyUsedFreeWeek = await tx.execute(sql`select 1 from used_free_weeks where email_hash = ${emailHash(email)}`);
-    plan = alreadyUsedFreeWeek.rowCount ? "paid" : "free week";
-    const started = await tx.execute(plan === "paid" ? sql`
+  const { startMissedFreeWeek } = await tsImport("../../../../src/lib/freeWeek.ts", import.meta.url);
+  const account = sql`(select id from accounts where email = ${email})`;
+  const changes = {
+    start: { plan: "free week", write: async () => {
+      const [row] = (await postgres((db) => db.execute(sql`select id from accounts where email = ${email}`))).rows;
+      return { rowCount: row && await startMissedFreeWeek(row.id, new Date()) ? 1 : 0 };
+    } },
+    "end-free-week": { plan: "free week ended", write: () => postgres((db) => db.execute(sql`update free_weeks set ends_at = now() where account_id = ${account}`)) },
+    pay: { plan: "paid", write: () => postgres((db) => db.execute(sql`
       insert into billing_records (account_id, stripe_customer_id, stripe_subscription_id, plan, stripe_status, first_charge_succeeded)
       select id, 'cus_verify_' || id, 'sub_verify_' || id, 'weekly', 'active', true from accounts where email = ${email}
       on conflict (account_id) do nothing
-    ` : sql`
-      insert into billing_records (account_id, stripe_customer_id, stripe_subscription_id, plan, stripe_status, free_week_ends_at)
-      select id, 'cus_verify_' || id, 'sub_verify_' || id, 'weekly', 'trialing', ${freeWeekEnd(new Date()).toISOString()} from accounts where email = ${email}
-      on conflict (account_id) do nothing
-    `);
-    if (started.rowCount === 1 && plan === "free week") await tx.execute(sql`insert into used_free_weeks (email_hash) values (${emailHash(email)}) on conflict do nothing`);
-    return started;
-  }));
-  if (written.rowCount !== 1) {
-    throw new Error(`No plan ${change === "start" ? "started" : "ended"} for ${email}: no such Account, or it ${change === "start" ? "already has" : "has no"} billing record.`);
-  }
-  console.log(JSON.stringify({ email, plan }, null, 2));
+    `)) },
+    end: { plan: "ended", write: () => postgres((db) => db.execute(sql`delete from billing_records where account_id = ${account}`)) },
+  };
+  try {
+    const written = await changes[change].write();
+    if (written.rowCount !== 1) throw new Error(`No ${change} for ${email}: no such Account, or its plan does not allow ${change}.`);
+  } finally { await closePostgresDatabase(); }
+  console.log(JSON.stringify({ email, plan: changes[change].plan }, null, 2));
 }
 if (command === "reset-signup-limit") {
   await doctor();

@@ -197,6 +197,13 @@
       "when": 1793836800000,
       "tag": "0027_test_months",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1793923200000,
+      "tag": "0028_free_weeks",
+      "breakpoints": true
     }
   ]
 }
