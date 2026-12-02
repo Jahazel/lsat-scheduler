@@ -1,5 +1,8 @@
+import { mkdirSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { chromiumLaunchOptions, drive, editableFieldsHydrated, isAppCspViolation } from "./browser.mjs";
+import { chromiumLaunchOptions, drive, editableFieldsHydrated, freeDriveName, isAppCspViolation } from "./browser.mjs";
 
 const violation = "Applying inline style violates the following Content Security Policy directive 'style-src 'self' 'nonce-abc''.";
 const devtools = "http://127.0.0.1:3100/_next/static/chunks/node_modules_next_dist_compiled_next-devtools_index_1a2b3c.js";
@@ -49,5 +52,19 @@ describe("drive", () => {
   it("names every argument, including the optional scrollbar option, when called wrongly", async () => {
     await expect(drive(undefined, "Not A Name", async () => {})).rejects.toThrow(
       "Usage: drive(.verification/evidence/<run-name>, <lowercase-drive-name>, steps[, { showScrollbars: true }])");
+  });
+});
+
+describe("freeDriveName", () => {
+  it("keeps the drive name while no folder has it", () => {
+    expect(freeDriveName(mkdtempSync(join(tmpdir(), "verify-run-")), "walk")).toBe("walk");
+  });
+
+  it("numbers the drive when earlier drives in the run took its name", () => {
+    const run = mkdtempSync(join(tmpdir(), "verify-run-"));
+    mkdirSync(join(run, "walk"));
+    expect(freeDriveName(run, "walk")).toBe("walk-2");
+    mkdirSync(join(run, "walk-2"));
+    expect(freeDriveName(run, "walk")).toBe("walk-3");
   });
 });
