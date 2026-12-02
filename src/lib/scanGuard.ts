@@ -10,6 +10,8 @@ const SETUP_FAULT_STATUSES = [401, 403, 404];
 
 const SCAN_ROUTES = { analytics: "/api/analytics/extract", "practice-test-section": "/api/practice-test/extract" } as const;
 
+export const NO_LR_VALUES = "We found no accuracy or priority in that screenshot. Choose your Logical Reasoning analytics screenshot.";
+
 export async function refuseLabRead(accountId: string, kind: ScanKind) {
   await recordSecurityEvent({ event: "admin_action_refused", result: "refused", route: SCAN_ROUTES[kind], who: { account: accountId } });
   return NextResponse.json({ error: "Admin access required." }, { status: 403 });
@@ -42,6 +44,7 @@ export async function scanWithLimits(
     }
     const unreadable = isModelReplyRefused(error);
     if (unreadable) await recordSecurityEvent({ ...entry, event: "model_reply_refused", result: error.check, rowCount: error.rowCount });
+    if (unreadable && error.check === "noValues") return NextResponse.json({ error: NO_LR_VALUES }, { status: 422 });
     const serviceFault = error instanceof Anthropic.APIError && !SETUP_FAULT_STATUSES.includes(error.status ?? 0);
     if (unreadable || serviceFault) {
       return NextResponse.json({ error: "Couldn't read that screenshot" }, { status: 502 });

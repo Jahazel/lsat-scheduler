@@ -98,6 +98,7 @@ it("reads LR and RC analytics rows that fit the tool's format", async () => {
   ] });
   expect(await claudeReadsAnalytics("RC", [toolUse("record_analytics_rows", { showsPassageTypes: true, rows: [{ type: "Law", accuracy: 58 }] })]))
     .toEqual({ rows: [{ type: "Law", category: "passage", accuracy: 58 }], showsPassageTypes: true });
+  expect(await claudeReadsAnalytics("LR", [toolUse("record_analytics_rows", { rows: [] })])).toEqual({ rows: [] });
   expect(await claudeReadsAnalytics("RC", [toolUse("record_analytics_rows", { showsPassageTypes: true, rows: [] })]))
     .toEqual({ rows: [], showsPassageTypes: true });
   expect(await claudeReadsAnalytics("RC", [toolUse("record_analytics_rows", { showsPassageTypes: false, rows: [] })]))
@@ -114,7 +115,7 @@ it.each([
   ["LR", "more rows than there are types", "tooManyRows", mockRules.lrStemTypes.length + mockRules.lrLogicTypes.length + 1, [toolUse("record_analytics_rows", {
     rows: Array.from({ length: mockRules.lrStemTypes.length + mockRules.lrLogicTypes.length + 1 }, () => ({ type: "Strengthen", accuracy: 50 })),
   })]],
-  ["LR", "rows with no accuracy or priority", "noValues", 2, [toolUse("record_analytics_rows", { rows: [{ type: "Strengthen" }, { type: "Inference" }] })]],
+  ["LR", "no accuracy or priority on any row", "noValues", 2, [toolUse("record_analytics_rows", { rows: [{ type: "Strengthen" }, { type: "Inference" }] })]],
   ["LR", "no rows list", "wrongShape", null, [toolUse("record_analytics_rows", { types: ["Strengthen"] })]],
   ["LR", "another tool", "wrongTool", null, [toolUse("record_practice_test_section", { rows: [] })]],
   ["LR", "no tool", "wrongTool", null, [{ type: "text", text: "I can't see any rows." }]],
