@@ -77,7 +77,7 @@ _Avoid_: empty day, missed day
 ### Student app
 
 **This week**:
-The student's current weekly schedule as a checklist of schedule activities, or the weekly upload that creates it when none exists yet. On Saturday and Sunday it reminds the student to plan next week until next week's weekly upload is confirmed. When the current week has no weekly schedule, confirming next week's upload on Saturday or Sunday saves next week's full weekly schedule at once, and This week shows it read-only under "Next week" until Monday.
+The student's current weekly schedule as a checklist of schedule activities, or the weekly upload that creates it when none exists yet. On Saturday and Sunday it reminds the student to plan next week until next week's weekly upload is confirmed. Confirming next week's upload on Saturday or Sunday saves next week's full weekly schedule at once when the current week has no weekly schedule, or when it has one and the student's plan covers next Monday. This week shows it read-only under "Next week" until Monday.
 _Avoid_: dashboard, current plan
 
 **Weekly upload**:
