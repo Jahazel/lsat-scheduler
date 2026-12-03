@@ -540,6 +540,26 @@ describe("loadOrGenerateCurrentWeek", () => {
       expect(thursday).toMatchObject({ kind: "schedule", schedule: { weekStartDate: "2026-09-21" } });
     });
 
+    it("keeps a week built on the weekend open through Sunday after Stripe marks a retrying plan unpaid mid-week", async () => {
+      const repositories = inMemoryRepositories([
+        approvedSnapshot("monday", "2026-09-14T13:00:00.000Z"), approvedSnapshot("saturday", "2026-09-19T17:00:00.000Z"),
+      ]);
+      const retrying: PlanStatus = { kind: "retrying", plan: "weekly", lapsesAt: new Date("2026-09-24T06:00:00.000Z") };
+      const saturday = await load(repositories, retrying, new Date("2026-09-19T18:00:00.000Z"));
+      if (saturday.kind !== "schedule" || !saturday.nextWeek) throw new Error("Expected next week built on Saturday");
+      const billingRecord: BillingRecord = {
+        plan: "weekly", stripeStatus: "unpaid", freeWeekEndsAt: null, paidPeriodEndsAt: new Date("2026-09-17T05:00:00.000Z"),
+        firstChargeSucceeded: true, renewalFailedAt: new Date("2026-09-17T06:00:00.000Z"), cancelAtPeriodEnd: false, cancellationReason: null,
+      };
+      const loadAt = (now: string) => loadOrGenerateCurrentWeek({
+        studentId: "student-1", student: mockStudent, studentName: mockStudentName, rules: mockRules, timezone: "America/Chicago",
+        now: () => new Date(now), ...repositories, plan: { kind: "lapsed", reason: "payment_failed" }, billingRecord,
+      });
+
+      await expect(loadAt("2026-09-23T15:00:00.000Z")).resolves.toMatchObject({ kind: "schedule", schedule: { id: saturday.nextWeek.id } });
+      await expect(loadAt("2026-09-28T04:30:00.000Z")).resolves.toMatchObject({ kind: "schedule", schedule: { id: saturday.nextWeek.id } });
+    });
+
     it("waits for Monday to build next week for a student whose cancelled plan ends before it", async () => {
       const repositories = inMemoryRepositories([
         approvedSnapshot("monday", "2026-09-14T13:00:00.000Z"), approvedSnapshot("saturday", "2026-09-19T17:00:00.000Z"),
