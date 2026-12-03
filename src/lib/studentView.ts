@@ -2,8 +2,7 @@ import { postgresActivityCheckIns } from "./activityCheckInRepository";
 import { listApprovedAnalyticsSnapshots, listStudentIdsWithApprovedAnalytics } from "./analyticsSnapshotRepository";
 import { loadAccountPlan, loadAccountPlans } from "./billingRepository";
 import { currentWeekInTimezone } from "./currentWeeklySchedule";
-import { studentsWhoseWeekIsHeld } from "./heldWeek";
-import { isHeldWeek, planTag } from "./planStatus";
+import { planTag } from "./planStatus";
 import { loadPastWeeks } from "./pastWeeks";
 import { loadReadOnlyCurrentWeek } from "./readOnlyCurrentWeekSchedule";
 import { SCHEDULE_TIMEZONE } from "./scheduleTimezone";
@@ -26,14 +25,12 @@ export async function loadStudentView(id: string, now: Date, requestedPastWeek?:
     listApprovedAnalyticsSnapshots(record.id),
     listPracticeTestsByWeek(record.id),
   ]);
-  const isHeld = (weekStartDate: string) => isHeldWeek(plan.record, weekStartDate);
   const [pastWeeks, thisWeek] = await Promise.all([
-    loadPastWeeks({ studentId: record.id, isHeld, thisWeekStart, requestedWeek: requestedPastWeek }),
+    loadPastWeeks({ studentId: record.id, thisWeekStart, requestedWeek: requestedPastWeek }),
     loadReadOnlyCurrentWeek({
       ...postgresCurrentWeekRepositories,
       activityCheckIns: postgresActivityCheckIns,
       studentId: record.id,
-      isHeld,
       timezone: SCHEDULE_TIMEZONE,
       now: () => now,
     }),
@@ -58,10 +55,7 @@ export async function listStudentRows(now: Date): Promise<StudentRow[]> {
   ]);
   const analytics = new Set(withAnalytics);
   const thisWeek = new Set(withThisWeek);
-  const [plans, held] = await Promise.all([
-    loadAccountPlans(students.map((student) => student.userId)),
-    studentsWhoseWeekIsHeld(students.filter((student) => thisWeek.has(student.id)).map((student) => student.id), week),
-  ]);
+  const plans = await loadAccountPlans(students.map((student) => student.userId));
   return students.map((student) => {
     const plan = plans.get(student.userId);
     return {
@@ -70,7 +64,7 @@ export async function listStudentRows(now: Date): Promise<StudentRow[]> {
       email: student.email,
       plan: plan ? planTag(plan.status) : { kind: "no_plan" },
       needsAnalytics: !analytics.has(student.id),
-      thisWeek: !thisWeek.has(student.id) ? "none" : held.has(student.id) ? "held" : "ready",
+      thisWeek: thisWeek.has(student.id) ? "ready" : "none",
       weeklyMinutes: weeklyMinutes(student.dailyCapacityMinutes),
       goalTestDate: student.goalTestDate,
       joinedAt: student.joinedAt,

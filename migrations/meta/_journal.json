@@ -204,6 +204,13 @@
       "when": 1793923200000,
       "tag": "0028_free_weeks",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1794009600000,
+      "tag": "0029_drop_card_first_columns",
+      "breakpoints": true
     }
   ]
 }

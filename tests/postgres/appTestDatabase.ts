@@ -53,7 +53,7 @@ export async function createAppTestDatabase() {
     async function writeBillingRecordAsOwner(accountId: string, values: Partial<typeof billingRecords.$inferInsert> = {}) {
       await owner.db.insert(billingRecords).values({
         accountId, stripeCustomerId: `cus_${accountId}`, stripeSubscriptionId: `sub_${accountId}`,
-        plan: "weekly", stripeStatus: "active", firstChargeSucceeded: true, ...values,
+        plan: "weekly", stripeStatus: "active", ...values,
       });
     }
     return {

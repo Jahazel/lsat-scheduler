@@ -189,7 +189,7 @@ async function signedInStudent(email: string, { onboarded = true } = {}) {
 it.each([
   ["with no plan", null, null],
   ["whose free week ended with no plan", null, new Date("2026-10-19T05:00:00Z")],
-  ["lapsed after a failed first charge", { stripeStatus: "past_due", freeWeekEndsAt: new Date("2026-10-19T05:00:00Z"), firstChargeSucceeded: false }, null],
+  ["lapsed after its last renewal retry", { stripeStatus: "unpaid", paidPeriodEndsAt: new Date("2026-10-19T05:00:00Z") }, null],
   ["lapsed after a renewal failed for 7 days", { stripeStatus: "past_due", renewalFailedAt: new Date("2026-10-17T15:00:00Z") }, null],
 ] as const)("refuses a student %s on both scan routes before any scan, counting nothing", async (_name, billing, freeWeekEnded) => {
   vi.stubEnv("SCREENSHOT_EXTRACTOR", "fake");

@@ -3,12 +3,9 @@ import { z } from "zod";
 import { isAccountId } from "./accountRepository";
 import { configuredSiteUrl } from "./email";
 import { PLAN_CHOICE_PATHS, type PlanChoicePlace, type PlanName } from "./planChoice";
-import { localDateInTimezone } from "./currentWeeklySchedule";
-import { midnightInScheduleTimezone, planChoicePlace, planStatus } from "./planStatus";
+import { planChoicePlace, planStatus } from "./planStatus";
 import { getPostgresDatabase, type PostgresTransaction } from "./postgres";
 import { accounts, billingRecords, freeWeeks } from "./postgresSchema";
-import { isoDateInWeek } from "./scheduleReasonText";
-import { SCHEDULE_TIMEZONE } from "./scheduleTimezone";
 import { stripeRequest, stripeSecretKey } from "./stripeApi";
 import { mayStillBeStarting, paidByLateRetry, stripeCannotCancel } from "./stripeStatus";
 
@@ -72,10 +69,6 @@ const openInvoices = stripeList(z.object({ id: z.string().regex(/^in_\w+$/) }));
 const openSessions = stripeList(z.object({ id: z.string().regex(/^cs_\w+$/) }));
 const checkoutSession = z.object({ status: z.string() });
 
-// Stripe takes an expiry 30 minutes to 24 hours after it creates the session; these leave room for the request.
-const MIN_CHECKOUT_MINUTES = 31;
-const MAX_CHECKOUT_HOURS = 23;
-
 /** The Account's own Stripe customer, so every Checkout session and subscription of one Account shares it. */
 async function accountCustomer(accountId: string, standing: Extract<PlanChoiceStanding, { kind: "choose" }>, secretKey: string) {
   if (standing.customerId) return standing.customerId;
@@ -85,14 +78,6 @@ async function accountCustomer(accountId: string, standing: Extract<PlanChoiceSt
   if (found) return found.id;
   const form = { email: standing.email, "metadata[account_id]": accountId };
   return z.object({ id: customerId }).parse(await stripeRequest("customers", secretKey, form)).id;
-}
-
-/** The session closes at the next Chicago midnight, or 31 minutes on if Stripe's minimum reaches past it, so a late-Sunday Checkout can keep a 7-day free week into Monday. */
-function checkoutExpiry(realNow: Date) {
-  const nextMidnight = midnightInScheduleTimezone(isoDateInWeek(localDateInTimezone(realNow, SCHEDULE_TIMEZONE), 1));
-  const earliest = realNow.getTime() + MIN_CHECKOUT_MINUTES * 60_000;
-  const latest = realNow.getTime() + MAX_CHECKOUT_HOURS * 3_600_000;
-  return Math.floor(Math.min(Math.max(nextMidnight.getTime(), earliest), latest) / 1000);
 }
 
 async function cancelUnlessEnded(id: string, secretKey: string) {
@@ -156,7 +141,6 @@ export async function startCheckout(accountId: string, plan: PlanName, realNow: 
       client_reference_id: accountId,
       "subscription_data[metadata][account_id]": accountId,
       "managed_payments[enabled]": "true",
-      expires_at: String(checkoutExpiry(realNow)),
       success_url: returnUrl(standing.place, { checkout: "done" }),
       cancel_url: returnUrl(standing.place, { checkout: "closed", plan }),
     };

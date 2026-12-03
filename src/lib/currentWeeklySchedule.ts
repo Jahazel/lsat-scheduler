@@ -1,6 +1,6 @@
 import { DAY_ORDER, generateWeek, type WeekShapeOptions } from "./engine";
 import type { ApprovedPracticeTestResult } from "./practiceTestResult";
-import { isHeldWeek, mayUploadForWeek, planCoveredWeekStart, planCoversWeek, type BillingRecord, type PlanStatus } from "./planStatus";
+import { mayUploadForWeek, planCoveredWeekStart, planCoversWeek, type BillingRecord, type PlanStatus } from "./planStatus";
 import { newestApprovedSnapshots, nextWeekOptions, performanceTrend } from "./nextWeekInputs";
 import { isoDateInWeek, unscheduledDaySentence } from "./scheduleReasonText";
 import type {
@@ -164,7 +164,7 @@ export async function loadOrGenerateCurrentWeek(
   const existing = await input.weeklySchedules.findByStudentAndWeek(input.studentId, weekStartDate);
   const builtAhead = existing && currentWeekInTimezone(new Date(existing.generatedAt), input.timezone) < weekStartDate;
   const opens = existing
-    ? !builtAhead || isHeldWeek(input.billingRecord, weekStartDate) || planCoveredWeekStart(input.plan, input.billingRecord, weekStartDate)
+    ? !builtAhead || planCoveredWeekStart(input.plan, input.billingRecord, weekStartDate)
     : mayUploadForWeek(input.plan, weekStartDate);
   if (!opens) {
     const saved = isUploadWeekend(now, input.timezone) && await input.weeklySchedules.findByStudentAndWeek(input.studentId, nextWeekStartDate);
