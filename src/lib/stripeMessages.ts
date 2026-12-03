@@ -7,7 +7,7 @@ import { getPostgresDatabase, type PostgresTransaction } from "./postgres";
 import { billingRecords, stripeMessages, usedFreeWeeks } from "./postgresSchema";
 import type { Subject } from "./securityLog";
 import { stripeRequest, stripeSecretKey } from "./stripeApi";
-import { STRIPE_STATUSES, givesNoWeeklySchedules, neverPaidForThisPeriod, stripeCannotCancel } from "./stripeStatus";
+import { STRIPE_STATUSES, neverPaidForThisPeriod, stripeCannotCancel } from "./stripeStatus";
 
 export const STRIPE_MESSAGE_ROUTE = "/api/stripe/webhook";
 
@@ -143,8 +143,8 @@ async function billingState(subscription: Subscription, current: BillingRow | un
   const failedAt = invoice ? invoice.status_transitions.finalized_at ?? invoice.created : null;
   const keptFailedAt = sameSubscription && from === "message" ? current.renewalFailedAt : null;
   const renewalFailing = firstChargeSucceeded && subscription.status === "past_due";
-  // A week whose Monday the retry window covered stays open after Stripe gives up, so the window's start is kept.
-  const retriesEnded = givesNoWeeklySchedules(subscription.status);
+  // An unpaid plan's paid period ends where it started, so only the failure time still shows the retry window.
+  const retriesEndedUnpaid = neverPaidForThisPeriod(subscription.status);
   return {
     stripeCustomerId: subscription.customer,
     stripeSubscriptionId: subscription.id,
@@ -153,7 +153,7 @@ async function billingState(subscription: Subscription, current: BillingRow | un
     freeWeekEndsAt: subscription.trial_end,
     paidPeriodEndsAt: paidPeriodEnd(subscription),
     firstChargeSucceeded,
-    renewalFailedAt: renewalFailing ? earlier(keptFailedAt, failedAt) : retriesEnded ? keptFailedAt : null,
+    renewalFailedAt: renewalFailing ? earlier(keptFailedAt, failedAt) : retriesEndedUnpaid ? keptFailedAt : null,
     cancelAtPeriodEnd: subscription.cancel_at_period_end || subscription.cancel_at !== null,
     cancellationReason: subscription.cancellation_details?.reason ?? null,
   };

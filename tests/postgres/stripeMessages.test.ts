@@ -308,6 +308,19 @@ it("keeps the time the renewal first failed after Stripe marks the plan unpaid, 
   expect(await records()).toEqual([expect.objectContaining({ stripe_status: "active", renewal_failed_at: null })]);
 });
 
+it("drops the renewal failure time when a retrying student cancels at once, since the cancel time ends the plan", async () => {
+  stripe.paidInvoices.set("sub_maya", [1000]);
+  stripe.subscriptions.set("sub_maya", subscription("sub_maya", accountId, { status: "past_due" }));
+  await send(invoice("sub_maya", false));
+  stripe.subscriptions.set("sub_maya", subscription("sub_maya", accountId, {
+    status: "canceled", ended_at: PERIOD_END + 2 * 86_400, cancellation_details: { reason: "cancellation_requested" },
+  }));
+  await send(subscriptionChanged("sub_maya", "deleted"));
+  expect(await records()).toEqual([expect.objectContaining({
+    stripe_status: "canceled", paid_period_ends_at: new Date((PERIOD_END + 2 * 86_400) * 1000), renewal_failed_at: null,
+  })]);
+});
+
 it("saves no renewal failure for an unpaid plan whose renewal failure the app never saw", async () => {
   stripe.paidInvoices.set("sub_maya", [1000]);
   stripe.subscriptions.set("sub_maya", subscription("sub_maya", accountId, { status: "unpaid" }));
