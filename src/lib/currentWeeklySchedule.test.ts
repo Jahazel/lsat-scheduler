@@ -478,7 +478,7 @@ describe("loadOrGenerateCurrentWeek", () => {
     });
 
     it.each([
-      ["in the free week", { kind: "free_week", endsAt: new Date("2026-09-28T05:00:00.000Z"), cardOnFile: false }],
+      ["in the free week", { kind: "free_week", endsAt: new Date("2026-09-28T05:00:00.000Z") }],
       ["on an admin's student side", { kind: "admin" }],
     ] as const)("builds the first weekly schedule for a student %s", async (_name, plan) => {
       const repositories = inMemoryRepositories([approvedSnapshot("snapshot-1", "2026-09-14T13:00:00.000Z")]);
@@ -528,8 +528,8 @@ describe("loadOrGenerateCurrentWeek", () => {
       ]);
       await load(repositories, { kind: "paid", plan: "weekly" }, new Date("2026-09-19T18:00:00.000Z"));
       const billingRecord: BillingRecord = {
-        plan: "weekly", stripeStatus: "canceled", freeWeekEndsAt: null, paidPeriodEndsAt: new Date("2026-09-23T05:00:00.000Z"),
-        firstChargeSucceeded: true, renewalFailedAt: null, cancelAtPeriodEnd: false, cancellationReason: "cancellation_requested",
+        plan: "weekly", stripeStatus: "canceled", paidPeriodEndsAt: new Date("2026-09-23T05:00:00.000Z"),
+        renewalFailedAt: null, cancelAtPeriodEnd: false, cancellationReason: "cancellation_requested",
       };
 
       const thursday = await loadOrGenerateCurrentWeek({
@@ -548,8 +548,8 @@ describe("loadOrGenerateCurrentWeek", () => {
       const saturday = await load(repositories, retrying, new Date("2026-09-19T18:00:00.000Z"));
       if (saturday.kind !== "schedule" || !saturday.nextWeek) throw new Error("Expected next week built on Saturday");
       const billingRecord: BillingRecord = {
-        plan: "weekly", stripeStatus: "unpaid", freeWeekEndsAt: null, paidPeriodEndsAt: new Date("2026-09-17T05:00:00.000Z"),
-        firstChargeSucceeded: true, renewalFailedAt: new Date("2026-09-17T06:00:00.000Z"), cancelAtPeriodEnd: false, cancellationReason: null,
+        plan: "weekly", stripeStatus: "unpaid", paidPeriodEndsAt: new Date("2026-09-17T05:00:00.000Z"),
+        renewalFailedAt: new Date("2026-09-17T06:00:00.000Z"), cancelAtPeriodEnd: false, cancellationReason: null,
       };
       const loadAt = (now: string) => loadOrGenerateCurrentWeek({
         studentId: "student-1", student: mockStudent, studentName: mockStudentName, rules: mockRules, timezone: "America/Chicago",
@@ -565,8 +565,8 @@ describe("loadOrGenerateCurrentWeek", () => {
         approvedSnapshot("monday", "2026-09-14T13:00:00.000Z"), approvedSnapshot("saturday", "2026-09-19T17:00:00.000Z"),
       ]);
       const billingRecord: BillingRecord = {
-        plan: "weekly", stripeStatus: "active", freeWeekEndsAt: null, paidPeriodEndsAt: new Date("2026-09-21T04:59:59.000Z"),
-        firstChargeSucceeded: true, renewalFailedAt: null, cancelAtPeriodEnd: true, cancellationReason: "cancellation_requested",
+        plan: "weekly", stripeStatus: "active", paidPeriodEndsAt: new Date("2026-09-21T04:59:59.000Z"),
+        renewalFailedAt: null, cancelAtPeriodEnd: true, cancellationReason: "cancellation_requested",
       };
 
       const result = await loadOrGenerateCurrentWeek({
@@ -585,7 +585,7 @@ describe("loadOrGenerateCurrentWeek", () => {
       const repositories = inMemoryRepositories([
         approvedSnapshot("monday", "2026-09-14T13:00:00.000Z"), approvedSnapshot("saturday", "2026-09-19T17:00:00.000Z"),
       ]);
-      const plan: PlanStatus = { kind: "free_week", endsAt: new Date(endsAt), cardOnFile: false };
+      const plan: PlanStatus = { kind: "free_week", endsAt: new Date(endsAt) };
 
       const result = await load(repositories, plan, new Date("2026-09-19T18:00:00.000Z"));
 

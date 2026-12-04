@@ -21,7 +21,7 @@ Progress lists the student's past weekly schedules as month cards and lets the s
 Preconditions:
 
 - Doctor passes. Complete onboarding. For finished-week proof, confirm a weekly upload and save a weekly schedule on an Admin's student side.
-- When a check needs finished weeks but does not test how a week finishes, seed them instead of repeating uploads and Monday jumps: confirm one weekly upload as a student, then run `local.mjs seed "$VERIFY_RUN_DIR" history <email> --past-weeks <n>`. Each copied week reads `X of Y done` with the counts the command prints. Add `--held-week <Monday>` to hold one of those weeks; a held week has no row and its link falls back to the overview. See [Fixture Accounts](../SKILL.md#fixture-accounts).
+- When a check needs finished weeks but does not test how a week finishes, seed them instead of repeating uploads and Monday jumps: confirm one weekly upload as a student, then run `local.mjs seed "$VERIFY_RUN_DIR" history <email> --past-weeks <n>`. Each copied week reads `X of Y done` with the counts the command prints. See [Fixture Accounts](../SKILL.md#fixture-accounts).
 
 - Before a week finishes, click `role=link[name="Progress"]`. Require `No past weeks yet.`, `Each week shows up here after it ends.`, and `role=link[name="Go to This week →"]` with `href` `/dashboard`. Capture the empty state.
 - On the Admin's student side, check off one activity on This week. Record the saved weekStartDate from inspection. Open the [Walkthrough](admin.md) and click the `Monday: New week starts · <Mmm D>` jump. Wait for `Moved to Mon, <Mmm D>.` This makes the previous saved week finished without editing stored plan records.

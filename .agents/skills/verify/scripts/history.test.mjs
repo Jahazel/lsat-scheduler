@@ -2,13 +2,12 @@ import { describe, expect, it } from "vitest";
 import { historyOptions, pastWeekCopies } from "./history.mjs";
 
 describe("historyOptions", () => {
-  it("reads past weeks, a held Monday, or both, in either order", () => {
+  it("reads past weeks", () => {
     expect(historyOptions(["--past-weeks", "2"])).toEqual({ pastWeeks: 2 });
-    expect(historyOptions(["--held-week", "2026-11-09"])).toEqual({ heldWeek: "2026-11-09" });
-    expect(historyOptions(["--held-week", "2026-11-09", "--past-weeks", "12"])).toEqual({ pastWeeks: 12, heldWeek: "2026-11-09" });
+    expect(historyOptions(["--past-weeks", "12"])).toEqual({ pastWeeks: 12 });
   });
 
-  it("refuses no option, a repeated option, a count outside 1 to 12, and a held week that is not a Monday", () => {
+  it("refuses no option, a repeated option, a count outside 1 to 12, and the removed held week option", () => {
     for (const words of [
       [], ["--past-weeks"], ["--past-weeks", "0"], ["--past-weeks", "13"], ["--past-weeks", "two"],
       ["--past-weeks", "1", "--past-weeks", "2"], ["--held-week", "2026-11-10"], ["--held-week", "2026-02-30"],

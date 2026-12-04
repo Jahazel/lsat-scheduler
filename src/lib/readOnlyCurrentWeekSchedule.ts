@@ -16,14 +16,12 @@ interface ReadOnlyCurrentWeekRepositories {
 
 interface LoadReadOnlyCurrentWeekInput extends ReadOnlyCurrentWeekRepositories {
   studentId: string;
-  isHeld: (weekStartDate: string) => boolean;
   timezone: string;
   now: () => Date;
 }
 
 export type ReadOnlyCurrentWeekResult =
   | { kind: "schedule"; schedule: PersistedWeeklySchedule; checkIns: ActivityCheckIn[] }
-  | { kind: "held_week" }
   | { kind: "next_week_preview"; weekStartDate: string }
   | { kind: "next_week_upload_confirmed"; weekStartDate: string }
   | { kind: "analytics_required" }
@@ -35,7 +33,6 @@ export async function loadReadOnlyCurrentWeek(input: LoadReadOnlyCurrentWeekInpu
   const weekStartDate = currentWeekInTimezone(input.now(), input.timezone);
   const schedule = await input.weeklySchedules.findByStudentAndWeek(input.studentId, weekStartDate);
   if (schedule) {
-    if (input.isHeld(weekStartDate)) return { kind: "held_week" };
     return {
       kind: "schedule",
       schedule,

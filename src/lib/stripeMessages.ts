@@ -2,9 +2,8 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { and, eq, ne, notInArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { isAccountId } from "./accountRepository";
-import { emailHash } from "./emailHash";
 import { getPostgresDatabase, type PostgresTransaction } from "./postgres";
-import { billingRecords, stripeMessages, usedFreeWeeks } from "./postgresSchema";
+import { billingRecords, stripeMessages } from "./postgresSchema";
 import type { Subject } from "./securityLog";
 import { stripeRequest, stripeSecretKey } from "./stripeApi";
 import { STRIPE_STATUSES, neverPaidForThisPeriod, stripeCannotCancel } from "./stripeStatus";
@@ -78,8 +77,6 @@ const subscriptionSchema = z.object({
   status: z.enum(STRIPE_STATUSES),
   created: z.number().int(),
   metadata: z.record(z.string(), z.string()),
-  trial_start: seconds.nullable(),
-  trial_end: seconds.nullable(),
   ended_at: seconds.nullable(),
   cancel_at: seconds.nullable(),
   cancel_at_period_end: z.boolean(),
@@ -98,8 +95,6 @@ const subscriptionSchema = z.object({
 });
 type Subscription = z.infer<typeof subscriptionSchema>;
 
-const paidInvoicesSchema = z.object({ data: z.array(z.object({ amount_paid: z.number() })) });
-
 function stripeSettings() {
   const signingSecret = process.env.STRIPE_WEBHOOK_SECRET;
   if (!signingSecret) throw new Error("STRIPE_WEBHOOK_SECRET is not set.");
@@ -108,11 +103,6 @@ function stripeSettings() {
 
 const fetchSubscription = async (id: string, secretKey: string) =>
   subscriptionSchema.parse(await stripeRequest(`subscriptions/${id}?expand[]=latest_invoice`, secretKey));
-
-async function hasPaidCharge(id: string, secretKey: string) {
-  const invoices = paidInvoicesSchema.parse(await stripeRequest(`invoices?subscription=${id}&status=paid&limit=100`, secretKey));
-  return invoices.data.some((invoice) => invoice.amount_paid > 0);
-}
 
 class UnknownPrice extends Error {
   override name = "UnknownPrice";
@@ -136,13 +126,11 @@ function paidPeriodEnd(subscription: Subscription) {
 }
 
 /** A restored record's failure date can predate a recovery the restore lost, so only the message path keeps it. */
-async function billingState(subscription: Subscription, current: BillingRow | undefined, secretKey: string, from: SaveSource) {
+function billingState(subscription: Subscription, current: BillingRow | undefined, from: SaveSource) {
   const sameSubscription = current?.stripeSubscriptionId === subscription.id;
-  const firstChargeSucceeded = (sameSubscription && current.firstChargeSucceeded) || await hasPaidCharge(subscription.id, secretKey);
   const invoice = subscription.latest_invoice;
   const failedAt = invoice ? invoice.status_transitions.finalized_at ?? invoice.created : null;
   const keptFailedAt = sameSubscription && from === "message" ? current.renewalFailedAt : null;
-  const renewalFailing = firstChargeSucceeded && subscription.status === "past_due";
   // An unpaid plan's paid period ends where it started, so only the failure time still shows the retry window.
   const retriesEndedUnpaid = neverPaidForThisPeriod(subscription.status);
   return {
@@ -150,10 +138,8 @@ async function billingState(subscription: Subscription, current: BillingRow | un
     stripeSubscriptionId: subscription.id,
     plan: planOf(subscription),
     stripeStatus: subscription.status,
-    freeWeekEndsAt: subscription.trial_end,
     paidPeriodEndsAt: paidPeriodEnd(subscription),
-    firstChargeSucceeded,
-    renewalFailedAt: renewalFailing ? earlier(keptFailedAt, failedAt) : retriesEndedUnpaid ? keptFailedAt : null,
+    renewalFailedAt: subscription.status === "past_due" ? earlier(keptFailedAt, failedAt) : retriesEndedUnpaid ? keptFailedAt : null,
     cancelAtPeriodEnd: subscription.cancel_at_period_end || subscription.cancel_at !== null,
     cancellationReason: subscription.cancellation_details?.reason ?? null,
   };
@@ -184,8 +170,8 @@ async function saveSubscription(tx: PostgresTransaction, id: string, secretKey: 
   const accountId = subscription.metadata.account_id;
   if (!isAccountId(accountId)) return { kind: "refused", result: "unknownAccount", who: { nobody: true } };
   await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`billing-account:${accountId}`}, 0))`);
-  const [account] = (await tx.execute<{ role: string; email: string }>(
-    sql`select role, email from accounts where id = ${accountId} for key share`,
+  const [account] = (await tx.execute<{ role: string }>(
+    sql`select role from accounts where id = ${accountId} for key share`,
   )).rows;
   if (!account) {
     return from === "message" ? endPlanOfDeletedAccount(tx, subscription, accountId, secretKey) : { kind: "refused", result: "unknownAccount", who: { nobody: true } };
@@ -202,22 +188,14 @@ async function saveSubscription(tx: PostgresTransaction, id: string, secretKey: 
   if (elsewhere || (current && current.stripeCustomerId !== subscription.customer)) {
     return { kind: "refused", result: "otherAccount", who };
   }
-  if (from === "restore" && subscription.trial_start) {
-    await addUsedFreeWeek(tx, account.email, subscription.trial_start.toISOString().slice(0, 10));
-  }
   if (current && !sameSubscription && !isNewer(subscription, await fetchSubscription(current.stripeSubscriptionId, secretKey))) {
     return { kind: "olderSubscription" };
   }
 
-  const state = await billingState(subscription, current, secretKey, from);
+  const state = billingState(subscription, current, from);
   await tx.insert(billingRecords).values({ accountId, ...state })
     .onConflictDoUpdate({ target: billingRecords.accountId, set: state });
-  if (from === "message" && state.stripeStatus === "trialing") await addUsedFreeWeek(tx, account.email);
   return { kind: "saved" };
-}
-
-async function addUsedFreeWeek(tx: PostgresTransaction, email: string, usedOn?: string) {
-  await tx.insert(usedFreeWeeks).values({ emailHash: emailHash(email), usedOn }).onConflictDoNothing();
 }
 
 async function endPlanOfDeletedAccount(
