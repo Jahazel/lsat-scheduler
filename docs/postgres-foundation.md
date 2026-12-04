@@ -75,6 +75,11 @@ node --env-file=.env.local --import tsx scripts/migrate-postgres.mts
 DATABASE_URL="postgresql://$(whoami)@127.0.0.1:5432/drillmap" npm run test:postgres
 ```
 
+Run `node --import tsx scripts/<name>.mts` from the repository root. tsx
+reads `tsconfig.json` there, whose `paths` entry maps `server-only` to its
+empty file. From another directory, a script that loads `src/lib/postgres.ts`
+throws the misleading `server-only` "Client Component" error.
+
 Stop the service with `brew services stop postgresql@17`. Start it again
 with `brew services start postgresql@17`. The service also starts at login.
 Keep the old MongoDB data until a separate cleanup task authorizes deletion.
