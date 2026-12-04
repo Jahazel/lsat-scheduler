@@ -27,14 +27,14 @@ export function planCardFacts(
   if (status.kind === "lapsed") {
     return { status: "Lapsed", tone: "warning", plan: null, nextDate: null, note: "Pick a plan to get new weekly schedules.", action: "pick" };
   }
-  if (status.kind === "free_week" && !record) {
+  if (status.kind === "free_week") {
     return {
       status: "Free week", tone: "info", plan: null, nextDate: { label: "Last day", date: lastDayOfPeriodEndingAt(status.endsAt) },
       note: "No card on file. You pick a plan on the last weekend.", action: isFreeWeekLastWeekend(status, realNow) ? "pick" : null,
     };
   }
   const text = planPriceText(prices);
-  const plan = (status.kind === "free_week" ? record?.plan : status.plan) === "weekly"
+  const plan = status.plan === "weekly"
     ? { name: "Weekly", price: text.weekly, per: "a week" }
     : { name: "Monthly", price: text.monthly, per: "a month" };
   const facts = { tone: "info", plan, action: "manage" } as const;
@@ -43,11 +43,6 @@ export function planCardFacts(
     return { ...facts, status: "Retrying", tone: "warning", nextDate: { label: "Update card by", date: oneLineDate(status.lapsesAt) }, note: "Payment failed." };
   }
   const cancelled = record !== null && planEndReason(record) !== null;
-  if (status.kind === "free_week") {
-    return cancelled
-      ? { ...facts, status: "Cancelled", nextDate: { label: "Ends", date: lastDayOfPeriodEndingAt(status.endsAt) }, note: WONT_RENEW }
-      : { ...facts, status: "Free week", nextDate: { label: "First charge", date: oneLineDate(status.endsAt) }, note: `Free week ends ${lastDayOfPeriodEndingAt(status.endsAt)}.` };
-  }
   const periodEnd = record?.paidPeriodEndsAt && record.paidPeriodEndsAt > realNow ? record.paidPeriodEndsAt : null;
   return cancelled
     ? { ...facts, status: "Cancelled", nextDate: periodEnd && { label: "Ends", date: lastDayOfPeriodEndingAt(periodEnd) }, note: WONT_RENEW }

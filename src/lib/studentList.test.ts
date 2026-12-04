@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  LIST_START, THIS_WEEK_LABELS, cleared, countsOf, listQuery, listStateFrom, narrowed, visible, type ListState, type StudentRow,
+  LIST_START, cleared, countsOf, listQuery, listStateFrom, narrowed, visible, type ListState, type StudentRow,
 } from "./studentList";
 
 const row = (name: string, extra: Partial<StudentRow> = {}): StudentRow => ({
@@ -35,23 +35,6 @@ describe("counts", () => {
 
   it("are all zero with no students", () => {
     expect(countsOf([])).toEqual({ all: 0, paid: 0, free_week: 0, trouble: 0, free_week_ended: 0, no_plan: 0, analytics: 0, week: 0 });
-  });
-});
-
-describe("a held week", () => {
-  const rows = [...ROWS, row("Omar", { plan: { kind: "free_week" }, thisWeek: "held" })];
-
-  it("is not counted as having this week's schedule", () => {
-    expect(countsOf(rows).week).toBe(3);
-  });
-
-  it("does not match Has this week's schedule", () => {
-    expect(names(visible(rows, { ...LIST_START, week: true }))).toEqual(["Daniel", "Maya", "Priya"]);
-    expect(names(visible(rows, LIST_START))).toContain("Omar");
-  });
-
-  it("reads Held, apart from Ready and None", () => {
-    expect(THIS_WEEK_LABELS).toEqual({ ready: "Ready", held: "Held", none: "None" });
   });
 });
 

@@ -21,9 +21,8 @@ still needs the owner's approval before the site uses the restored branch.
 - **Billing resync**: `npm run resync-billing`. It asks Stripe for every subscription and saves each one's
   current state on the restored branch, with the same code the Stripe message receiver uses. Billing state
   follows Stripe, so a plan started, changed, or cancelled after the backup comes back as Stripe holds it.
-  It saves nothing for an Account the replay deleted, so a deleted Account's plan does not come back. For
-  each Account whose plan is in its free week or had one, it adds the email to the used free week list,
-  dated by the free week's start, so an email cannot get a second free week. It
+  It saves nothing for an Account the replay deleted, so a deleted Account's plan does not come back. It
+  leaves the used free week list alone: the deletion replay already copies it. It
   skips a subscription whose price is not Weekly or Monthly, goes on with the rest, and names the skipped
   subscription IDs. It prints only those IDs and five counts. A second run saves the same records.
 - **Age check**: `npm run check-backup-ages`. It reads the real age of every Neon snapshot and every
@@ -89,17 +88,15 @@ Do every step in order. Do not change the site's `DATABASE_URL` before step 7.
      it must not go on your computer (J7). Create a one-run restore key instead. In the Stripe Dashboard,
      switch to live mode and open Developers → API keys → Create restricted key. Name it
      `restore-YYYY-MM-DD`. Give it only Subscriptions: Write and Invoices: Read; the resync lists
-     subscriptions and their paid invoices, and ends the plans of deleted Accounts. Copy the key once from
+     subscriptions with their latest invoice, and ends the plans of deleted Accounts. Copy the key once from
      the Stripe dialog. Do not save it anywhere, not even in the password manager.
 
-   Copy the site's `EMAIL_HASH_SECRET` again: the used free week list is keyed with it. Use the restored branch's
-   owner connection string again:
+   Use the restored branch's owner connection string again:
 
    ```sh
    read -rs DATABASE_URL        # the restored branch
    read -rs STRIPE_SECRET_KEY   # the copy's sandbox key, or the one-run restore key
-   read -rs EMAIL_HASH_SECRET   # the site's EMAIL_HASH_SECRET from the password manager
-   export DATABASE_URL STRIPE_SECRET_KEY EMAIL_HASH_SECRET
+   export DATABASE_URL STRIPE_SECRET_KEY
    npm run resync-billing
    ```
 
@@ -109,7 +106,7 @@ Do every step in order. Do not change the site's `DATABASE_URL` before step 7.
    counts. When `K` is not 0, the script exits with an error after it resyncs the rest: those
    subscriptions use a price this site does not sell. Give the owner their IDs; the Stripe message
    receiver keeps refusing them too. Run it a second time. It must print the same counts. Then `unset
-   DATABASE_URL STRIPE_SECRET_KEY EMAIL_HASH_SECRET`. When `U` is not 0, the script exits with an error: the
+   DATABASE_URL STRIPE_SECRET_KEY`. When `U` is not 0, the script exits with an error: the
    restored branch holds a billing record that this Stripe account does not know, which usually means the
    key is from the other mode. Check the key and run it again. If `U` stays above 0, stop and ask the owner. The
    same host rule as the replay applies.

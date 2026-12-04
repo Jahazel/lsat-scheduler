@@ -123,7 +123,6 @@ vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
 const database = setUpAppTestDatabase();
 
 const WEDNESDAY = new Date("2026-11-11T15:00:00Z");
-const FREE_WEEK_ENDS = new Date("2026-11-23T06:00:00Z");
 
 const profile: Student = {
   currentScore: 150, goalScore: 165, goalTestDate: "2027-06-01",
@@ -199,7 +198,6 @@ it("starts Checkout that charges at once, with no free trial, on the Account's o
     client_reference_id: accountId,
     "subscription_data[metadata][account_id]": accountId,
     "managed_payments[enabled]": "true",
-    expires_at: String(new Date("2026-11-12T06:00:00Z").getTime() / 1000),
     success_url: `${SITE}/onboarding?checkout=done`,
     cancel_url: `${SITE}/onboarding?checkout=closed&plan=monthly`,
   });
@@ -265,17 +263,6 @@ it("closes an older Checkout before it reads the student's plans, so finishing i
   expect(stripe.sessions.map(({ status }) => status)).toEqual(["expired", "open"]);
   expect(stripe.subscriptions).toEqual([]);
   expect(stripe.invoices).toEqual([]);
-});
-
-it.each([
-  ["at least 31 minutes on", "2026-11-12T05:50:00Z", "2026-11-12T06:21:00Z"],
-  ["at most 23 hours on, on the day the clocks go back", "2027-11-07T05:30:00Z", "2027-11-08T04:30:00Z"],
-])("closes a Checkout session at the next Chicago midnight, %s", async (_name, now, expires) => {
-  await onboardedStudent();
-  vi.setSystemTime(new Date(now));
-  await openStripeCheckout("weekly");
-
-  expect(stripe.sessions[0].form.get("expires_at")).toBe(String(new Date(expires).getTime() / 1000));
 });
 
 it("starts no free week for an email in the used free week list, and its Checkout charges at once", async () => {
@@ -422,7 +409,6 @@ it("keeps a lapsed student's old plan that a late retry paid, and shows Starting
 });
 
 it.each([
-  ["in the free week", { stripeStatus: "trialing", freeWeekEndsAt: FREE_WEEK_ENDS, firstChargeSucceeded: false }],
   ["on a paid plan", {}],
   ["retrying a renewal", { stripeStatus: "past_due", renewalFailedAt: new Date("2026-11-10T15:00:00Z") }],
 ] as const)("refuses Checkout for a student %s and starts nothing on Stripe", async (_name, billing) => {
@@ -509,7 +495,7 @@ it("shows Plan choice as onboarding's last step for an email that used its free 
   expect(await scheduleRows()).toEqual([]);
   await expect(hasPlanStarted()).resolves.toBe(false);
 
-  await database.writeBillingRecordAsOwner(accountId, { stripeStatus: "active", firstChargeSucceeded: false });
+  await database.writeBillingRecordAsOwner(accountId, { stripeStatus: "active" });
   await expect(hasPlanStarted()).resolves.toBe(true);
   await expect(onboarding({ checkout: "done" })).rejects.toThrow("redirect:/dashboard");
   await DashboardPage({ searchParams: Promise.resolve({}) });

@@ -519,11 +519,11 @@ it("reads, inserts, and updates billing records but cannot delete them, and dele
   `)).rows;
   await appDb().execute(sql`
     insert into billing_records (account_id, stripe_customer_id, stripe_subscription_id, plan, stripe_status)
-    values (${account.id}, 'cus_test', 'sub_test', 'weekly', 'trialing')
+    values (${account.id}, 'cus_test', 'sub_test', 'weekly', 'active')
   `);
-  await appDb().execute(sql`update billing_records set first_charge_succeeded = true`);
-  expect((await appDb().execute(sql`select plan, first_charge_succeeded from billing_records`)).rows)
-    .toEqual([{ plan: "weekly", first_charge_succeeded: true }]);
+  await appDb().execute(sql`update billing_records set cancel_at_period_end = true`);
+  expect((await appDb().execute(sql`select plan, cancel_at_period_end from billing_records`)).rows)
+    .toEqual([{ plan: "weekly", cancel_at_period_end: true }]);
   for (const query of [sql`delete from billing_records`, sql`truncate billing_records`]) {
     await expect(appDb().execute(query)).rejects.toMatchObject({ cause: { code: "42501" } });
   }

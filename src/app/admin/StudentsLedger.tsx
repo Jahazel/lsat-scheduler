@@ -203,7 +203,6 @@ function ListRow({ row, list }: { row: StudentRow; list: ListState }) {
           <Name row={row} />
           {row.needsAnalytics && <Badge tone="accent">Needs analytics</Badge>}
           <PlanBadge plan={row.plan} />
-          {row.thisWeek === "held" && <Badge>{THIS_WEEK_LABELS.held}</Badge>}
         </span>
         <span className="min-w-0 text-small [overflow-wrap:anywhere] text-smoke">{row.email} · {formatDuration(row.weeklyMinutes)} per week</span>
       </Link>
