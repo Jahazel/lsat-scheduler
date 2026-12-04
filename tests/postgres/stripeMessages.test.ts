@@ -255,6 +255,45 @@ it("saves past_due with the time the renewal first failed, and keeps that time t
   expect(await records()).toEqual([expect.objectContaining({ stripe_status: "active", renewal_failed_at: null })]);
 });
 
+it("keeps the time the renewal first failed after Stripe marks the plan unpaid, and drops it once a later charge goes through", async () => {
+  const failedAt = PERIOD_END + 3600;
+  const unpaidPeriod = { data: [{ current_period_start: PERIOD_END, current_period_end: PERIOD_END + 7 * 86_400, price: { recurring: { interval: "week", interval_count: 1 } } }] };
+  stripe.subscriptions.set("sub_maya", subscription("sub_maya", accountId, {
+    status: "past_due", latest_invoice: { created: PERIOD_END, status_transitions: { finalized_at: failedAt } },
+  }));
+  await send(invoice("sub_maya", false));
+
+  stripe.subscriptions.set("sub_maya", subscription("sub_maya", accountId, {
+    status: "unpaid", items: unpaidPeriod, latest_invoice: { created: PERIOD_END + 5 * 86_400, status_transitions: { finalized_at: PERIOD_END + 5 * 86_400 } },
+  }));
+  await send(subscriptionChanged("sub_maya", "updated"));
+  expect(await records()).toEqual([expect.objectContaining({
+    stripe_status: "unpaid", paid_period_ends_at: new Date(PERIOD_END * 1000), renewal_failed_at: new Date(failedAt * 1000),
+  })]);
+
+  stripe.subscriptions.set("sub_maya", subscription("sub_maya", accountId, { status: "active" }));
+  await send(invoice("sub_maya", true));
+  expect(await records()).toEqual([expect.objectContaining({ stripe_status: "active", renewal_failed_at: null })]);
+});
+
+it("drops the renewal failure time when a retrying student cancels at once, since the cancel time ends the plan", async () => {
+  stripe.subscriptions.set("sub_maya", subscription("sub_maya", accountId, { status: "past_due" }));
+  await send(invoice("sub_maya", false));
+  stripe.subscriptions.set("sub_maya", subscription("sub_maya", accountId, {
+    status: "canceled", ended_at: PERIOD_END + 2 * 86_400, cancellation_details: { reason: "cancellation_requested" },
+  }));
+  await send(subscriptionChanged("sub_maya", "deleted"));
+  expect(await records()).toEqual([expect.objectContaining({
+    stripe_status: "canceled", paid_period_ends_at: new Date((PERIOD_END + 2 * 86_400) * 1000), renewal_failed_at: null,
+  })]);
+});
+
+it("saves no renewal failure for an unpaid plan whose renewal failure the app never saw", async () => {
+  stripe.subscriptions.set("sub_maya", subscription("sub_maya", accountId, { status: "unpaid" }));
+  await send(subscriptionChanged("sub_maya", "updated"));
+  expect(await records()).toEqual([expect.objectContaining({ stripe_status: "unpaid", renewal_failed_at: null })]);
+});
+
 it("keeps the current plan while a switch to Weekly waits in a subscription schedule, and saves Weekly at renewal", async () => {
   stripe.subscriptions.set("sub_maya", subscription("sub_maya", accountId, {
     status: "active", schedule: "sub_sched_1", items: { data: [{ current_period_end: PERIOD_END, price: monthly }] },

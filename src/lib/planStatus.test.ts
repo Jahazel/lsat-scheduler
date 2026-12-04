@@ -178,8 +178,13 @@ describe("plan status", () => {
   it.each([
     ["a paid period that ends mid-week", { ...paid, stripeStatus: "canceled", paidPeriodEndsAt: at("2026-12-02T06:00:00.000Z") }, true],
     ["a paid period that ended before Monday", { ...paid, stripeStatus: "canceled", paidPeriodEndsAt: at("2026-11-30T05:59:59.000Z") }, false],
-    ["a retry window that closed mid-week", { ...paid, stripeStatus: "past_due", paidPeriodEndsAt: at("2026-11-26T06:00:00.000Z"),
-      renewalFailedAt: at("2026-11-26T06:00:00.000Z") }, true],
+    ["a paid period that ended at Monday's start", { ...paid, stripeStatus: "canceled", paidPeriodEndsAt: at("2026-11-30T06:00:00.000Z") }, false],
+    ["an unpaid plan whose retry window covered Monday", { ...paid, stripeStatus: "unpaid", paidPeriodEndsAt: at("2026-11-26T06:00:00.000Z"),
+      renewalFailedAt: at("2026-11-26T07:00:00.000Z") }, true],
+    ["an unpaid plan whose retry window ended before Monday", { ...paid, stripeStatus: "unpaid", paidPeriodEndsAt: at("2026-11-22T06:00:00.000Z"),
+      renewalFailedAt: at("2026-11-22T07:00:00.000Z") }, false],
+    ["an unpaid plan whose renewal at Monday's start failed", { ...paid, stripeStatus: "unpaid", paidPeriodEndsAt: at("2026-11-30T06:00:00.000Z"),
+      renewalFailedAt: at("2026-11-30T07:00:00.000Z") }, true],
     ["no billing record after the free week", null, false],
   ] as const)("says whether a lapsed plan covered the start of the week of Mon, Nov 30, for %s", (_name, record, covered) => {
     expect(planCoveredWeekStart({ kind: "lapsed", reason: "cancelled" }, record, "2026-11-30")).toBe(covered);
