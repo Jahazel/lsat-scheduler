@@ -1,9 +1,9 @@
 import type { PlanStatus, PlanTag } from "./planStatus";
 
 export type PlanKind = PlanStatus["kind"];
-export type ThisWeek = "ready" | "held" | "none";
+export type ThisWeek = "ready" | "none";
 
-export const THIS_WEEK_LABELS: Record<ThisWeek, string> = { ready: "Ready", held: "Held", none: "None" };
+export const THIS_WEEK_LABELS: Record<ThisWeek, string> = { ready: "Ready", none: "None" };
 
 export type StudentRow = {
   id: string;
