@@ -17,7 +17,6 @@ import { postgresAdminTestRepositories } from "../../src/lib/adminTestRepositori
 import { resetTestWorkspace } from "../../src/lib/adminTestWorkspace";
 import { confirmWeeklyUpload } from "../../src/app/dashboard/upload/actions";
 import { saveActivityCheckIn } from "../../src/app/dashboard/actions";
-import { expectUnexpectedFailure } from "./plannedAnswer";
 import DashboardPage from "../../src/app/dashboard/(this-week)/page";
 import WeeklyUploadPage from "../../src/app/dashboard/upload/page";
 import ProgressPage from "../../src/app/progress/page";
@@ -134,12 +133,10 @@ it("a Saturday confirmation saves the snapshot, the practice-test result, and th
   expect((await listWeeklySchedulesForStudent(studentId)).map(({ weekStartDate }) => weekStartDate)).toEqual(["2026-10-19", "2026-10-12"]);
 });
 
-const FREE_WEEK_ENDS = new Date("2026-10-19T05:00:00Z");
-const inFreeWeek = { stripeStatus: "trialing", freeWeekEndsAt: FREE_WEEK_ENDS, paidPeriodEndsAt: FREE_WEEK_ENDS, firstChargeSucceeded: false } as const;
 const PLAN_REFUSAL = { error: "Pick a plan to get new weekly schedules." };
 
 it.each([
-  ["lapsed after a failed first charge", { ...inFreeWeek, stripeStatus: "past_due", freeWeekEndsAt: new Date("2026-10-12T05:00:00Z") }],
+  ["lapsed after a failed renewal", { stripeStatus: "unpaid", paidPeriodEndsAt: new Date("2026-10-12T05:00:00Z") }],
   ["lapsed after cancelling", { stripeStatus: "canceled", paidPeriodEndsAt: new Date("2026-10-17T05:00:00Z") }],
   ["with no plan", null],
 ] as const)("refuses the confirmation from a student %s with the plan refusal, saving nothing", async (_name, billing) => {
@@ -152,11 +149,8 @@ it.each([
   expect(await saved(studentId, accountId)).toEqual(before);
 });
 
-it.each([
-  ["in the free week", inFreeWeek],
-  ["retrying a failed renewal", { stripeStatus: "past_due", renewalFailedAt: new Date("2026-10-12T12:00:00Z") }],
-] as const)("allows the confirmation from a student %s", async (_name, billing) => {
-  const { studentId, accountId } = await studentWithThisWeek("student", billing);
+it("allows the confirmation from a student retrying a failed renewal", async () => {
+  const { studentId, accountId } = await studentWithThisWeek("student", { stripeStatus: "past_due", renewalFailedAt: new Date("2026-10-12T12:00:00Z") });
   vi.setSystemTime(SATURDAY);
 
   await expect(confirmWeeklyUpload(upload(SATURDAY))).rejects.toThrow("redirect:/dashboard");
@@ -165,55 +159,13 @@ it.each([
 });
 
 it("judges the plan by the real time, not a simulated date saved on the Account", async () => {
-  const { studentId, accountId } = await studentWithThisWeek("student", inFreeWeek);
+  const { studentId, accountId } = await studentWithThisWeek("student", null);
+  expect(await startMissedFreeWeek(accountId, MONDAY)).toBe(true);
   await database.owner.execute(sql`update accounts set simulated_date = '2027-06-01' where id = ${accountId}`);
   vi.setSystemTime(SATURDAY);
 
   await expect(confirmWeeklyUpload(upload(SATURDAY))).rejects.toThrow("redirect:/dashboard");
   expect((await saved(studentId, accountId)).snapshots).toHaveLength(2);
-});
-
-it("hides a held weekly schedule and refuses its check-offs until the first charge succeeds", async () => {
-  const { studentId, accountId } = await studentWithThisWeek("student", inFreeWeek);
-  vi.setSystemTime(SATURDAY);
-  await expect(confirmWeeklyUpload(upload(SATURDAY))).rejects.toThrow("redirect:/dashboard");
-  const lastFreeWeekend = await dashboard();
-  expect(lastFreeWeekend).toContain("Your free week ends Sunday.");
-  expect(lastFreeWeekend).toContain("Your plan for next week appears then.");
-  expect(lastFreeWeekend).not.toContain("Your week is ready.");
-
-  vi.setSystemTime(NEXT_MONDAY);
-  const held = await dashboard();
-  expect(held).toContain("Your week is ready.");
-  expect(held).toContain("It appears when your first payment goes through.");
-  expect(held).not.toContain("Check off as you go.");
-  expect(held).not.toContain('role="checkbox"');
-  const heldWeek = (await listWeeklySchedulesForStudent(studentId)).find(({ weekStartDate }) => weekStartDate === "2026-10-19");
-  if (!heldWeek) throw new Error("Expected the held weekly schedule to be saved");
-  await expectUnexpectedFailure(database, saveActivityCheckIn({ scheduleId: heldWeek.id, activityId: "MONDAY:0", status: "completed" }), "Error");
-  expect((await postgresActivityCheckIns.listForSchedule(heldWeek.id)).filter(({ status }) => status === "completed")).toEqual([]);
-
-  await database.owner.execute(sql`update billing_records set first_charge_succeeded = true, stripe_status = 'active' where account_id = ${accountId}`);
-  const shown = await dashboard();
-  expect(shown).toContain("Check off as you go.");
-  expect(shown).not.toContain("Your week is ready.");
-  expect(shown).toContain('role="checkbox"');
-  expect(await listWeeklySchedulesForStudent(studentId)).toContainEqual(heldWeek);
-});
-
-it("keeps the free week ending note, not the held weekly schedule, on a last free weekend with no weekly schedule", async () => {
-  const { studentId } = await studentWithThisWeek("student", inFreeWeek);
-  await database.owner.execute(sql`delete from weekly_schedules where student_id = ${studentId}`);
-  await database.owner.execute(sql`delete from analytics_snapshots where student_id = ${studentId}`);
-  vi.setSystemTime(SATURDAY);
-  await expect(confirmWeeklyUpload({ ...upload(SATURDAY), practiceTest: null })).rejects.toThrow("redirect:/dashboard");
-
-  const page = await dashboard();
-  expect(page).toContain("Your free week ends Sunday.");
-  expect(page).toContain("Your plan for next week appears then.");
-  expect(page).not.toContain("Your week is ready.");
-  expect(page).not.toContain('role="checkbox"');
-  expect((await listWeeklySchedulesForStudent(studentId)).map(({ weekStartDate }) => weekStartDate)).toEqual(["2026-10-19"]);
 });
 
 const lapsedAfterCancelling = { stripeStatus: "canceled", paidPeriodEndsAt: new Date("2026-10-17T05:00:00Z") } as const;
@@ -286,7 +238,7 @@ it("lets a student in a free week with no card confirm the weekly upload, and re
   expect(page).toContain("Your weekly schedules are paused.");
   expect(await dashboard()).toContain("Your free week has ended.");
 
-  await database.writeBillingRecordAsOwner(accountId, { stripeStatus: "active", firstChargeSucceeded: false });
+  await database.writeBillingRecordAsOwner(accountId, { stripeStatus: "active" });
   expect(await uploadPage()).not.toContain("Your weekly schedules are paused.");
 });
 
@@ -359,35 +311,6 @@ it("keeps next week's weekly schedule, built on Saturday, readable after the pla
   expect(thursday).toContain("Your plan has ended.");
 });
 
-it("shows a lapsed student's held weekly schedule on This week as soon as Stripe confirms the new plan, with no new upload", async () => {
-  const { studentId, accountId } = await studentWithThisWeek("student", inFreeWeek);
-  vi.setSystemTime(SATURDAY);
-  await expect(confirmWeeklyUpload(upload(SATURDAY))).rejects.toThrow("redirect:/dashboard");
-  vi.setSystemTime(NEXT_MONDAY);
-  await dashboard();
-  await database.owner.execute(sql`update billing_records set stripe_status = 'past_due' where account_id = ${accountId}`);
-  const schedules = await listWeeklySchedulesForStudent(studentId);
-
-  const lapsed = await dashboard();
-  expect(lapsed).toContain("Your payment didn&#x27;t go through.");
-  expect(lapsed).toContain("Your week is saved.");
-  expect(lapsed).not.toContain('role="checkbox"');
-  expect(await uploadPage()).toContain("Pick a plan");
-
-  await database.owner.execute(sql`
-    update billing_records
-    set stripe_subscription_id = 'sub_restart', stripe_status = 'active', first_charge_succeeded = true,
-      free_week_ends_at = null, paid_period_ends_at = '2026-10-26T16:00:00Z'
-    where account_id = ${accountId}`);
-  await expect(uploadPage({ checkout: "done" })).rejects.toThrow(/^redirect:\/dashboard$/);
-  const shown = await dashboard();
-  expect(shown).toContain("Check off as you go.");
-  expect(shown).not.toContain("Your week is saved.");
-  expect(shown).not.toContain("Pick a plan");
-  expect(shown).toContain('role="checkbox"');
-  expect(await listWeeklySchedulesForStudent(studentId)).toEqual(schedules);
-});
-
 it("puts the plan ended note above a cancelled student's last weekly schedule, keeps its check-offs, and hides Plan next week", async () => {
   await studentWithThisWeek("student", { stripeStatus: "canceled", cancelAtPeriodEnd: true, paidPeriodEndsAt: new Date("2026-10-14T05:00:00Z") });
   vi.setSystemTime(SATURDAY);
@@ -414,28 +337,11 @@ it("shows the retrying note with Update card above the week and keeps Plan next 
 it.each([
   ["an admin", "admin", {}],
   ["a paid student", "student", {}],
-  ["a free week student", "student", inFreeWeek],
 ] as const)("shows no plan note to %s on This week or Progress", async (_name, role, billing) => {
   await studentWithThisWeek(role, billing);
   vi.setSystemTime(new Date("2026-10-14T16:00:00Z"));
   expect(await dashboard()).not.toContain('aria-label="Your plan"');
   expect(await progress()).not.toContain('aria-label="Your plan"');
-});
-
-it("keeps a held weekly schedule out of Progress after a failed first charge lapses the student", async () => {
-  const { accountId } = await studentWithThisWeek("student", inFreeWeek);
-  vi.setSystemTime(SATURDAY);
-  await expect(confirmWeeklyUpload(upload(SATURDAY))).rejects.toThrow("redirect:/dashboard");
-  vi.setSystemTime(NEXT_MONDAY);
-  await dashboard();
-  await database.owner.execute(sql`update billing_records set stripe_status = 'past_due' where account_id = ${accountId}`);
-
-  vi.setSystemTime(new Date("2026-10-28T16:00:00Z"));
-  const markup = await progress();
-  expect(markup).toContain("Your payment didn&#x27;t go through.");
-  expect(markup.indexOf('href="/dashboard/upload"')).toBeLessThan(markup.indexOf("/progress?week=2026-10-12"));
-  expect(markup).toContain("/progress?week=2026-10-12");
-  expect(markup).not.toContain("/progress?week=2026-10-19");
 });
 
 it("next Monday's weekly schedule uses the Saturday upload: missed type first, its week note, the result's id, and the saved score", async () => {

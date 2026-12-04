@@ -2,7 +2,7 @@ import { isAdminUser } from "@/lib/accessControl";
 import { redirect } from "next/navigation";
 import { enterStudentPage } from "@/lib/studentEntry";
 import {
-  currentWeekInTimezone, loadOrGenerateCurrentWeek, localDateInTimezone, nextWeekHasUpload,
+  currentWeekInTimezone, loadOrGenerateCurrentWeek, localDateInTimezone,
 } from "@/lib/currentWeeklySchedule";
 import { roadToTestDay } from "@/lib/roadToTestDay";
 import { listApprovedAnalyticsSnapshots } from "@/lib/analyticsSnapshotRepository";
@@ -16,9 +16,8 @@ import { DRILL_LINK_PARAMETER } from "@/lib/drillSetupGuide";
 import { PageCue } from "@/components/SiteMotion";
 import { PageArrival } from "@/components/PagePlaceholder";
 import { CurrentWeekReport } from "@/components/AdminTestContext";
-import { isHeldWeek } from "@/lib/planStatus";
 import { freeWeekEndingNote, planProblemNote, showsUploadCard } from "@/lib/planNotes";
-import { HeldWeek, PlanNotices } from "@/components/PlanNotes";
+import { PlanNotices } from "@/components/PlanNotes";
 import { NEXT_WEEK_LEAD, WeekTitle } from "@/components/WeekHeader";
 import { PAGE_COLUMN, cx } from "@/components/ui/classes";
 
@@ -66,22 +65,12 @@ export default async function DashboardPage({
   const { schedule } = currentWeek;
   const preview = currentWeek.kind === "next_week_preview";
   const nextWeek = currentWeek.kind === "schedule" ? currentWeek.nextWeek : null;
-  const realNow = new Date();
-  const problem = planProblemNote(plan);
-  if (isHeldWeek(record, schedule.weekStartDate)) return (
-    <div data-page-fade className="min-h-screen">
-      <PageCue page="this-week" />
-      <PageArrival page="This week" look="fade" />
-      <HeldWeek weekOf={schedule.weekStartDate} preview={preview} problem={problem} lapsed={plan.kind === "lapsed"}
-        freeWeekEnding={preview ? freeWeekEndingNote(plan, record, realNow, true) : null} />
-    </div>
-  );
   const [checkIns, snapshots] = await Promise.all([
     preview ? [] : postgresActivityCheckIns.listForSchedule(schedule.id),
     listApprovedAnalyticsSnapshots(doc.id),
   ]);
-  const note = problem ?? (preview ? null : freeWeekEndingNote(plan, record, realNow, nextWeekHasUpload(snapshots, realNow, SCHEDULE_TIMEZONE)));
-  const uploadDue = !preview && showsUploadCard(plan, record, snapshots, now, realNow);
+  const note = planProblemNote(plan) ?? (preview ? null : freeWeekEndingNote(plan, new Date()));
+  const uploadDue = !preview && showsUploadCard(plan, snapshots, now);
 
   return (
     <div data-page-fade className="min-h-screen">

@@ -17,9 +17,7 @@ function selectAccountPlans() {
       role: accounts.role,
       plan: billingRecords.plan,
       stripeStatus: billingRecords.stripeStatus,
-      freeWeekEndsAt: billingRecords.freeWeekEndsAt,
       paidPeriodEndsAt: billingRecords.paidPeriodEndsAt,
-      firstChargeSucceeded: billingRecords.firstChargeSucceeded,
       renewalFailedAt: billingRecords.renewalFailedAt,
       cancelAtPeriodEnd: billingRecords.cancelAtPeriodEnd,
       cancellationReason: billingRecords.cancellationReason,
@@ -33,11 +31,11 @@ function selectAccountPlans() {
 type AccountPlanRow = Awaited<ReturnType<typeof selectAccountPlans>>[number];
 
 function accountPlan(row: AccountPlanRow, realNow: Date): AccountPlan {
-  const { plan, stripeStatus, firstChargeSucceeded, cancelAtPeriodEnd } = row;
-  const record = plan && stripeStatus && firstChargeSucceeded !== null && cancelAtPeriodEnd !== null
+  const { plan, stripeStatus, cancelAtPeriodEnd } = row;
+  const record = plan && stripeStatus && cancelAtPeriodEnd !== null
     ? {
-      plan, stripeStatus, firstChargeSucceeded, cancelAtPeriodEnd,
-      freeWeekEndsAt: row.freeWeekEndsAt, paidPeriodEndsAt: row.paidPeriodEndsAt, renewalFailedAt: row.renewalFailedAt,
+      plan, stripeStatus, cancelAtPeriodEnd,
+      paidPeriodEndsAt: row.paidPeriodEndsAt, renewalFailedAt: row.renewalFailedAt,
       cancellationReason: row.cancellationReason,
     }
     : null;

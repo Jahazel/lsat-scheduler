@@ -57,12 +57,12 @@ describe("Students", () => {
     expect(within(screen.getByRole("list")).getByRole("link").textContent).toBe("DanielNeeds analyticsFree weekdaniel@example.test · 9 h 30 min per week");
   });
 
-  it("shows Held for a held week in the table and the phone and tablet rows, and None in the table only", () => {
-    show({}, [row("Daniel", { plan: { kind: "free_week" }, thisWeek: "held" }), row("Lucas", { plan: { kind: "lapsed", reason: "payment_failed" }, thisWeek: "none" })]);
+  it("shows Ready and None for this week in the table only", () => {
+    show({}, [row("Daniel", { plan: { kind: "free_week" }, thisWeek: "ready" }), row("Lucas", { plan: { kind: "lapsed", reason: "payment_failed" }, thisWeek: "none" })]);
     const thisWeek = within(screen.getByRole("table")).getAllByRole("row").slice(1).map((tr) => within(tr).getAllByRole("cell")[3].textContent);
-    expect(thisWeek).toEqual(["Held", "None"]);
+    expect(thisWeek).toEqual(["Ready", "None"]);
     expect(within(screen.getByRole("list")).getAllByRole("link").map((link) => link.textContent)).toEqual([
-      "DanielFree weekHelddaniel@example.test · 9 h 30 min per week",
+      "DanielFree weekdaniel@example.test · 9 h 30 min per week",
       "LucasLapsedPayment failedlucas@example.test · 9 h 30 min per week",
     ]);
   });

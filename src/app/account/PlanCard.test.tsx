@@ -18,12 +18,9 @@ afterEach(() => {
 const at = (iso: string) => new Date(iso);
 const PRICES = { weeklyCents: 1000, monthlyCents: 2999 };
 const FREE_WEEK_ENDS = at("2026-11-23T06:00:00.000Z");
-const inFreeWeek: BillingRecord = {
-  plan: "weekly", stripeStatus: "trialing", freeWeekEndsAt: FREE_WEEK_ENDS, paidPeriodEndsAt: FREE_WEEK_ENDS,
-  firstChargeSucceeded: false, renewalFailedAt: null, cancelAtPeriodEnd: false, cancellationReason: null,
-};
 const paid: BillingRecord = {
-  ...inFreeWeek, stripeStatus: "active", firstChargeSucceeded: true, paidPeriodEndsAt: at("2026-11-30T06:00:00.000Z"),
+  plan: "weekly", stripeStatus: "active", paidPeriodEndsAt: at("2026-11-30T06:00:00.000Z"),
+  renewalFailedAt: null, cancelAtPeriodEnd: false, cancellationReason: null,
 };
 const retrying: BillingRecord = { ...paid, stripeStatus: "past_due", renewalFailedAt: at("2026-12-07T15:00:00.000Z") };
 
@@ -43,14 +40,6 @@ const rows = (card: HTMLElement) => {
 describe("Account Plan card", () => {
   it.each([
     {
-      name: "free week", record: inFreeWeek, now: at("2026-11-12T15:00:00.000Z"), chip: "Free week",
-      rows: [["Plan", "Weekly · $10 a week"], ["First charge", "Mon, Nov 23"]], sentence: "Free week ends Sun, Nov 22.",
-    },
-    {
-      name: "free week, cancelled", record: { ...inFreeWeek, cancelAtPeriodEnd: true }, now: at("2026-11-12T15:00:00.000Z"),
-      chip: "Cancelled", rows: [["Plan", "Weekly · $10 a week"], ["Ends", "Sun, Nov 22"]], sentence: "It won't renew.",
-    },
-    {
       name: "paid", record: { ...paid, plan: "monthly" as const }, now: at("2026-11-25T15:00:00.000Z"), chip: "Active",
       rows: [["Plan", "Monthly · $29.99 a month"], ["Renews", "Mon, Nov 30"]], sentence: null,
     },
@@ -67,10 +56,6 @@ describe("Account Plan card", () => {
       name: "paid, cancelled, with the period just ended while Stripe still says active",
       record: { ...paid, cancelAtPeriodEnd: true, cancellationReason: "cancellation_requested" as const }, now: at("2026-11-30T06:05:00.000Z"),
       chip: "Cancelled", rows: [["Plan", "Weekly · $10 a week"]], sentence: "It won't renew.",
-    },
-    {
-      name: "free week just ended while Stripe still says trialing", record: inFreeWeek, now: at("2026-11-23T06:05:00.000Z"),
-      chip: "Active", rows: [["Plan", "Weekly · $10 a week"]], sentence: null,
     },
     {
       name: "retrying", record: retrying, now: at("2026-12-09T15:00:00.000Z"), chip: "Retrying",
@@ -93,20 +78,6 @@ describe("Account Plan card", () => {
     expect(within(card).getByText("Pick a plan to get new weekly schedules.")).toBeTruthy();
     expect(within(card).getByRole("link", { name: "Pick a plan" }).getAttribute("href")).toBe("/dashboard/upload");
     expect(within(card).queryByRole("button")).toBeNull();
-  });
-
-  it("shows a free week cancelled at once in the Stripe Dashboard as cancelled", () => {
-    const record = { ...inFreeWeek, stripeStatus: "canceled" as const, cancellationReason: "cancellation_requested" as const };
-    const card = renderCard(record, at("2026-11-12T15:00:00.000Z"));
-    expect(within(card).getByText("Cancelled", { selector: "span" })).toBeTruthy();
-    expect(rows(card)).toEqual([["Plan", "Weekly · $10 a week"], ["Ends", "Sun, Nov 22"]]);
-  });
-
-  it("shows a free week cancelled in the Customer Portal as lapsed once it ends, with no past end date", () => {
-    const record = { ...inFreeWeek, cancelAtPeriodEnd: true, cancellationReason: "cancellation_requested" as const };
-    const card = renderCard(record, at("2026-11-23T06:05:00.000Z"));
-    expect(within(card).getByText("Lapsed", { selector: "span" })).toBeTruthy();
-    expect(within(card).queryByText(/Nov/)).toBeNull();
   });
 
   it("shows a free week with no card: its last day, no card on file, and no button", () => {
@@ -164,9 +135,8 @@ describe("Account Plan card", () => {
   });
 
   it("keeps each date on one line", () => {
-    const card = renderCard(inFreeWeek, at("2026-11-12T15:00:00.000Z"));
-    expect(within(card).getByText("Mon, Nov 23").textContent).toBe("Mon, Nov 23");
-    expect(within(card).getByText("Free week ends Sun, Nov 22.").textContent).toBe("Free week ends Sun, Nov 22.");
+    const card = renderCard(paid, at("2026-11-25T15:00:00.000Z"));
+    expect(within(card).getByText(/Nov/).textContent).toBe("Mon,\u00a0Nov\u00a030");
   });
 
   it("says Opening Stripe… while the Customer Portal opens, and shows the failure toast when it cannot", async () => {

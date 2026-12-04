@@ -23,11 +23,11 @@ const commands = {
     example: "doctor \"$VERIFY_RUN_DIR\" > \"$VERIFY_RUN_DIR/doctor.json\"",
   },
   seed: {
-    args: " student|admin <email> [--not-onboarded]\n       local.mjs seed <run-dir> history <email> [--past-weeks <1-12>] [--held-week <Monday>]",
+    args: " student|admin <email> [--not-onboarded]\n       local.mjs seed <run-dir> history <email> --past-weeks <1-12>",
     valid: (extra) => ["student", "admin"].includes(extra[0]) && (extra.length === 2 || extra.length === 3 && extra[2] === "--not-onboarded")
       || extra[0] === "history" && /@/.test(extra[1] ?? "") && historyOptions(extra.slice(2)) !== null,
-    does: "Create a fixture Account, onboarded with the feature map's baseline answers unless --not-onboarded. history gives a student who confirmed a weekly upload past weeks: --past-weeks copies their newest weekly schedule that has started to each earlier Monday, with the first third of its activities done, and --held-week writes a billing record whose free week ends on that Monday with no first payment yet, which holds that week. Prints JSON.",
-    example: "seed \"$VERIFY_RUN_DIR\" history amy@example.test --past-weeks 2 --held-week 2026-11-09",
+    does: "Create a fixture Account, onboarded with the feature map's baseline answers unless --not-onboarded. history gives a student who confirmed a weekly upload past weeks: --past-weeks copies their newest weekly schedule that has started to each earlier Monday, with the first third of its activities done. Prints JSON.",
+    example: "seed \"$VERIFY_RUN_DIR\" history amy@example.test --past-weeks 2",
   },
   session: {
     args: " <email> [--signed-in-minutes-ago <minutes>]",
@@ -392,13 +392,10 @@ if (command === "compare") {
 if (command === "seed" && extra[0] === "history") {
   await doctor();
   const [, email] = extra;
-  const { pastWeeks = 0, heldWeek } = historyOptions(extra.slice(2));
+  const { pastWeeks } = historyOptions(extra.slice(2));
   const { DAY_ORDER } = await tsImport("../../../../src/lib/engine.ts", import.meta.url);
   const { currentWeekInTimezone, scheduleActivityId } = await tsImport("../../../../src/lib/currentWeeklySchedule.ts", import.meta.url);
-  const { midnightInScheduleTimezone } = await tsImport("../../../../src/lib/planStatus.ts", import.meta.url);
   const { SCHEDULE_TIMEZONE } = await tsImport("../../../../src/lib/scheduleTimezone.ts", import.meta.url);
-  process.env.EMAIL_HASH_SECRET = readFileSync(resolve(run, "scratch/email-hash-secret"), "utf8");
-  const { emailHash } = await tsImport("../../../../src/lib/emailHash.ts", import.meta.url);
   const activityIds = (schedule) => DAY_ORDER.flatMap((day) => schedule.days[day].activities.map((_, index) => scheduleActivityId(day, index)));
   const result = await postgres((db) => db.transaction(async (tx) => {
     const [student] = (await tx.execute(sql`
@@ -408,36 +405,25 @@ if (command === "seed" && extra[0] === "history") {
     // A weekend upload saves next week's schedule, which must not be copied onto this week.
     const thisMonday = currentWeekInTimezone(student.simulated_date ? new Date(`${student.simulated_date}T12:00:00Z`) : new Date(), SCHEDULE_TIMEZONE);
     const copied = [];
-    if (pastWeeks > 0) {
-      const [source] = (await tx.execute(sql`
-        select id, week_start_date::text as week_start_date, generated_at, schedule from weekly_schedules
-        where student_id = ${student.student_id} and week_start_date <= ${thisMonday} order by week_start_date desc limit 1
+    const [source] = (await tx.execute(sql`
+      select id, week_start_date::text as week_start_date, generated_at, schedule from weekly_schedules
+      where student_id = ${student.student_id} and week_start_date <= ${thisMonday} order by week_start_date desc limit 1
+    `)).rows;
+    if (!source) throw new Error(`${email} has no weekly schedule for the week of ${thisMonday} or earlier to copy. Confirm a weekly upload as ${email} on a Monday to Friday first, as features/weekly-schedule.md says: a Saturday or Sunday upload plans next week. An Admin can move to a weekday with the Walkthrough.`);
+    for (const copy of pastWeekCopies({ weekStartDate: source.week_start_date, generatedAt: source.generated_at, schedule: source.schedule }, pastWeeks, activityIds)) {
+      const [saved] = (await tx.execute(sql`
+        insert into weekly_schedules (student_id, week_start_date, generated_at, schedule, source_snapshot_ids, generation_inputs, policy_version)
+        select student_id, ${copy.weekStartDate}, ${copy.generatedAt.toISOString()}, ${JSON.stringify(copy.schedule)}::jsonb, source_snapshot_ids, generation_inputs, policy_version
+        from weekly_schedules where id = ${source.id}
+        on conflict (student_id, week_start_date) do nothing returning id
       `)).rows;
-      if (!source) throw new Error(`${email} has no weekly schedule for the week of ${thisMonday} or earlier to copy. Confirm a weekly upload as ${email} on a Monday to Friday first, as features/weekly-schedule.md says: a Saturday or Sunday upload plans next week. An Admin can move to a weekday with the Walkthrough.`);
-      for (const copy of pastWeekCopies({ weekStartDate: source.week_start_date, generatedAt: source.generated_at, schedule: source.schedule }, pastWeeks, activityIds)) {
-        const [saved] = (await tx.execute(sql`
-          insert into weekly_schedules (student_id, week_start_date, generated_at, schedule, source_snapshot_ids, generation_inputs, policy_version)
-          select student_id, ${copy.weekStartDate}, ${copy.generatedAt.toISOString()}, ${JSON.stringify(copy.schedule)}::jsonb, source_snapshot_ids, generation_inputs, policy_version
-          from weekly_schedules where id = ${source.id}
-          on conflict (student_id, week_start_date) do nothing returning id
-        `)).rows;
-        if (!saved) throw new Error(`${email} already has a weekly schedule for the week of ${copy.weekStartDate}. Nothing was written.`);
-        for (const { activityId, status } of copy.checkIns) {
-          await tx.execute(sql`insert into activity_check_ins (schedule_id, activity_id, status) values (${saved.id}, ${activityId}, ${status})`);
-        }
-        copied.push({ weekStartDate: copy.weekStartDate, done: copy.checkIns.filter(({ status }) => status === "completed").length, activities: copy.checkIns.length });
+      if (!saved) throw new Error(`${email} already has a weekly schedule for the week of ${copy.weekStartDate}. Nothing was written.`);
+      for (const { activityId, status } of copy.checkIns) {
+        await tx.execute(sql`insert into activity_check_ins (schedule_id, activity_id, status) values (${saved.id}, ${activityId}, ${status})`);
       }
+      copied.push({ weekStartDate: copy.weekStartDate, done: copy.checkIns.filter(({ status }) => status === "completed").length, activities: copy.checkIns.length });
     }
-    if (heldWeek) {
-      await tx.execute(sql`
-        insert into billing_records (account_id, stripe_customer_id, stripe_subscription_id, plan, stripe_status, free_week_ends_at, first_charge_succeeded)
-        values (${student.account_id}, ${`cus_verify_${student.account_id}`}, ${`sub_verify_${student.account_id}`}, 'weekly', 'active', ${midnightInScheduleTimezone(heldWeek).toISOString()}, false)
-        on conflict (account_id) do update set stripe_status = 'active', free_week_ends_at = excluded.free_week_ends_at, first_charge_succeeded = false,
-          paid_period_ends_at = null, renewal_failed_at = null, cancel_at_period_end = false, cancellation_reason = null
-      `);
-      await tx.execute(sql`insert into used_free_weeks (email_hash) values (${emailHash(email)}) on conflict do nothing`);
-    }
-    return { email, pastWeeks: copied, heldWeek: heldWeek ?? null };
+    return { email, pastWeeks: copied };
   }));
   console.log(JSON.stringify(result, null, 2));
 }
@@ -464,8 +450,8 @@ if (command === "seed" && extra[0] !== "history") {
     if (onboarded && !(await createStudent(account.id, profile))) throw new Error(`No student saved for ${email}.`);
     if (onboarded && role === "student") {
       await getPostgresDatabase().execute(sql`
-        insert into billing_records (account_id, stripe_customer_id, stripe_subscription_id, plan, stripe_status, first_charge_succeeded)
-        values (${account.id}, ${`cus_verify_${account.id}`}, ${`sub_verify_${account.id}`}, 'weekly', 'active', true)
+        insert into billing_records (account_id, stripe_customer_id, stripe_subscription_id, plan, stripe_status)
+        values (${account.id}, ${`cus_verify_${account.id}`}, ${`sub_verify_${account.id}`}, 'weekly', 'active')
       `);
     }
     console.log(JSON.stringify({ email, role, accountId: account.id, onboarded }, null, 2));
@@ -504,8 +490,8 @@ if (command === "plan") {
     } },
     "end-free-week": { plan: "free week ended", write: () => postgres((db) => db.execute(sql`update free_weeks set ends_at = now() where account_id = ${account}`)) },
     pay: { plan: "paid", write: () => postgres((db) => db.execute(sql`
-      insert into billing_records (account_id, stripe_customer_id, stripe_subscription_id, plan, stripe_status, first_charge_succeeded)
-      select id, 'cus_verify_' || id, 'sub_verify_' || id, 'weekly', 'active', true from accounts where email = ${email}
+      insert into billing_records (account_id, stripe_customer_id, stripe_subscription_id, plan, stripe_status)
+      select id, 'cus_verify_' || id, 'sub_verify_' || id, 'weekly', 'active' from accounts where email = ${email}
       on conflict (account_id) do nothing
     `)) },
     end: { plan: "ended", write: () => postgres((db) => db.execute(sql`delete from billing_records where account_id = ${account}`)) },
