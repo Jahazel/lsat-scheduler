@@ -114,6 +114,15 @@ describe("Progress", () => {
     expect(header()).toBe(expected);
   });
 
+  it.each([
+    ["the newest upload has no score", scored(153, 157, null), "Score 157"],
+    ["one scored upload", scored(null, 157), "Score 157"],
+    ["no scored upload", scored(null, null), "Score 159"],
+  ])("titles the panel with the newest scored upload's score, else the current score: %s", (_, months, title) => {
+    render(<ProgressPanel score={159} goal={170} hasPastWeeks months={months} />);
+    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(title);
+  });
+
   it("shows each upload's score with its change, and a dash for an upload saved without one", () => {
     render(<ProgressPanel score={159} goal={170} hasPastWeeks months={uploadHistory([
       snapshot("unscored", "2026-10-19", { Weaken: 0.5 }),

@@ -104,9 +104,10 @@ export function ProgressPanel({ months, score, goal, hasPastWeeks }: { months: U
   );
   if (uploads.length === 0) return <div className="flex flex-col gap-5"><PanelHeader title="Progress">{firstWeekNote}</PanelHeader><NoAnalytics /></div>;
   const sinceFirst = scoreSinceFirst(months);
+  const newestScore = uploads.find((upload) => upload.score !== null)?.score ?? score;
   return (
     <div className="flex flex-col gap-5">
-      <PanelHeader title={`Score ${score}`} aside={<>
+      <PanelHeader title={`Score ${newestScore}`} aside={<>
         goal <span className="font-medium text-ink tabular-nums">{goal}</span> · {sinceFirst && <><Change points={sinceFirst.change} /> since {sinceFirst.since} · </>}{plural(uploads.length, "upload")}
       </>}>
         {firstWeekNote}
