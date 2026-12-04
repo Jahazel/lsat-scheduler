@@ -131,13 +131,15 @@ function billingState(subscription: Subscription, current: BillingRow | undefine
   const invoice = subscription.latest_invoice;
   const failedAt = invoice ? invoice.status_transitions.finalized_at ?? invoice.created : null;
   const keptFailedAt = sameSubscription && from === "message" ? current.renewalFailedAt : null;
+  // An unpaid plan's paid period ends where it started, so only the failure time still shows the retry window.
+  const retriesEndedUnpaid = neverPaidForThisPeriod(subscription.status);
   return {
     stripeCustomerId: subscription.customer,
     stripeSubscriptionId: subscription.id,
     plan: planOf(subscription),
     stripeStatus: subscription.status,
     paidPeriodEndsAt: paidPeriodEnd(subscription),
-    renewalFailedAt: subscription.status === "past_due" ? earlier(keptFailedAt, failedAt) : null,
+    renewalFailedAt: subscription.status === "past_due" ? earlier(keptFailedAt, failedAt) : retriesEndedUnpaid ? keptFailedAt : null,
     cancelAtPeriodEnd: subscription.cancel_at_period_end || subscription.cancel_at !== null,
     cancellationReason: subscription.cancellation_details?.reason ?? null,
   };
