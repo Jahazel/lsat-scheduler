@@ -18,14 +18,15 @@ const nextConfig: NextConfig = {
 
     return [
       {
-        source: "/:path*",
+        // Vercel Cron calls the deployment URL and does not follow redirects.
+        source: "/:path((?!api/cron/).*)",
         has: [
           {
             type: "host",
             value: "lsat-scheduler-[a-z0-9]+-jahazels-projects\\.vercel\\.app",
           },
         ],
-        destination: "https://drillmap.xyz/:path*",
+        destination: "https://drillmap.xyz/:path",
         permanent: false,
       },
     ];
