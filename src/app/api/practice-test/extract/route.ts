@@ -6,7 +6,7 @@ import { extractPracticeTestSection } from "@/lib/screenshotExtractor";
 import { readScreenshotForm } from "@/lib/screenshotRequest";
 import { answerRequest } from "@/lib/securityLog";
 import { loadAccountPlan } from "@/lib/billingRepository";
-import { mayUploadForWeek, PLAN_REFUSAL, weeklyUploadWeek } from "@/lib/planStatus";
+import { mayStartWeeklyUpload, PLAN_REFUSAL } from "@/lib/planStatus";
 
 export async function POST(request: NextRequest) {
   return answerRequest("/api/practice-test/extract", async () => {
@@ -16,7 +16,7 @@ export async function POST(request: NextRequest) {
     }
     const lab = request.nextUrl.searchParams.get("for") === "lab";
     if (lab && !isAdminUser(session.user)) return refuseLabRead(session.user.id, "practice-test-section");
-    if (!lab && !mayUploadForWeek((await loadAccountPlan(session.user.id)).status, weeklyUploadWeek(new Date()))) {
+    if (!lab && !mayStartWeeklyUpload((await loadAccountPlan(session.user.id)).status, new Date())) {
       return NextResponse.json({ error: PLAN_REFUSAL }, { status: 402 });
     }
 
