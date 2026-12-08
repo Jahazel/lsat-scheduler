@@ -2,7 +2,8 @@ import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeEach, expect, it, vi } from "vitest";
-import { planCoveredWeekStart, planStatus } from "../../src/lib/planStatus";
+import { planCoversWeek } from "../../src/lib/planCoverage";
+import { planStatus } from "../../src/lib/planStatus";
 import { billingRecords } from "../../src/lib/postgresSchema";
 import { billingResyncReport, resyncBillingRecords } from "../../src/lib/stripeMessages";
 import { setUpAppTestDatabase } from "./appTestDatabase";
@@ -214,7 +215,7 @@ it.each([
 
   const [record] = await database.owner.select().from(billingRecords);
   const wednesday = new Date("2026-09-16T17:00:00.000Z");
-  expect(planCoveredWeekStart(planStatus("student", null, record, wednesday), record, "2026-09-14")).toBe(opens);
+  expect(planCoversWeek({ status: planStatus("student", null, record, wednesday), record }, "2026-09-14", "open_built_ahead")).toBe(opens);
 });
 
 it("counts a billing record whose subscription Stripe does not list, and leaves it as it was", async () => {
