@@ -77,11 +77,12 @@ const END_REASON_LABELS: Record<EndReason, string> = {
 
 export const endReasonLabel = (status: PlanTag) => status.kind === "lapsed" ? END_REASON_LABELS[status.reason] : null;
 
-export const weeklyUploadWeek = (now: Date) => uploadWeekOf(now, SCHEDULE_TIMEZONE);
+export const mayStartWeeklyUpload = (status: PlanStatus, now: Date) =>
+  planCoversWeek({ status, record: null }, uploadWeekOf(now, SCHEDULE_TIMEZONE), "start_upload");
 
 export function planChoicePlace(status: PlanStatus, now: Date): PlanChoicePlace | null {
   if (status.kind === "no_plan") return "onboarding";
-  return planCoversWeek({ status, record: null }, weeklyUploadWeek(now), "start_upload") ? null : "weekly_upload";
+  return mayStartWeeklyUpload(status, now) ? null : "weekly_upload";
 }
 
 export const isFreeWeekLastWeekend = (status: PlanStatus, now: Date) =>
