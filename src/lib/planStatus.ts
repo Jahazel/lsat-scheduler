@@ -103,11 +103,12 @@ export function planCoveredWeekStart(status: PlanStatus, record: BillingRecord |
   return midnightInScheduleTimezone(weekOf).getTime() < lastAllowed;
 }
 
-export const weeklyUploadWeek = (now: Date) => uploadWeekOf(now, SCHEDULE_TIMEZONE);
+export const mayStartWeeklyUpload = (status: PlanStatus, now: Date) =>
+  mayUploadForWeek(status, uploadWeekOf(now, SCHEDULE_TIMEZONE));
 
 export function planChoicePlace(status: PlanStatus, now: Date): PlanChoicePlace | null {
   if (status.kind === "no_plan") return "onboarding";
-  return mayUploadForWeek(status, weeklyUploadWeek(now)) ? null : "weekly_upload";
+  return mayStartWeeklyUpload(status, now) ? null : "weekly_upload";
 }
 
 export const isFreeWeekLastWeekend = (status: PlanStatus, now: Date) =>

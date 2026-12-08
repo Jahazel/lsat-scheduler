@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { loadAccountPlan, type AccountPlan } from "./billingRepository";
 import { startMissedFreeWeek } from "./freeWeek";
-import { mayUploadForWeek, weeklyUploadWeek } from "./planStatus";
+import { mayStartWeeklyUpload } from "./planStatus";
 import { isAdminUser } from "./accessControl";
 import { clockForVerifiedUser } from "./adminTestWorkspace";
 import { postgresAdminClock, studentSideClock } from "./studentClock";
@@ -53,6 +53,6 @@ export async function enterStudentRequest() {
     clock,
     isVerifiedAdmin: isAdminUser(account),
     plan,
-    mayStartUpload: async () => mayUploadForWeek((await plan()).status, weeklyUploadWeek(clock.now)),
+    mayStartUpload: async () => mayStartWeeklyUpload((await plan()).status, clock.now),
   };
 }
