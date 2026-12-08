@@ -19,9 +19,10 @@ export async function POST(request: NextRequest) {
     const lab = request.nextUrl.searchParams.get("for") === "lab";
     if (lab && !isAdminUser(session.user)) return refuseLabRead(session.user.id, "analytics");
     if (!lab) {
-      const { status } = await loadAccountPlan(session.user.id);
+      const now = new Date();
+      const { status } = await loadAccountPlan(session.user.id, now);
       const stillOnboarding = status.kind === "no_plan" && !(await findStudentByAccountId(session.user.id));
-      if (!mayUploadForWeek(status, weeklyUploadWeek(new Date())) && !stillOnboarding) return NextResponse.json({ error: PLAN_REFUSAL }, { status: 402 });
+      if (!mayUploadForWeek(status, weeklyUploadWeek(now)) && !stillOnboarding) return NextResponse.json({ error: PLAN_REFUSAL }, { status: 402 });
     }
 
     const read = await readScreenshotForm(request);

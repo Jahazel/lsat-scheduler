@@ -79,6 +79,7 @@ export async function hasPlanStarted(): Promise<Answer<boolean>> {
   return answerAction("/onboarding", async () => {
     const session = await auth();
     if (!session?.user?.id) redirect("/login");
-    return mayUploadForWeek((await loadAccountPlan(session.user.id)).status, weeklyUploadWeek(new Date()));
+    const now = new Date();
+    return mayUploadForWeek((await loadAccountPlan(session.user.id, now)).status, weeklyUploadWeek(now));
   });
 }

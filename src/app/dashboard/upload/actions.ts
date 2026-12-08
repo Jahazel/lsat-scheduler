@@ -36,7 +36,7 @@ export async function confirmWeeklyUpload(input: unknown): Promise<Answer<Weekly
     const student = await findStudentByAccountId(session.user.id);
     if (!student) redirect("/onboarding");
     const clock = await studentSideClock(session.user);
-    if (!mayUploadForWeek((await loadAccountPlan(session.user.id)).status, weeklyUploadWeek(clock.now))) return { error: PLAN_REFUSAL };
+    if (!mayUploadForWeek((await loadAccountPlan(session.user.id, clock.real)).status, weeklyUploadWeek(clock.now))) return { error: PLAN_REFUSAL };
 
     const [schedules, scanningOff] = await Promise.all([listWeeklySchedulesForStudent(student.id), readScanningOff(clock.real)]);
     try {

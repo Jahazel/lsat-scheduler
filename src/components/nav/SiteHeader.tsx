@@ -54,8 +54,9 @@ export default async function SiteHeader() {
     );
   }
 
-  const state = user.id ? await loadStudentNavState(user.id, await studentSideNow(user)) : null;
-  if (!state || (await loadAccountPlan(user.id ?? "")).status.kind === "no_plan") {
+  const real = new Date();
+  const state = user.id ? await loadStudentNavState(user.id, await studentSideNow(user, real)) : null;
+  if (!state || (await loadAccountPlan(user.id ?? "", real)).status.kind === "no_plan") {
     return (
       <header data-site-header="workspace" className={HEADER}>
         <div className={BAR}>

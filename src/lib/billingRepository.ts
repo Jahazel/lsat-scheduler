@@ -43,17 +43,16 @@ function accountPlan(row: AccountPlanRow, realNow: Date): AccountPlan {
   return { status: planStatus(row.role, freeWeek, record, realNow), record };
 }
 
-export async function loadAccountPlan(accountId: string): Promise<AccountPlan> {
+export async function loadAccountPlan(accountId: string, realNow: Date): Promise<AccountPlan> {
   if (!isAccountId(accountId)) return { status: { kind: "no_plan" }, record: null };
   const [row] = await selectAccountPlans().where(eq(accounts.id, accountId));
-  return row ? accountPlan(row, new Date()) : { status: { kind: "no_plan" }, record: null };
+  return row ? accountPlan(row, realNow) : { status: { kind: "no_plan" }, record: null };
 }
 
-export async function loadAccountPlans(accountIds: string[]): Promise<Map<string, AccountPlan>> {
+export async function loadAccountPlans(accountIds: string[], realNow: Date): Promise<Map<string, AccountPlan>> {
   const ids = accountIds.filter(isAccountId);
   if (ids.length === 0) return new Map();
   const rows = await selectAccountPlans().where(inArray(accounts.id, ids));
-  const realNow = new Date();
   return new Map(rows.map((row) => [row.accountId, accountPlan(row, realNow)]));
 }
 
