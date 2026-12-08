@@ -126,20 +126,25 @@ function paidPeriodEnd(subscription: Subscription) {
 }
 
 /** A restored record's failure date can predate a recovery the restore lost, so only the message path keeps it. */
-function billingState(subscription: Subscription, current: BillingRow | undefined, from: SaveSource) {
-  const sameSubscription = current?.stripeSubscriptionId === subscription.id;
+function renewalFailedAt(subscription: Subscription, current: BillingRow | undefined, from: SaveSource) {
   const invoice = subscription.latest_invoice;
   const failedAt = invoice ? invoice.status_transitions.finalized_at ?? invoice.created : null;
-  const keptFailedAt = sameSubscription && from === "message" ? current.renewalFailedAt : null;
+  const keptFailedAt = current?.stripeSubscriptionId === subscription.id && from === "message" ? current.renewalFailedAt : null;
+  if (subscription.status === "past_due") return earlier(keptFailedAt, failedAt);
+  // Stripe marks a plan unpaid once its retries end, so after a restore the failed invoice still shows the retry window.
+  if (subscription.status === "unpaid" && from === "restore") return failedAt;
   // An unpaid plan's paid period ends where it started, so only the failure time still shows the retry window.
-  const retriesEndedUnpaid = neverPaidForThisPeriod(subscription.status);
+  return neverPaidForThisPeriod(subscription.status) ? keptFailedAt : null;
+}
+
+function billingState(subscription: Subscription, current: BillingRow | undefined, from: SaveSource) {
   return {
     stripeCustomerId: subscription.customer,
     stripeSubscriptionId: subscription.id,
     plan: planOf(subscription),
     stripeStatus: subscription.status,
     paidPeriodEndsAt: paidPeriodEnd(subscription),
-    renewalFailedAt: subscription.status === "past_due" ? earlier(keptFailedAt, failedAt) : retriesEndedUnpaid ? keptFailedAt : null,
+    renewalFailedAt: renewalFailedAt(subscription, current, from),
     cancelAtPeriodEnd: subscription.cancel_at_period_end || subscription.cancel_at !== null,
     cancellationReason: subscription.cancellation_details?.reason ?? null,
   };
