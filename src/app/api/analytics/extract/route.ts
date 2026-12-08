@@ -8,7 +8,7 @@ import { readScreenshotForm } from "@/lib/screenshotRequest";
 import { answerRequest } from "@/lib/securityLog";
 import { loadAccountPlan } from "@/lib/billingRepository";
 import { findStudentByAccountId } from "@/lib/studentRepository";
-import { mayUploadForWeek, PLAN_REFUSAL, weeklyUploadWeek } from "@/lib/planStatus";
+import { mayStartWeeklyUpload, PLAN_REFUSAL } from "@/lib/planStatus";
 
 export async function POST(request: NextRequest) {
   return answerRequest("/api/analytics/extract", async () => {
@@ -22,7 +22,7 @@ export async function POST(request: NextRequest) {
       const now = new Date();
       const { status } = await loadAccountPlan(session.user.id, now);
       const stillOnboarding = status.kind === "no_plan" && !(await findStudentByAccountId(session.user.id));
-      if (!mayUploadForWeek(status, weeklyUploadWeek(now)) && !stillOnboarding) return NextResponse.json({ error: PLAN_REFUSAL }, { status: 402 });
+      if (!mayStartWeeklyUpload(status, now) && !stillOnboarding) return NextResponse.json({ error: PLAN_REFUSAL }, { status: 402 });
     }
 
     const read = await readScreenshotForm(request);
