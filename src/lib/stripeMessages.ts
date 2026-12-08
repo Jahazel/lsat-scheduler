@@ -17,7 +17,7 @@ type Database = ReturnType<typeof getPostgresDatabase>;
 
 export type StripeMessageRefusal = "badSignature" | "unknownAccount" | "deletedAccountPlanEnded" | "adminAccount" | "otherAccount";
 
-type SaveSource = "message" | "restore";
+export type SaveSource = "message" | "restore";
 
 type SaveOutcome =
   | { kind: "refused"; result: StripeMessageRefusal; who: Subject }
@@ -93,7 +93,7 @@ const subscriptionSchema = z.object({
     status_transitions: z.object({ finalized_at: seconds.nullable() }),
   }).nullable(),
 });
-type Subscription = z.infer<typeof subscriptionSchema>;
+export type Subscription = z.infer<typeof subscriptionSchema>;
 
 function stripeSettings() {
   const signingSecret = process.env.STRIPE_WEBHOOK_SECRET;
@@ -126,7 +126,7 @@ function paidPeriodEnd(subscription: Subscription) {
 }
 
 /** A restored record's failure date can predate a recovery the restore lost, so only the message path keeps it. */
-function renewalFailedAt(subscription: Subscription, current: BillingRow | undefined, from: SaveSource) {
+function renewalFailedAt(subscription: Subscription, current: CurrentRecord | undefined, from: SaveSource) {
   const invoice = subscription.latest_invoice;
   const failedAt = invoice ? invoice.status_transitions.finalized_at ?? invoice.created : null;
   const keptFailedAt = current?.stripeSubscriptionId === subscription.id && from === "message" ? current.renewalFailedAt : null;
@@ -138,7 +138,9 @@ function renewalFailedAt(subscription: Subscription, current: BillingRow | undef
   return neverPaidForThisPeriod(subscription.status) ? keptFailedAt : null;
 }
 
-function billingState(subscription: Subscription, current: BillingRow | undefined, from: SaveSource) {
+type CurrentRecord = Pick<BillingRow, "stripeSubscriptionId" | "renewalFailedAt">;
+
+export function billingRecordFrom(subscription: Subscription, current: CurrentRecord | undefined, from: SaveSource) {
   return {
     stripeCustomerId: subscription.customer,
     stripeSubscriptionId: subscription.id,
@@ -198,7 +200,7 @@ async function saveSubscription(tx: PostgresTransaction, id: string, secretKey: 
     return { kind: "olderSubscription" };
   }
 
-  const state = billingState(subscription, current, from);
+  const state = billingRecordFrom(subscription, current, from);
   await tx.insert(billingRecords).values({ accountId, ...state })
     .onConflictDoUpdate({ target: billingRecords.accountId, set: state });
   return { kind: "saved" };
