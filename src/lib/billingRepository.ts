@@ -2,13 +2,11 @@ import { and, eq, inArray, ne } from "drizzle-orm";
 import { z } from "zod";
 import { isAccountId } from "./accountRepository";
 import { configuredSiteUrl } from "./email";
-import { planStatus, type BillingRecord, type PlanStatus } from "./planStatus";
+import { planStatus, type AccountPlan } from "./planStatus";
 import { getPostgresDatabase, type PostgresTransaction } from "./postgres";
 import { accounts, billingRecords, freeWeeks } from "./postgresSchema";
 import { stripeRequest, stripeSecretKey } from "./stripeApi";
 import { stripeCannotCancel } from "./stripeStatus";
-
-export type AccountPlan = { status: PlanStatus; record: BillingRecord | null };
 
 function selectAccountPlans() {
   return getPostgresDatabase()
