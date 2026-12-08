@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  deletionEndsStripePlan, freeWeekEnd, mayUploadForWeek, planChoicePlace, planCoveredWeekStart, planCoversWeek, planStatus, type BillingRecord, type PlanStatus,
+  deletionEndsStripePlan, freeWeekEnd, planChoicePlace, planStatus, type BillingRecord, type PlanStatus,
 } from "./planStatus";
+import { planCoversWeek } from "./planCoverage";
 
 const at = (iso: string) => new Date(iso);
 const FREE_WEEK_ENDS = at("2026-11-23T06:00:00.000Z");
@@ -77,9 +78,9 @@ describe("plan status", () => {
 
     it("allows an upload for a week before the free week's end and refuses one for the week it ends on", () => {
       const lastSecond = planStatus("student", freeWeek, null, at("2026-11-23T05:59:59.999Z"));
-      expect(mayUploadForWeek(lastSecond, "2026-11-16")).toBe(true);
-      expect(mayUploadForWeek(lastSecond, "2026-11-23")).toBe(false);
-      expect(mayUploadForWeek(planStatus("student", freeWeek, null, FREE_WEEK_ENDS), "2026-11-16")).toBe(false);
+      expect(planCoversWeek({ status: lastSecond, record: null }, "2026-11-16", "start_upload")).toBe(true);
+      expect(planCoversWeek({ status: lastSecond, record: null }, "2026-11-23", "start_upload")).toBe(false);
+      expect(planCoversWeek({ status: planStatus("student", freeWeek, null, FREE_WEEK_ENDS), record: null }, "2026-11-16", "start_upload")).toBe(false);
     });
 
     it.each([
@@ -147,48 +148,6 @@ describe("plan status", () => {
   it("gives admin to an admin, with or without a billing record", () => {
     expect(planStatus("admin", null, null, at("2026-11-12T00:00:00.000Z"))).toEqual({ kind: "admin" });
     expect(planStatus("admin", null, { ...paid, stripeStatus: "canceled" }, at("2027-06-01T00:00:00.000Z"))).toEqual({ kind: "admin" });
-  });
-
-  it("allows a weekly upload in the free week, paid, retrying, and admin, and refuses no plan and lapsed", () => {
-    const statuses: PlanStatus[] = [
-      { kind: "free_week", endsAt: FREE_WEEK_ENDS },
-      { kind: "paid", plan: "monthly" },
-      { kind: "retrying", plan: "weekly", lapsesAt: FREE_WEEK_ENDS },
-      { kind: "admin" },
-      { kind: "no_plan" },
-      { kind: "lapsed", reason: "cancelled" },
-    ];
-    expect(statuses.map((status) => mayUploadForWeek(status, "2026-11-16"))).toEqual([true, true, true, true, false, false]);
-  });
-
-  it.each([
-    ["a renewing paid plan", { kind: "paid", plan: "weekly" }, paid, true],
-    ["a cancelled plan paid into next week", { kind: "paid", plan: "weekly" }, { ...paid, cancelAtPeriodEnd: true, paidPeriodEndsAt: at("2026-12-07T06:00:00.000Z") }, true],
-    ["a cancelled plan whose paid period ends Sunday", { kind: "paid", plan: "weekly" },
-      { ...paid, cancelAtPeriodEnd: true, paidPeriodEndsAt: at("2026-11-30T05:59:59.000Z") }, false],
-    ["a retry that lapses after Monday starts", { kind: "retrying", plan: "weekly", lapsesAt: at("2026-11-30T06:00:01.000Z") }, paid, true],
-    ["a retry that lapses before Monday", { kind: "retrying", plan: "weekly", lapsesAt: at("2026-11-29T18:00:00.000Z") }, paid, false],
-    ["a no-card free week that covers the week", { kind: "free_week", endsAt: at("2026-12-07T06:00:00.000Z") }, null, true],
-    ["a no-card free week that ends on its Monday", { kind: "free_week", endsAt: at("2026-11-30T06:00:00.000Z") }, null, false],
-    ["an admin", { kind: "admin" }, null, true],
-  ] as const)("says whether the plan known now covers the week starting Mon, Nov 30, for %s", (_name, status, record, covers) => {
-    expect(planCoversWeek(status, record, "2026-11-30")).toBe(covers);
-  });
-
-  it.each([
-    ["a paid period that ends mid-week", { ...paid, stripeStatus: "canceled", paidPeriodEndsAt: at("2026-12-02T06:00:00.000Z") }, true],
-    ["a paid period that ended before Monday", { ...paid, stripeStatus: "canceled", paidPeriodEndsAt: at("2026-11-30T05:59:59.000Z") }, false],
-    ["a paid period that ended at Monday's start", { ...paid, stripeStatus: "canceled", paidPeriodEndsAt: at("2026-11-30T06:00:00.000Z") }, false],
-    ["an unpaid plan whose retry window covered Monday", { ...paid, stripeStatus: "unpaid", paidPeriodEndsAt: at("2026-11-26T06:00:00.000Z"),
-      renewalFailedAt: at("2026-11-26T07:00:00.000Z") }, true],
-    ["an unpaid plan whose retry window ended before Monday", { ...paid, stripeStatus: "unpaid", paidPeriodEndsAt: at("2026-11-22T06:00:00.000Z"),
-      renewalFailedAt: at("2026-11-22T07:00:00.000Z") }, false],
-    ["an unpaid plan whose renewal at Monday's start failed", { ...paid, stripeStatus: "unpaid", paidPeriodEndsAt: at("2026-11-30T06:00:00.000Z"),
-      renewalFailedAt: at("2026-11-30T07:00:00.000Z") }, true],
-    ["no billing record after the free week", null, false],
-  ] as const)("says whether a lapsed plan covered the start of the week of Mon, Nov 30, for %s", (_name, record, covered) => {
-    expect(planCoveredWeekStart({ kind: "lapsed", reason: "cancelled" }, record, "2026-11-30")).toBe(covered);
-    expect(planCoveredWeekStart({ kind: "paid", plan: "weekly" }, record, "2026-11-30")).toBe(true);
   });
 
   it("ends a Stripe plan at deletion for paid and retrying, and not for the free week, admin, no plan, or lapsed", () => {
