@@ -2,6 +2,8 @@ import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeEach, expect, it, vi } from "vitest";
+import { planCoveredWeekStart, planStatus } from "../../src/lib/planStatus";
+import { billingRecords } from "../../src/lib/postgresSchema";
 import { billingResyncReport, resyncBillingRecords } from "../../src/lib/stripeMessages";
 import { setUpAppTestDatabase } from "./appTestDatabase";
 
@@ -187,6 +189,32 @@ it("takes a failing renewal's date from Stripe, not from the restored record", a
     select renewal_failed_at = to_timestamp(${renewalFailed}) as failed from billing_records
   `)).rows;
   expect(failed).toBe(true);
+});
+
+const nextRenewalDraft = (renewal: number) => ({ created: renewal + 7 * 86_400, status_transitions: { finalized_at: null } });
+
+it.each([
+  ["keeps a week built ahead open when the retry window covered its Monday", "2026-09-10T06:00:00.000Z", null, true],
+  ["closes a week built ahead when the retry window ended before its Monday", "2026-09-03T06:00:00.000Z", null, false],
+  ["does not count the next renewal's draft invoice as the failure", "2026-09-06T06:00:00.000Z", nextRenewalDraft, false],
+])("after Stripe marks a retrying plan unpaid, %s", async (_case, failedAt, laterInvoice, opens) => {
+  const maya = await account("maya@example.test");
+  const failed = Date.parse(failedAt) / 1000;
+  const renewal = failed - 3600;
+  await database.writeBillingRecordAsOwner(maya, {
+    stripeCustomerId: "cus_maya", stripeSubscriptionId: "sub_maya", stripeStatus: "active", paidPeriodEndsAt: new Date(renewal * 1000),
+  });
+  stripe.subscriptions.set("sub_maya", subscription("sub_maya", maya, {
+    status: "unpaid",
+    items: { data: [{ current_period_start: renewal, current_period_end: renewal + 7 * 86_400, price: { recurring: { interval: "week", interval_count: 1 } } }] },
+    latest_invoice: laterInvoice?.(renewal) ?? { created: renewal, status_transitions: { finalized_at: failed } },
+  }));
+
+  await resyncBillingRecords(database.owner, KEY);
+
+  const [record] = await database.owner.select().from(billingRecords);
+  const wednesday = new Date("2026-09-16T17:00:00.000Z");
+  expect(planCoveredWeekStart(planStatus("student", null, record, wednesday), record, "2026-09-14")).toBe(opens);
 });
 
 it("counts a billing record whose subscription Stripe does not list, and leaves it as it was", async () => {
