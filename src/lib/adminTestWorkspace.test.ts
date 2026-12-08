@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   resolveStudentClock,
-  resolveStudentTime,
   moveSimulatedDate,
   type AdminClockRepository,
 } from "./adminTestWorkspace";
@@ -80,7 +79,7 @@ describe("admin student-side clock", () => {
   });
   it("keeps the real local time of day across daylight saving offsets", async () => {
     const { repository } = clock("admin", "2026-12-09");
-    const now = await resolveStudentTime(
+    const { now } = await resolveStudentClock(
       { id: "admin", role: "admin" },
       new Date("2026-09-23T18:24:32.123Z"),
       repository,
@@ -90,25 +89,25 @@ describe("admin student-side clock", () => {
   it("uses real time for a student without reading their stored simulated date", async () => {
     const real = new Date("2026-09-23T18:00:00Z");
     expect(
-      await resolveStudentTime({ id: "student", role: "student" }, real, {
+      (await resolveStudentClock({ id: "student", role: "student" }, real, {
         async findUser() {
           throw new Error("Must not read");
         },
         async moveDate() {
           throw new Error("Must not write");
         },
-      }),
+      })).now,
     ).toBe(real);
   });
   it("ignores simulated dates when the current database role is student", async () => {
     const { repository } = clock("student", "2026-12-09");
     const real = new Date("2026-09-23T18:00:00Z");
     expect(
-      await resolveStudentTime(
+      (await resolveStudentClock(
         { id: "admin", role: "admin" },
         real,
         repository,
-      ),
+      )).now,
     ).toBe(real);
   });
   it("only moves to a valid later calendar date", async () => {
@@ -259,8 +258,8 @@ it("carries performance trend and Sunday practice-test review across three simul
       },
     },
   };
-  const now = () =>
-    resolveStudentTime({ id: "admin", role: "admin" }, real, repository);
+  const now = async () =>
+    (await resolveStudentClock({ id: "admin", role: "admin" }, real, repository)).now;
   const load = async () => {
     const time = await now();
     return loadOrGenerateCurrentWeek({

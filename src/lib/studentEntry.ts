@@ -1,8 +1,11 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
-import { loadAccountPlan } from "./billingRepository";
+import { loadAccountPlan, type AccountPlan } from "./billingRepository";
 import { startMissedFreeWeek } from "./freeWeek";
-import { studentSideClock } from "./studentClock";
+import { mayUploadForWeek, weeklyUploadWeek } from "./planStatus";
+import { isAdminUser } from "./accessControl";
+import { clockForVerifiedUser } from "./adminTestWorkspace";
+import { postgresAdminClock, studentSideClock } from "./studentClock";
 import { findStudentByAccountId } from "./studentRepository";
 
 export async function enterStudentPage({ noPlan }: { noPlan: "onboarding" | "allow" }) {
@@ -29,4 +32,27 @@ export async function enterOnboarding() {
     studentSideClock(session.user),
   ]);
   return { session, student, clock };
+}
+
+export async function enterStudentRequest() {
+  const session = await auth();
+  const user = session?.user;
+  const accountId = user?.id;
+  if (!user || !accountId) return null;
+  const [student, account] = await Promise.all([
+    findStudentByAccountId(accountId),
+    isAdminUser(user) ? postgresAdminClock.findUser(accountId) : null,
+  ]);
+  const clock = clockForVerifiedUser(account, new Date());
+  let loadedPlan: Promise<AccountPlan> | undefined;
+  const plan = () => (loadedPlan ??= loadAccountPlan(accountId));
+  return {
+    user,
+    accountId,
+    student,
+    clock,
+    isVerifiedAdmin: isAdminUser(account),
+    plan,
+    mayStartUpload: async () => mayUploadForWeek((await plan()).status, weeklyUploadWeek(clock.now)),
+  };
 }
