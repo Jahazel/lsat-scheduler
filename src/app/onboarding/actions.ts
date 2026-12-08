@@ -9,7 +9,8 @@ import { SnapshotApprovalError, SnapshotSaveLimitReached, snapshotWeekOptions, p
 import { answerAction, recordSecurityEvent } from "@/lib/securityLog";
 import { loadAccountPlan } from "@/lib/billingRepository";
 import { isPlanName, PLAN_CHOICE_PATHS } from "@/lib/planChoice";
-import { mayUploadForWeek, weeklyUploadWeek } from "@/lib/planStatus";
+import { planCoversWeek } from "@/lib/planCoverage";
+import { weeklyUploadWeek } from "@/lib/planStatus";
 import { startCheckout } from "@/lib/stripeCheckout";
 import { parseOfficialAttempts, parseStudentProfile, type OfficialAttempt, type StudentProfileInput } from "@/lib/studentProfile";
 import { listTestMonths } from "@/lib/testMonthRepository";
@@ -79,6 +80,6 @@ export async function hasPlanStarted(): Promise<Answer<boolean>> {
   return answerAction("/onboarding", async () => {
     const session = await auth();
     if (!session?.user?.id) redirect("/login");
-    return mayUploadForWeek((await loadAccountPlan(session.user.id)).status, weeklyUploadWeek(new Date()));
+    return planCoversWeek(await loadAccountPlan(session.user.id), weeklyUploadWeek(new Date()), "start_upload");
   });
 }

@@ -140,7 +140,6 @@ function renewalFailedAt(subscription: Subscription, current: CurrentRecord | un
 
 type CurrentRecord = Pick<BillingRow, "stripeSubscriptionId" | "renewalFailedAt">;
 
-/** The billing record a save of this subscription writes, given the record it replaces. */
 export function billingRecordFrom(subscription: Subscription, current: CurrentRecord | undefined, from: SaveSource) {
   return {
     stripeCustomerId: subscription.customer,
