@@ -132,7 +132,8 @@ function renewalFailedAt(subscription: Subscription, current: BillingRow | undef
   const keptFailedAt = current?.stripeSubscriptionId === subscription.id && from === "message" ? current.renewalFailedAt : null;
   if (subscription.status === "past_due") return earlier(keptFailedAt, failedAt);
   // Stripe marks a plan unpaid once its retries end, so after a restore the failed invoice still shows the retry window.
-  if (subscription.status === "unpaid" && from === "restore") return failedAt;
+  // Stripe leaves an unpaid plan's later renewals as drafts, which never failed, so only a finalized invoice counts.
+  if (subscription.status === "unpaid" && from === "restore") return invoice?.status_transitions.finalized_at ?? null;
   // An unpaid plan's paid period ends where it started, so only the failure time still shows the retry window.
   return neverPaidForThisPeriod(subscription.status) ? keptFailedAt : null;
 }

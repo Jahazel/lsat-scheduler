@@ -191,10 +191,13 @@ it("takes a failing renewal's date from Stripe, not from the restored record", a
   expect(failed).toBe(true);
 });
 
+const nextRenewalDraft = (renewal: number) => ({ created: renewal + 7 * 86_400, status_transitions: { finalized_at: null } });
+
 it.each([
-  ["keeps a week built ahead open when the retry window covered its Monday", "2026-09-10T06:00:00.000Z", true],
-  ["closes a week built ahead when the retry window ended before its Monday", "2026-09-03T06:00:00.000Z", false],
-])("after Stripe marks a retrying plan unpaid, %s", async (_case, failedAt, opens) => {
+  ["keeps a week built ahead open when the retry window covered its Monday", "2026-09-10T06:00:00.000Z", null, true],
+  ["closes a week built ahead when the retry window ended before its Monday", "2026-09-03T06:00:00.000Z", null, false],
+  ["does not count the next renewal's draft invoice as the failure", "2026-09-06T06:00:00.000Z", nextRenewalDraft, false],
+])("after Stripe marks a retrying plan unpaid, %s", async (_case, failedAt, laterInvoice, opens) => {
   const maya = await account("maya@example.test");
   const failed = Date.parse(failedAt) / 1000;
   const renewal = failed - 3600;
@@ -204,7 +207,7 @@ it.each([
   stripe.subscriptions.set("sub_maya", subscription("sub_maya", maya, {
     status: "unpaid",
     items: { data: [{ current_period_start: renewal, current_period_end: renewal + 7 * 86_400, price: { recurring: { interval: "week", interval_count: 1 } } }] },
-    latest_invoice: { created: renewal, status_transitions: { finalized_at: failed } },
+    latest_invoice: laterInvoice?.(renewal) ?? { created: renewal, status_transitions: { finalized_at: failed } },
   }));
 
   await resyncBillingRecords(database.owner, KEY);
