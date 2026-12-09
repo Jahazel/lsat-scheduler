@@ -123,16 +123,17 @@ it("shows a no-card free week as Free week, and as Lapsed with the reason free w
   vi.setSystemTime(new Date("2026-10-12T16:00:00Z"));
   const trying = await student("Trying", "student", { paid: false });
   await student("Paying");
-  const plans = async () => (await listStudentRows(new Date())).map(({ name, plan }) => ({ name, plan }));
+  vi.setSystemTime(new Date("2030-01-01T00:00:00Z"));
+  const plans = async (now: Date) => (await listStudentRows(now)).map(({ name, plan }) => ({ name, plan }));
+  const started = new Date("2026-10-12T16:00:00Z");
+  const lastMoment = new Date("2026-10-26T04:59:59Z");
+  const endsAt = new Date("2026-10-26T05:00:00Z");
 
-  expect(await plans()).toEqual([{ name: "Paying", plan: { kind: "paid" } }, { name: "Trying", plan: { kind: "free_week" } }]);
-  expect((await loadStudentView(trying.saved.id, new Date()))?.plan).toEqual({ kind: "free_week" });
+  expect(await plans(started)).toEqual([{ name: "Paying", plan: { kind: "paid" } }, { name: "Trying", plan: { kind: "free_week" } }]);
+  expect((await loadStudentView(trying.saved.id, started))?.plan).toEqual({ kind: "free_week" });
+  expect((await plans(lastMoment))[1].plan).toEqual({ kind: "free_week" });
 
-  vi.setSystemTime(new Date("2026-10-26T04:59:59Z"));
-  expect((await plans())[1].plan).toEqual({ kind: "free_week" });
-
-  vi.setSystemTime(new Date("2026-10-26T05:00:00Z"));
   const ended = { kind: "lapsed", reason: "free_week_ended" };
-  expect(await plans()).toEqual([{ name: "Paying", plan: { kind: "paid" } }, { name: "Trying", plan: ended }]);
-  expect((await loadStudentView(trying.saved.id, new Date()))?.plan).toEqual(ended);
+  expect(await plans(endsAt)).toEqual([{ name: "Paying", plan: { kind: "paid" } }, { name: "Trying", plan: ended }]);
+  expect((await loadStudentView(trying.saved.id, endsAt))?.plan).toEqual(ended);
 });
