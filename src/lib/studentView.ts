@@ -21,7 +21,7 @@ export async function loadStudentView(id: string, now: Date, requestedPastWeek?:
   if (!record) return null;
   const thisWeekStart = currentWeekInTimezone(now, SCHEDULE_TIMEZONE);
   const [plan, snapshots, practiceTests] = await Promise.all([
-    loadAccountPlan(record.userId),
+    loadAccountPlan(record.userId, now),
     listApprovedAnalyticsSnapshots(record.id),
     listPracticeTestsByWeek(record.id),
   ]);
@@ -55,7 +55,7 @@ export async function listStudentRows(now: Date): Promise<StudentRow[]> {
   ]);
   const analytics = new Set(withAnalytics);
   const thisWeek = new Set(withThisWeek);
-  const plans = await loadAccountPlans(students.map((student) => student.userId));
+  const plans = await loadAccountPlans(students.map((student) => student.userId), now);
   return students.map((student) => {
     const plan = plans.get(student.userId);
     return {
