@@ -11,14 +11,15 @@ import { findStudentByAccountId } from "./studentRepository";
 export async function enterStudentPage({ noPlan }: { noPlan: "onboarding" | "allow" }) {
   const session = await auth();
   if (!session?.user) redirect("/login");
+  const real = new Date();
   const [student, loadedPlan, clock] = await Promise.all([
     findStudentByAccountId(session.user.id),
-    loadAccountPlan(session.user.id),
-    studentSideClock(session.user),
+    loadAccountPlan(session.user.id, real),
+    studentSideClock(session.user, real),
   ]);
   if (!student) redirect("/onboarding");
-  const plan = loadedPlan.status.kind === "no_plan" && await startMissedFreeWeek(session.user.id, new Date())
-    ? await loadAccountPlan(session.user.id)
+  const plan = loadedPlan.status.kind === "no_plan" && await startMissedFreeWeek(session.user.id, real)
+    ? await loadAccountPlan(session.user.id, real)
     : loadedPlan;
   if (noPlan === "onboarding" && plan.status.kind === "no_plan") redirect("/onboarding");
   return { session, student, plan, clock };
@@ -45,7 +46,7 @@ export async function enterStudentRequest() {
   ]);
   const clock = clockForVerifiedUser(account, new Date());
   let loadedPlan: Promise<AccountPlan> | undefined;
-  const plan = () => (loadedPlan ??= loadAccountPlan(accountId));
+  const plan = () => (loadedPlan ??= loadAccountPlan(accountId, clock.real));
   return {
     user,
     accountId,
