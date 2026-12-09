@@ -1,10 +1,8 @@
 import { isAdminUser } from "@/lib/accessControl";
-import { clockForVerifiedUser, dateInScheduleTimezone } from "@/lib/adminTestWorkspace";
+import { dateInScheduleTimezone } from "@/lib/adminTestWorkspace";
 import { MAX_AHEAD_DAYS, addDays, mondayOf } from "@/lib/walkthrough";
 import { listScheduledWeeksForAccount } from "@/lib/weeklyScheduleRepository";
-import { postgresAdminClock, studentSideNow } from "@/lib/studentClock";
-import { auth } from "@/auth";
-import { loadAccountPlan } from "@/lib/billingRepository";
+import { enterStudentRequest } from "@/lib/studentEntry";
 import { SignOutButton, SignOutForm } from "@/components/SignOutForm";
 import { TAP_AREA } from "@/components/ui/classes";
 import { initialsFor, loadStudentNavState } from "@/lib/studentNav";
@@ -24,21 +22,18 @@ function LogOutButton() {
 }
 
 export default async function SiteHeader() {
-  const session = await auth();
-  const user = session?.user;
-
-  if (!user) {
+  const entry = await enterStudentRequest();
+  if (!entry) {
     return <SignedOutTopBar />;
   }
 
+  const { user, clock } = entry;
+  const state = await loadStudentNavState(entry.student, clock.now);
   if (isAdminUser(user)) {
-    const currentUser = user.id ? await postgresAdminClock.findUser(user.id) : null;
-    const clock = clockForVerifiedUser(currentUser, new Date());
-    const state = user.id ? await loadStudentNavState(user.id, clock.now) : null;
     const today = dateInScheduleTimezone(clock.now);
-    const walkthrough = user.id && isAdminUser(currentUser) ? {
+    const walkthrough = entry.isVerifiedAdmin ? {
       today, realDate: dateInScheduleTimezone(clock.real), simulated: clock.simulated,
-      scheduledWeeks: await listScheduledWeeksForAccount(user.id, mondayOf(today), addDays(today, MAX_AHEAD_DAYS)),
+      scheduledWeeks: await listScheduledWeeksForAccount(entry.accountId, mondayOf(today), addDays(today, MAX_AHEAD_DAYS)),
     } : undefined;
     return (
       <AdminNav
@@ -54,9 +49,7 @@ export default async function SiteHeader() {
     );
   }
 
-  const real = new Date();
-  const state = user.id ? await loadStudentNavState(user.id, await studentSideNow(user, real)) : null;
-  if (!state || (await loadAccountPlan(user.id ?? "", real)).status.kind === "no_plan") {
+  if (!state || (await entry.plan()).status.kind === "no_plan") {
     return (
       <header data-site-header="workspace" className={HEADER}>
         <div className={BAR}>

@@ -1,14 +1,12 @@
 "use server";
 
-import { studentSideNow } from "@/lib/studentClock";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { auth } from "@/auth";
 import { postgresActivityCheckIns } from "@/lib/activityCheckInRepository";
 import { currentWeekInTimezone, scheduleActivityId } from "@/lib/currentWeeklySchedule";
 import { DAY_ORDER } from "@/lib/engine";
 import { SCHEDULE_TIMEZONE } from "@/lib/scheduleTimezone";
-import { findStudentByAccountId } from "@/lib/studentRepository";
+import { enterStudentRequest } from "@/lib/studentEntry";
 import { findWeeklyScheduleForStudent } from "@/lib/weeklyScheduleRepository";
 import { answerAction } from "@/lib/securityLog";
 import type { ActivityCheckIn } from "@/lib/types";
@@ -23,14 +21,14 @@ const CheckInInput = z.object({
 export async function saveActivityCheckIn(input: z.input<typeof CheckInInput>): Promise<Answer<ActivityCheckIn>> {
   return answerAction("/dashboard", async () => {
     const parsed = CheckInInput.parse(input);
-    const session = await auth();
-    if (!session?.user) throw new Error("Not authenticated");
+    const entry = await enterStudentRequest();
+    if (!entry) throw new Error("Not authenticated");
 
-    const student = await findStudentByAccountId(session.user.id);
+    const { student } = entry;
     if (!student) throw new Error("Student record not found");
     const schedule = await findWeeklyScheduleForStudent(student.id, parsed.scheduleId);
     if (!schedule) throw new Error("Weekly schedule not found");
-    const now = await studentSideNow(session.user);
+    const now = entry.clock.now;
     if (schedule.weekStartDate !== currentWeekInTimezone(now, SCHEDULE_TIMEZONE)) {
       throw new Error("Only this week's check-ins can change");
     }

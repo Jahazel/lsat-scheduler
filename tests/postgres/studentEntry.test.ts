@@ -11,7 +11,7 @@ const state = vi.hoisted((): { session: Session | null } => ({ session: null }))
 vi.mock("@/auth", () => ({ auth: async () => state.session }));
 vi.mock("next/navigation", () => import("./fakeNavigation"));
 
-import { enterOnboarding, enterStudentPage } from "../../src/lib/studentEntry";
+import { enterOnboarding, enterStudentPage, enterStudentRequest } from "../../src/lib/studentEntry";
 
 const database = setUpAppTestDatabase();
 beforeEach(async () => {
@@ -89,4 +89,44 @@ it("lets onboarding in before a Student exists, and returns the Student once one
   await database.owner.execute(sql`truncate accounts cascade`);
   await signIn("returner", { student: true });
   expect((await enterOnboarding()).student?.currentScore).toBe(150);
+});
+
+it("answers a signed-out request with null, so each caller keeps its own refusal", async () => {
+  expect(await enterStudentRequest()).toBeNull();
+});
+
+it("gives a request the Account before a Student exists", async () => {
+  const accountId = await signIn("starter");
+  const entry = await enterStudentRequest();
+  expect(entry?.accountId).toBe(accountId);
+  expect(entry?.student).toBeNull();
+  expect((await entry?.plan())?.status.kind).toBe("no_plan");
+  expect(await entry?.mayStartUpload()).toBe(false);
+});
+
+it("gives a request the Student, their plan, and lets a paying Student start an upload", async () => {
+  await signIn("paying", { student: true, plan: true });
+  const entry = await enterStudentRequest();
+  expect(entry?.student).toMatchObject({ currentScore: 150 });
+  expect(entry?.clock.simulated).toBe(false);
+  expect((await entry?.plan())?.record).toMatchObject({ plan: "weekly", stripeStatus: "active" });
+  expect(await entry?.mayStartUpload()).toBe(true);
+});
+
+it("loads the plan once per request", async () => {
+  const accountId = await signIn("cached", { student: true, plan: true });
+  const entry = await enterStudentRequest();
+  const first = await entry?.plan();
+  await database.owner.execute(sql`delete from billing_records where account_id = ${accountId}`);
+  expect(await entry?.plan()).toBe(first);
+  expect(await entry?.mayStartUpload()).toBe(true);
+  expect(await (await enterStudentRequest())?.mayStartUpload()).toBe(false);
+});
+
+it("gives an admin's request the simulated date, and their plan always passes the gate", async () => {
+  const accountId = await signIn("tester", { role: "admin", student: true });
+  await database.owner.execute(sql`update accounts set simulated_date = '2027-03-08' where id = ${accountId}`);
+  const entry = await enterStudentRequest();
+  expect(dateInScheduleTimezone(entry?.clock.now ?? new Date())).toBe("2027-03-08");
+  expect(await entry?.mayStartUpload()).toBe(true);
 });
