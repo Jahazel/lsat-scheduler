@@ -113,6 +113,13 @@ Do every step in order. Do not change the site's `DATABASE_URL` before step 7.
 
    Real site: when the resync is done or you stop, delete the one-run restore key in Developers → API keys,
    and check that it is gone from the list.
+
+   Retrying students: for a plan that Stripe marks `unpaid`, the resync takes the renewal failure time
+   from the plan's newest finalized invoice. Stripe leaves the later invoices of an `unpaid` plan as
+   drafts, so that invoice is the one that failed. If someone finalized or charged one of those drafts by
+   hand in the Stripe Dashboard, the saved time is too late, and the student keeps weekly schedules past
+   the 7-day retry window. Do not finalize or charge a draft invoice by hand on an `unpaid` plan. If
+   someone did, give the owner that student's subscription ID.
 6. **Check the result.** In Neon's SQL Editor on the restored branch, compare the table counts with
    the counts at the backup time minus the deleted Accounts' records. The `used_free_weeks` table is
    the exception: the replay and the billing resync add rows to it, so it holds at least `F` rows.
