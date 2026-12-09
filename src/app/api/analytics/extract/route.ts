@@ -1,27 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/auth";
 import { extractAnalyticsRows } from "@/lib/screenshotExtractor";
 import { mockRules } from "@/lib/mockData";
 import { isAdminUser } from "@/lib/accessControl";
 import { refuseLabRead, scanWithLimits } from "@/lib/scanGuard";
 import { readScreenshotForm } from "@/lib/screenshotRequest";
 import { answerRequest } from "@/lib/securityLog";
-import { loadAccountPlan } from "@/lib/billingRepository";
-import { findStudentByAccountId } from "@/lib/studentRepository";
-import { mayStartWeeklyUpload, PLAN_REFUSAL } from "@/lib/planStatus";
+import { PLAN_REFUSAL } from "@/lib/planStatus";
+import { enterStudentRequest } from "@/lib/studentEntry";
 
 export async function POST(request: NextRequest) {
   return answerRequest("/api/analytics/extract", async () => {
-    const session = await auth();
-    if (!session?.user?.id) {
+    const entry = await enterStudentRequest();
+    if (!entry) {
       return NextResponse.json({ error: "Not signed in" }, { status: 401 });
     }
     const lab = request.nextUrl.searchParams.get("for") === "lab";
-    if (lab && !isAdminUser(session.user)) return refuseLabRead(session.user.id, "analytics");
+    if (lab && !isAdminUser(entry.user)) return refuseLabRead(entry.accountId, "analytics");
     if (!lab) {
-      const { status } = await loadAccountPlan(session.user.id);
-      const stillOnboarding = status.kind === "no_plan" && !(await findStudentByAccountId(session.user.id));
-      if (!mayStartWeeklyUpload(status, new Date()) && !stillOnboarding) return NextResponse.json({ error: PLAN_REFUSAL }, { status: 402 });
+      const stillOnboarding = (await entry.plan()).status.kind === "no_plan" && !entry.student;
+      if (!(await entry.mayStartUpload()) && !stillOnboarding) return NextResponse.json({ error: PLAN_REFUSAL }, { status: 402 });
     }
 
     const read = await readScreenshotForm(request);
@@ -31,7 +28,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Say which section the screenshot shows: LR or RC" }, { status: 400 });
     }
 
-    return scanWithLimits(session.user.id, "analytics", (recordCost) =>
+    return scanWithLimits(entry.accountId, "analytics", (recordCost) =>
       extractAnalyticsRows(read.screenshot.bytes, read.screenshot.mediaType, mockRules, section, recordCost), lab ? "lab" : "student");
   });
 }

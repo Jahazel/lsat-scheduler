@@ -88,14 +88,6 @@ function timeOnDate(date: string, real: Date) {
   return new Date(result);
 }
 
-export async function resolveStudentTime(
-  user: { id?: string; role?: string },
-  real: Date,
-  repository: AdminClockRepository,
-) {
-  return (await resolveStudentClock(user, real, repository)).now;
-}
-
 export async function resolveStudentClock(
   user: { id?: string; role?: string },
   real: Date,
