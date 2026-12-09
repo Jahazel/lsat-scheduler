@@ -234,7 +234,7 @@ once every payments screen ticket was built. Each file name ends in `-desktop`, 
 | `restart-lapsed-*`, `restart-no-card-*` | Plan choice on the weekly upload page for a lapsed student | #687 |
 | `starting-lapsed-waiting-*` | "Starting your plan…" in the weekly upload column | #687 |
 | `this-week-free-friday-*`, `-free-sunday-*`, `-free-cancelled-*`, `-free-saved-*` | Free week ending notes | #688 |
-| `this-week-held-*` | Held weekly schedule waiting card | #688 |
+| `this-week-held-*` | Held weekly schedule waiting card (removed by #1086) | #688 |
 | `this-week-retrying-*`, `-retrying-weekend-*`, `this-week-retrying-worst-*` | Retrying note | #711 |
 | `this-week-lapsed-failed-*`, `-lapsed-ended-*` | Lapsed notes on This week | #711 |
 | `progress-lapsed-failed-*`, `progress-lapsed-ended-*` | Lapsed note on Progress | #711 |

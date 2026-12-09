@@ -175,7 +175,7 @@ Where a student stands with paying for DrillMap. It is one of: No plan (onboardi
 _Avoid_: subscription status, account status, billing state, user type
 
 **End reason**:
-Why a lapsed student lapsed. It is one of: Free week ended (the free week ended before they picked a plan), Cancelled (they cancelled and their paid period ended), or Payment failed (their first charge failed, or a later charge still failed after 7 days). The admin sees it next to Lapsed.
+Why a lapsed student lapsed. It is one of: Free week ended (the free week ended before they picked a plan), Cancelled (they cancelled and their paid period ended), or Payment failed (a later charge still failed after 7 days). The admin sees it next to Lapsed.
 _Avoid_: churn reason, cancellation reason, lapse type
 
 ### Failures

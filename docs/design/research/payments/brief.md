@@ -2,6 +2,8 @@
 
 Tracking ticket: #679. Spec: #680. Terms: `GLOSSARY.md` (Plans). Decisions: ADR 0007, ADR 0008.
 
+The held weekly schedule screens were removed by #1086. Their rows below stay as design history.
+
 ## Job
 A new student picks a plan and adds a card at the end of onboarding, so their free week starts and their first charge is planned. Later, every student can see where their plan stands, and a lapsed student always finds the way back to plan choice.
 
@@ -42,7 +44,7 @@ Admins never see plan choice, plan notes, or the Plan card.
 | Free week ending note · Fri–Sat | Free week, Friday or Saturday of its last week | "Your free week ends Sunday. Your Weekly plan starts Monday at $10." |
 | Free week ending note · Sunday | Free week, its last Sunday | "Your free week ends today. Your Weekly plan starts tomorrow at $10." |
 | Free week ending note · cancelled | Free week, cancelled, Fri–Sun | "Your free week ends Sunday. You won't be charged." |
-| Held weekly schedule | Monday after the free week, first charge not yet confirmed | "Your week is ready. It appears when your first payment goes through." No schedule below |
+| Held weekly schedule (removed by #1086) | Monday after the free week, first charge not yet confirmed | "Your week is ready. It appears when your first payment goes through." No schedule below |
 | Retrying | A renewal failed less than 7 days ago | Note on This week: "Your last payment didn't go through. Update your card by Tue, Nov 17 to keep your plan." Link "Update card" |
 | Lapsed · card failed | First charge failed, or a renewal failed for 7 days | Banner on This week and Progress: "Your payment didn't go through. Pick a plan to get new weekly schedules." Button "Pick a plan". History stays readable below |
 | Lapsed · ended | Cancelled, and the free week or paid period ended | Banner: "Your plan has ended. Pick a plan to get new weekly schedules." Button "Pick a plan" |
@@ -58,7 +60,7 @@ Admins never see plan choice, plan notes, or the Plan card.
 - Free week length: onboarding ends on a Monday (13 days, ends the next week's Sunday) and on a Sunday (7 days).
 - Plan picked: Weekly ($10 a week) and Monthly ($29.99 a month, "about 31% less"). Prices come from `src/lib/planPrices.ts`.
 - Plan switched for the next renewal: the Account Plan card shows the current plan until the renewal.
-- Held weekly schedule exists or not when the first charge fails.
+- Held weekly schedule exists or not when the first charge fails (removed by #1086).
 - Lapsed with no weekly schedule at all (first charge failed before any paid week) and lapsed with many past weeks.
 - Long dates in the notes on a 390 px phone ("Wednesday" never appears; dates use short weekday names).
 
