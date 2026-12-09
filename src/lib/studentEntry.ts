@@ -1,8 +1,8 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
-import { loadAccountPlan, type AccountPlan } from "./billingRepository";
+import { loadAccountPlan } from "./billingRepository";
 import { startMissedFreeWeek } from "./freeWeek";
-import { mayStartWeeklyUpload } from "./planStatus";
+import { mayStartWeeklyUpload, type AccountPlan } from "./planStatus";
 import { isAdminUser } from "./accessControl";
 import { clockForVerifiedUser } from "./adminTestWorkspace";
 import { postgresAdminClock, studentSideClock } from "./studentClock";
