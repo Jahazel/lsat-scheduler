@@ -8,6 +8,8 @@ const formatWeekStart = (weekStartDate: string) => previewStartDate.format(new D
 
 export function adminScheduleStateMessage(result: Exclude<ReadOnlyCurrentWeekResult, { kind: "schedule" }>) {
   switch (result.kind) {
+    case "held_week":
+      return "This student's weekly schedule for this week is held. It appears when their first payment goes through.";
     case "next_week_preview":
       return `This student has saved their plan for next week. It starts ${formatWeekStart(result.weekStartDate)}.`;
     case "next_week_upload_confirmed":

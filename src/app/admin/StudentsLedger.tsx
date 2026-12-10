@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { FOCUS, FOCUS_INSET, cx } from "@/components/ui/classes";
 import { formatDuration } from "@/lib/formatDuration";
-import { endReasonLabel, planStatusLabel, type PlanTag } from "@/lib/planStatus";
+import { planStatusLabel } from "@/lib/planStatus";
 import { SCHEDULE_TIMEZONE } from "@/lib/scheduleTimezone";
 import { FEW_TEST_MONTHS } from "@/lib/testMonths";
 import {
@@ -32,15 +32,7 @@ export function Badge({ children, tone = "plain" }: { children: string; tone?: "
   );
 }
 
-export function PlanBadge({ plan }: { plan: PlanTag }) {
-  const reason = endReasonLabel(plan);
-  return (
-    <span className="inline-flex shrink-0 items-center gap-2">
-      <Badge>{planStatusLabel(plan)}</Badge>
-      {reason && <span className="text-caption whitespace-nowrap text-smoke">{reason}</span>}
-    </span>
-  );
-}
+const PlanBadge = ({ row }: { row: StudentRow }) => <Badge>{planStatusLabel({ kind: row.plan })}</Badge>;
 
 function Name({ row, className }: { row: StudentRow; className?: string }) {
   const name = displayName(row);
@@ -185,7 +177,7 @@ function TableRow({ row, list }: { row: StudentRow; list: ListState }) {
           <span className="text-caption [overflow-wrap:anywhere] text-smoke">{row.email}</span>
         </Link>
       </td>
-      <td className="px-4"><PlanBadge plan={row.plan} /></td>
+      <td className="px-4"><PlanBadge row={row} /></td>
       <td className="px-4">{row.needsAnalytics ? <Badge tone="accent">Needed</Badge> : <span className="text-small text-smoke">Done</span>}</td>
       <td className={cx("px-4 text-small whitespace-nowrap", row.thisWeek === "ready" ? "text-ink" : "text-smoke")}>{THIS_WEEK_LABELS[row.thisWeek]}</td>
       <td className="px-4 text-right text-small whitespace-nowrap text-ink tabular-nums">{formatDuration(row.weeklyMinutes)}</td>
@@ -202,7 +194,8 @@ function ListRow({ row, list }: { row: StudentRow; list: ListState }) {
         <span className="flex min-w-0 flex-wrap items-center gap-2">
           <Name row={row} />
           {row.needsAnalytics && <Badge tone="accent">Needs analytics</Badge>}
-          <PlanBadge plan={row.plan} />
+          <PlanBadge row={row} />
+          {row.thisWeek === "held" && <Badge>{THIS_WEEK_LABELS.held}</Badge>}
         </span>
         <span className="min-w-0 text-small [overflow-wrap:anywhere] text-smoke">{row.email} · {formatDuration(row.weeklyMinutes)} per week</span>
       </Link>

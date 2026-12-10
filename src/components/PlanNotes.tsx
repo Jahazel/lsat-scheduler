@@ -5,7 +5,9 @@ import { openCustomerPortalFromThisWeek } from "@/app/account/actions";
 import { ActionForm } from "@/components/FailureNotice";
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
-import { FOCUS, cx } from "@/components/ui/classes";
+import { Card } from "@/components/ui/Card";
+import { FOCUS, NOTICE_SLOT, PAGE_COLUMN, cx } from "@/components/ui/classes";
+import { WeekTitle } from "@/components/WeekHeader";
 import type { PlanNote } from "@/lib/planNotes";
 
 const PILL_SHAPE = cx(
@@ -21,7 +23,7 @@ export function PlanNotices({ note, uploadDue }: { note: PlanNote | null; upload
   return (
     <div className="flex flex-col gap-4 md:gap-6">
       {note && <PlanNotice note={note} />}
-      {uploadDue && <UploadCard outline={note?.action !== undefined} />}
+      {uploadDue && <UploadCard outline={note?.action === "update_card"} />}
     </div>
   );
 }
@@ -82,4 +84,41 @@ export function PlanNotice({ note }: { note: PlanNote }) {
 function UpdateCardButton() {
   const { pending } = useFormStatus();
   return <Button type="submit" variant="bare" size="md" className={PILL} waiting={pending} waitLabel="Opening Stripe…">Update card</Button>;
+}
+
+const WAITING = {
+  held: { title: "Your week is ready.", body: "It appears when your first payment goes through." },
+  lapsed: { title: "Your week is saved.", body: "It appears as soon as you pick a plan." },
+};
+
+export function HeldWeek({ weekOf, preview, problem, freeWeekEnding, lapsed }: {
+  weekOf: string;
+  preview: boolean;
+  problem: PlanNote | null;
+  freeWeekEnding: PlanNote | null;
+  lapsed: boolean;
+}) {
+  const note = problem ?? freeWeekEnding;
+  const noteSaysWhen = note !== null && note === freeWeekEnding;
+  const { title, body } = WAITING[lapsed ? "lapsed" : "held"];
+  return (
+    <>
+      {note && <div data-page-section className={cx(PAGE_COLUMN, NOTICE_SLOT)}><PlanNotice note={note} /></div>}
+      <div data-page-section className={cx(PAGE_COLUMN, "flex flex-col gap-6 pb-16 md:pb-24", note ? "pt-4 md:pt-6" : "pt-5 md:pt-8 lg:pt-10")}>
+        <WeekTitle weekOf={weekOf} preview={preview} />
+        {!noteSaysWhen && (
+          <Card className="items-center gap-3 px-6 py-14 text-center md:py-20">
+            <span className="mb-1 flex size-12 items-center justify-center rounded-pill bg-vellum text-smoke">
+              <svg aria-hidden viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+                <circle cx="12" cy="12" r="8.5" />
+                <path d="M12 7.5V12l3 2" />
+              </svg>
+            </span>
+            <h2 className="text-h5 font-medium text-ink">{title}</h2>
+            <p className="max-w-[36ch] text-small text-pretty text-smoke">{body}</p>
+          </Card>
+        )}
+      </div>
+    </>
+  );
 }

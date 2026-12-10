@@ -1,7 +1,6 @@
 import { DAY_ORDER, generateWeek, type WeekShapeOptions } from "./engine";
 import type { ApprovedPracticeTestResult } from "./practiceTestResult";
-import { planCoversWeek } from "./planCoverage";
-import type { BillingRecord, PlanStatus } from "./planStatus";
+import { mayStartWeeklyUpload, type PlanStatus } from "./planStatus";
 import { newestApprovedSnapshots, nextWeekOptions, performanceTrend } from "./nextWeekInputs";
 import { isoDateInWeek, unscheduledDaySentence } from "./scheduleReasonText";
 import type {
@@ -36,7 +35,7 @@ export interface CurrentWeekRepositories {
 export type LoadOrGenerateCurrentWeekResult =
   | { kind: "analytics_required" }
   | { kind: "plan_required" }
-  | { kind: "schedule"; schedule: PersistedWeeklySchedule; nextWeek: PersistedWeeklySchedule | null }
+  | { kind: "schedule"; schedule: PersistedWeeklySchedule }
   | { kind: "next_week_preview"; schedule: PersistedWeeklySchedule };
 
 // The scheduling policy version recorded on every newly created weekly
@@ -51,7 +50,6 @@ interface LoadOrGenerateCurrentWeekInput extends CurrentWeekRepositories {
   timezone: string;
   now: () => Date;
   plan: PlanStatus;
-  billingRecord: BillingRecord | null;
 }
 
 function localDateParts(date: Date, timezone: string) {
@@ -161,30 +159,29 @@ export async function loadOrGenerateCurrentWeek(
 ): Promise<LoadOrGenerateCurrentWeekResult> {
   const now = input.now();
   const weekStartDate = currentWeekInTimezone(now, input.timezone);
-  const nextWeekStartDate = isoDateInWeek(weekStartDate, 7);
   const existing = await input.weeklySchedules.findByStudentAndWeek(input.studentId, weekStartDate);
-  const builtAhead = existing && currentWeekInTimezone(new Date(existing.generatedAt), input.timezone) < weekStartDate;
-  const plan = { status: input.plan, record: input.billingRecord };
-  const opens = (existing && !builtAhead)
-    || planCoversWeek(plan, weekStartDate, builtAhead ? "open_built_ahead" : "start_upload");
-  if (!opens) {
+  if (existing) {
+    await input.activityCheckIns.ensureForSchedule(existing);
+    return { kind: "schedule", schedule: existing };
+  }
+
+  const nextWeekStartDate = isoDateInWeek(weekStartDate, 7);
+  if (!mayStartWeeklyUpload(input.plan)) {
     const saved = isUploadWeekend(now, input.timezone) && await input.weeklySchedules.findByStudentAndWeek(input.studentId, nextWeekStartDate);
     return saved ? { kind: "next_week_preview", schedule: saved } : { kind: "plan_required" };
   }
 
-  let eligibleSnapshots: Promise<ApprovedAnalyticsSnapshot[]> | undefined;
-  const snapshots = () => (eligibleSnapshots ??= input.snapshots.listEligibleForStudent(input.studentId));
-  const current = existing
-    ?? await buildAndSaveWeek(input, await snapshots(), weekStartDate, currentDayInTimezone(now, input.timezone));
-  if (current) await input.activityCheckIns.ensureForSchedule(current);
+  const eligibleSnapshots = await input.snapshots.listEligibleForStudent(input.studentId);
+  const current = await buildAndSaveWeek(input, eligibleSnapshots, weekStartDate, currentDayInTimezone(now, input.timezone));
+  if (current) {
+    await input.activityCheckIns.ensureForSchedule(current);
+    return { kind: "schedule", schedule: current };
+  }
+  if (!isUploadWeekend(now, input.timezone)) return { kind: "analytics_required" };
 
-  const nextWeek = isUploadWeekend(now, input.timezone)
-    && planCoversWeek(plan, nextWeekStartDate, current ? "build_next_week" : "start_upload")
-    ? await input.weeklySchedules.findByStudentAndWeek(input.studentId, nextWeekStartDate)
-      ?? await buildAndSaveWeek(input, await snapshots(), nextWeekStartDate, "MONDAY")
-    : null;
-  if (current) return { kind: "schedule", schedule: current, nextWeek };
-  return nextWeek ? { kind: "next_week_preview", schedule: nextWeek } : { kind: "analytics_required" };
+  const preview = await input.weeklySchedules.findByStudentAndWeek(input.studentId, nextWeekStartDate)
+    ?? await buildAndSaveWeek(input, eligibleSnapshots, nextWeekStartDate, "MONDAY");
+  return preview ? { kind: "next_week_preview", schedule: preview } : { kind: "analytics_required" };
 }
 
 async function buildAndSaveWeek(

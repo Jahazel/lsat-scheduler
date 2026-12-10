@@ -46,15 +46,15 @@ export function termsSections(): LegalSection[] {
             give the same weekly schedules. Sales tax may be added where the law requires it.
           </p>
           <p>
-            You add no card to start your free week. The free week runs from the end of onboarding to the Sunday that
-            closes your first full Monday–Sunday week, so it lasts 7 to 13 days. No charge follows the free week on its
-            own. You get one free week. You get no free week if you had a plan before, or if your email address had a
-            free week in the last 12 months.
+            You pick a plan and add a card at the end of onboarding. Your plan starts with a free week. The free week
+            runs from the end of onboarding to the Sunday that closes your first full Monday–Sunday week, so it lasts 7
+            to 13 days. Your first charge is on the Monday after your free week ends. You get one free week. You get no
+            free week if you had a plan before, or if your email address had a free week in the last 12 months. In that case,
+            your plan starts and charges you on the day you pick it.
           </p>
           <p>
-            To keep getting weekly schedules, you pick a plan and add a card. Your first charge is on the day you pick a
-            plan. Your plan then renews on its own at the end of each week or month until you cancel. Each renewal
-            charges your card the plan&rsquo;s price at that time. If we change a price, we tell you before the change applies to
+            Your plan renews on its own at the end of each week or month until you cancel. Each renewal charges your
+            card the plan&rsquo;s price at that time. If we change a price, we tell you before the change applies to
             you.
           </p>
           <p>
@@ -63,7 +63,7 @@ export function termsSections(): LegalSection[] {
           </p>
           <p>
             If a renewal payment fails, Stripe tries your card again. You keep access for up to 7 days while it tries. If
-            a renewal still fails after 7 days, your plan ends. You can still sign in and read
+            your first charge fails, or a renewal still fails after 7 days, your plan ends. You can still sign in and read
             This week and Progress, but you get no new weekly schedule until you pay for a plan again.
           </p>
         </>
@@ -78,10 +78,7 @@ export function termsSections(): LegalSection[] {
             You can cancel at any time on the Stripe Customer Portal. The Account page links to it. You do not need to
             email or call us.
           </li>
-          <li>
-            During the free week you have no plan, so nothing is charged. If you do not pick a plan, you can still sign
-            in and read This week and Progress after your free week ends.
-          </li>
+          <li>If you cancel during the free week, you pay nothing. You keep access until the free week ends.</li>
           <li>If you cancel after a payment, you keep access until the end of the week or month you paid for.</li>
           <li>We do not give refunds for unused time.</li>
           <li>You can switch between Weekly and Monthly on the Stripe Customer Portal. The switch starts at your next renewal.</li>

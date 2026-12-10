@@ -77,7 +77,7 @@ _Avoid_: empty day, missed day
 ### Student app
 
 **This week**:
-The student's current weekly schedule as a checklist of schedule activities, or the weekly upload that creates it when none exists yet. On Saturday and Sunday it reminds the student to plan next week until next week's weekly upload is confirmed. Confirming next week's upload on Saturday or Sunday saves next week's full weekly schedule at once when the current week has no weekly schedule, or when it has one and the student's plan covers next Monday. This week shows it read-only under "Next week" until Monday.
+The student's current weekly schedule as a checklist of schedule activities, or the weekly upload that creates it when none exists yet. On Saturday and Sunday it reminds the student to plan next week until next week's weekly upload is confirmed. When the current week has no weekly schedule, confirming next week's upload on Saturday or Sunday saves next week's full weekly schedule at once, and This week shows it read-only under "Next week" until Monday.
 _Avoid_: dashboard, current plan
 
 **Weekly upload**:
@@ -85,7 +85,7 @@ The page where a student adds two analytics screenshots, four practice-test sect
 _Avoid_: weekly check-in, analytics upload
 
 **Week reveal**:
-The onboarding screen, shown after the student's profile saves, that shows their target, their week, and Monday's drills. It is the last onboarding step, and the free week starts after it. A student who skipped analytics sees their week without drills.
+The onboarding screen, shown after the student's profile saves, that shows their target, their week, and Monday's drills before Plan choice. A student who skipped analytics sees their week without drills.
 _Avoid_: summary screen, preview, results page
 
 **Progress**:
@@ -143,11 +143,11 @@ _Avoid_: re-authentication, fresh login
 ### Plans
 
 **Free week**:
-The time a new student uses DrillMap without paying: from the end of onboarding through the Sunday that closes their first full Monday–Sunday week, so 7 to 13 days. It needs no card, and no charge follows it on its own. Each email address gets one.
+The time a new student uses DrillMap before their first charge: from the end of onboarding through the Sunday that closes their first full Monday–Sunday week, so 7 to 13 days. The student picks a plan and adds a card to start it, and pays nothing if they cancel before it ends. Each email address gets one.
 _Avoid_: trial, free trial, 7 days free
 
 **Plan**:
-What a student pays for to get weekly schedules: Weekly or Monthly. The student picks it on Plan choice, and it starts the moment the card is charged. Both plans give the same weekly schedules.
+What a student pays for to get weekly schedules: Weekly or Monthly. The student picks it at the end of onboarding, and it starts with the free week. Both plans give the same weekly schedules.
 _Avoid_: subscription, tier, membership
 
 **Paid period**:
@@ -155,28 +155,24 @@ The week or month that one plan payment covers. A student who cancels keeps the 
 _Avoid_: billing cycle, term
 
 **Plan choice**:
-The page where a student picks a plan and adds a card. A student in the free week sees it on the last weekend, when they press "Plan next week", before the weekly upload. A lapsed student sees it in place of the weekly upload. A new student whose email already used a free week sees it as the last onboarding step. It cannot be opened earlier in the free week.
+The page where a student picks a plan and adds a card. A new student sees it as the last onboarding step. A lapsed student sees it in place of the weekly upload, and gets no second free week.
 _Avoid_: paywall, upgrade screen, checkout
 
 **First charge**:
-The first payment for a plan, made the moment the student adds a card on Plan choice.
+The first payment for a plan, made on the Monday after the free week ends.
 _Avoid_: trial conversion, first invoice
+
+**Held weekly schedule**:
+The weekly schedule for the week after the free week, saved from a "Plan next week" weekly upload before the first charge. This week does not show it until the first charge succeeds. It is the only weekly schedule a student can have saved but not see.
+_Avoid_: pending schedule, locked week
 
 **Retrying**:
 A student whose plan renewal failed less than 7 days ago, after their first charge succeeded. They keep getting weekly schedules while Stripe tries their card again. If the renewal still fails after 7 days, they become lapsed.
 _Avoid_: past due, grace period, overdue
 
 **Lapsed**:
-A student with no paid plan and no free week left: their free week ended before they picked a plan, they cancelled and their paid period ended, or a charge still failed after 7 days. A lapsed student can sign in and read This week and Progress, but gets no new weekly schedule until they pay for a plan. It is not an Inactive Account.
+A student with no paid plan and no free week left: they cancelled and their free week or paid period ended, their first charge failed, or a later charge still failed after 7 days. A lapsed student can sign in and read This week and Progress, but gets no new weekly schedule until they pay for a plan. It is not an Inactive Account.
 _Avoid_: inactive, expired, locked
-
-**Plan status**:
-Where a student stands with paying for DrillMap. It is one of: No plan (onboarding is not finished, so no free week has started), Free week, Paid, Retrying, or Lapsed. A lapsed student also has an end reason. An admin has no plan status and shows as Admin.
-_Avoid_: subscription status, account status, billing state, user type
-
-**End reason**:
-Why a lapsed student lapsed. It is one of: Free week ended (the free week ended before they picked a plan), Cancelled (they cancelled and their paid period ended), or Payment failed (a later charge still failed after 7 days). The admin sees it next to Lapsed.
-_Avoid_: churn reason, cancellation reason, lapse type
 
 ### Failures
 

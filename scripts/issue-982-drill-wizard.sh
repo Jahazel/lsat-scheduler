@@ -565,15 +565,16 @@ s_restore_resync() {
   needs COPY_PROJECT_ID RESTORED_BRANCH_ID RESTORED_HOST
   cite_restore 5 "the billing resync"
   ask_owner_url RESTORED_URL RESTORED "$RESTORED_BRANCH_ID"
-  local stripe_key first second
-  step "Copy the sandbox secret key (Stripe sandbox > Developers > API keys)."
+  local stripe_key email_hash_secret first second
+  step "Copy the sandbox secret key (Stripe sandbox > Developers > API keys), then the copy's EMAIL_HASH_SECRET from the password manager."
   ask_secret stripe_key "Sandbox secret key (hidden):" || exit 1
+  ask_secret email_hash_secret "Copy's EMAIL_HASH_SECRET (hidden):" || exit 1
   clear_clipboard
   hosts_add
-  if [[ "$stripe_key" != sk_test_* && "$DRY_RUN" == no ]]; then warn "That is not a test key. The copy uses only test keys."; unset stripe_key; exit 1; fi
-  first=$(cd "$REPO_ROOT" && DATABASE_URL="$RESTORED_URL" STRIPE_SECRET_KEY="$stripe_key" npm run -s resync-billing 2>&1 | tail -n1 || true)
-  second=$(cd "$REPO_ROOT" && DATABASE_URL="$RESTORED_URL" STRIPE_SECRET_KEY="$stripe_key" npm run -s resync-billing 2>&1 | tail -n1 || true)
-  unset stripe_key
+  if [[ "$stripe_key" != sk_test_* && "$DRY_RUN" == no ]]; then warn "That is not a test key. The copy uses only test keys."; unset stripe_key email_hash_secret; exit 1; fi
+  first=$(cd "$REPO_ROOT" && DATABASE_URL="$RESTORED_URL" STRIPE_SECRET_KEY="$stripe_key" EMAIL_HASH_SECRET="$email_hash_secret" npm run -s resync-billing 2>&1 | tail -n1 || true)
+  second=$(cd "$REPO_ROOT" && DATABASE_URL="$RESTORED_URL" STRIPE_SECRET_KEY="$stripe_key" EMAIL_HASH_SECRET="$email_hash_secret" npm run -s resync-billing 2>&1 | tail -n1 || true)
+  unset stripe_key email_hash_secret
   hosts_back
   record "3.7a resync" "first: $first second: $second"
   restored_sql "3.7b plans" "SELECT CASE a.email WHEN '$(addr k)' THEN 'K' WHEN '$(addr n)' THEN 'N' END AS who, b.plan, b.stripe_status

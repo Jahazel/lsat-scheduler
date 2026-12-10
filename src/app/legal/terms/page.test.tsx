@@ -78,7 +78,7 @@ describe("Terms page", () => {
 
   it("states the effective date, the age rule, and the agreement", () => {
     const text = pageText();
-    expect(text).toContain("Effective date: December 2, 2026");
+    expect(text).toContain("Effective date: November 9, 2026");
     expect(text).toContain("You must be at least 18 years old to use DrillMap.");
     expect(text).toContain("When you tick the “I agree” box or continue with Google at sign-up, you agree to these Terms.");
   });
@@ -92,27 +92,17 @@ describe("Terms page", () => {
     expect(pageText()).toContain("Weekly costs $12.99 a week. Monthly costs $39.99 a month.");
   });
 
-  it("states the no-card free week, the first charge on picking a plan, auto-renewal, cancelling, and refunds", () => {
+  it("states auto-renewal, the free week, cancelling, and refunds", () => {
     const text = pageText();
-    expect(text).toContain("You add no card to start your free week.");
+    expect(text).toContain("Your plan renews on its own at the end of each week or month until you cancel.");
     expect(text).toContain(
       "The free week runs from the end of onboarding to the Sunday that closes your first full Monday–Sunday week, so it lasts 7 to 13 days.",
     );
-    expect(text).toContain("No charge follows the free week on its own.");
+    expect(text).toContain("Your first charge is on the Monday after your free week ends.");
     expect(text).toContain(
-      "You get one free week. You get no free week if you had a plan before, or if your email address had a free week in the last 12 months.",
+      "You get no free week if you had a plan before, or if your email address had a free week in the last 12 months.",
     );
-    expect(text).toContain(
-      "To keep getting weekly schedules, you pick a plan and add a card. Your first charge is on the day you pick a plan.",
-    );
-    expect(text).toContain("Your plan then renews on its own at the end of each week or month until you cancel.");
-    expect(text).toContain("If a renewal still fails after 7 days, your plan ends.");
-    expect(text).toContain(
-      "During the free week you have no plan, so nothing is charged. If you do not pick a plan, you can still sign in and read This week and Progress after your free week ends.",
-    );
-    expect(text).not.toContain("Monday after your free week ends");
-    expect(text).not.toContain("If you cancel during the free week");
-    expect(text).not.toContain("your first charge fails");
+    expect(text).toContain("If you cancel during the free week, you pay nothing. You keep access until the free week ends.");
     expect(text).toContain("You can cancel at any time on the Stripe Customer Portal.");
     expect(text).toContain("We do not give refunds for unused time.");
     expect(text).toContain("Stripe is the seller of record.");
@@ -149,7 +139,7 @@ describe("Terms page", () => {
   it("shows the legal header with its date line and the page tabs, with this page marked", () => {
     render(<TermsPage />);
     expect(screen.getByText("Legal")).toBeDefined();
-    expect(screen.getByText("Effective date: December 2, 2026")).toBeDefined();
+    expect(screen.getByText("Effective date: November 9, 2026")).toBeDefined();
     const tabs = within(screen.getByRole("navigation", { name: "Legal pages" })).getAllByRole("link");
     expect(tabs.map((tab) => [tab.textContent, tab.getAttribute("href")])).toEqual([
       ["Terms", "/legal/terms"],

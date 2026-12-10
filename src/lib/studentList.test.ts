@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
-  LIST_START, cleared, countsOf, listQuery, listStateFrom, narrowed, visible, type ListState, type StudentRow,
+  LIST_START, THIS_WEEK_LABELS, cleared, countsOf, listQuery, listStateFrom, narrowed, visible, type ListState, type StudentRow,
 } from "./studentList";
 
 const row = (name: string, extra: Partial<StudentRow> = {}): StudentRow => ({
   id: name || extra.email || "id",
   name,
   email: `${name.toLowerCase() || "nobody"}@example.test`,
-  plan: { kind: "paid" },
+  plan: "paid",
   needsAnalytics: false,
   thisWeek: "ready",
   weeklyMinutes: 600,
@@ -17,12 +17,11 @@ const row = (name: string, extra: Partial<StudentRow> = {}): StudentRow => ({
 });
 
 const ROWS = [
-  row("Maya", { plan: { kind: "paid" }, joinedAt: new Date("2026-09-02T12:00:00Z") }),
-  row("Daniel", { plan: { kind: "free_week" }, needsAnalytics: true, joinedAt: new Date("2026-11-09T12:00:00Z") }),
-  row("Priya", { plan: { kind: "retrying" }, joinedAt: new Date("2026-10-05T12:00:00Z") }),
-  row("Lucas", { plan: { kind: "lapsed", reason: "payment_failed" }, thisWeek: "none", joinedAt: new Date("2026-08-17T12:00:00Z") }),
-  row("Hannah", { plan: { kind: "no_plan" }, needsAnalytics: true, thisWeek: "none", joinedAt: new Date("2026-11-12T12:00:00Z") }),
-  row("Tess", { plan: { kind: "lapsed", reason: "free_week_ended" }, thisWeek: "none", joinedAt: new Date("2026-11-02T12:00:00Z") }),
+  row("Maya", { plan: "paid", joinedAt: new Date("2026-09-02T12:00:00Z") }),
+  row("Daniel", { plan: "free_week", needsAnalytics: true, joinedAt: new Date("2026-11-09T12:00:00Z") }),
+  row("Priya", { plan: "retrying", joinedAt: new Date("2026-10-05T12:00:00Z") }),
+  row("Lucas", { plan: "lapsed", thisWeek: "none", joinedAt: new Date("2026-08-17T12:00:00Z") }),
+  row("Hannah", { plan: "no_plan", needsAnalytics: true, thisWeek: "none", joinedAt: new Date("2026-11-12T12:00:00Z") }),
 ];
 
 const names = (rows: StudentRow[]) => rows.map((r) => r.name);
@@ -30,11 +29,28 @@ const show = (change: Partial<ListState>) => names(visible(ROWS, { ...LIST_START
 
 describe("counts", () => {
   it("counts students, each plan group, who needs analytics, and who has this week's schedule", () => {
-    expect(countsOf(ROWS)).toEqual({ all: 6, paid: 1, free_week: 1, trouble: 3, free_week_ended: 1, no_plan: 1, analytics: 2, week: 3 });
+    expect(countsOf(ROWS)).toEqual({ all: 5, paid: 1, free_week: 1, trouble: 2, no_plan: 1, analytics: 2, week: 3 });
   });
 
   it("are all zero with no students", () => {
-    expect(countsOf([])).toEqual({ all: 0, paid: 0, free_week: 0, trouble: 0, free_week_ended: 0, no_plan: 0, analytics: 0, week: 0 });
+    expect(countsOf([])).toEqual({ all: 0, paid: 0, free_week: 0, trouble: 0, no_plan: 0, analytics: 0, week: 0 });
+  });
+});
+
+describe("a held week", () => {
+  const rows = [...ROWS, row("Omar", { plan: "free_week", thisWeek: "held" })];
+
+  it("is not counted as having this week's schedule", () => {
+    expect(countsOf(rows).week).toBe(3);
+  });
+
+  it("does not match Has this week's schedule", () => {
+    expect(names(visible(rows, { ...LIST_START, week: true }))).toEqual(["Daniel", "Maya", "Priya"]);
+    expect(names(visible(rows, LIST_START))).toContain("Omar");
+  });
+
+  it("reads Held, apart from Ready and None", () => {
+    expect(THIS_WEEK_LABELS).toEqual({ ready: "Ready", held: "Held", none: "None" });
   });
 });
 
@@ -49,11 +65,11 @@ describe("sort", () => {
   });
 
   it("newest puts the latest join first", () => {
-    expect(show({ sort: "newest" })).toEqual(["Hannah", "Daniel", "Tess", "Priya", "Maya", "Lucas"]);
+    expect(show({ sort: "newest" })).toEqual(["Hannah", "Daniel", "Priya", "Maya", "Lucas"]);
   });
 
   it("plan status puts Retrying and Lapsed first, then No plan, Free week, Paid", () => {
-    expect(show({ sort: "plan" })).toEqual(["Priya", "Lucas", "Tess", "Hannah", "Daniel", "Maya"]);
+    expect(show({ sort: "plan" })).toEqual(["Priya", "Lucas", "Hannah", "Daniel", "Maya"]);
   });
 
   it("plan status orders students with the same plan by name", () => {
@@ -69,13 +85,8 @@ describe("search and filter", () => {
   });
 
   it("the plan filter keeps one plan group; Retrying or lapsed keeps both", () => {
-    expect(show({ plan: "trouble" })).toEqual(["Lucas", "Priya", "Tess"]);
+    expect(show({ plan: "trouble" })).toEqual(["Lucas", "Priya"]);
     expect(show({ plan: "no_plan" })).toEqual(["Hannah"]);
-  });
-
-  it("Free week ended keeps only lapsed students whose free week ended, not students who paid and left", () => {
-    expect(show({ plan: "free_week_ended" })).toEqual(["Tess"]);
-    expect(listStateFrom({ plan: "free_week_ended" }).plan).toBe("free_week_ended");
   });
 
   it("Needs analytics and Has this week's schedule narrow together", () => {

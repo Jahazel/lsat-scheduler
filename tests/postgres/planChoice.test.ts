@@ -1,6 +1,6 @@
 import { createHmac, randomBytes } from "node:crypto";
 import { renderToStaticMarkup } from "react-dom/server";
-import { sql, type SQL } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import type { Session } from "next-auth";
 import { afterAll, beforeEach, expect, it, vi } from "vitest";
 import { setUpAppTestDatabase } from "./appTestDatabase";
@@ -123,6 +123,7 @@ vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
 const database = setUpAppTestDatabase();
 
 const WEDNESDAY = new Date("2026-11-11T15:00:00Z");
+const FREE_WEEK_ENDS = new Date("2026-11-23T06:00:00Z");
 
 const profile: Student = {
   currentScore: 150, goalScore: 165, goalTestDate: "2027-06-01",
@@ -157,12 +158,9 @@ afterAll(() => {
   vi.unstubAllGlobals();
 });
 
-async function onboardedStudent(email = "maya@example.test", role: "student" | "admin" = "student", emailUsedFreeWeekOn: SQL | null = sql`current_date`) {
+async function onboardedStudent(email = "maya@example.test", role: "student" | "admin" = "student") {
   const account = await database.createAccountAsOwner({ email, name: "Maya", role });
   if (!account) throw new Error("Account fixture already exists");
-  if (emailUsedFreeWeekOn) {
-    await database.owner.execute(sql`insert into used_free_weeks (email_hash, used_on) values (${emailHash(email)}, ${emailUsedFreeWeekOn})`);
-  }
   const student = await createStudent(account.id, profile);
   if (!student) throw new Error("Student fixture already exists");
   await createApprovedAnalyticsSnapshot(student.id, {
@@ -179,10 +177,10 @@ const emailHash = (email: string) => createHmac("sha256", EMAIL_HASH_SECRET).upd
 const onboarding = async (searchParams: Record<string, string> = {}) =>
   renderToStaticMarkup(await OnboardingPage({ searchParams: Promise.resolve(searchParams) }));
 const billingRows = async () => (await database.owner.execute(sql`select account_id from billing_records`)).rows;
-const freeWeekRows = async () => (await database.owner.execute(sql`select account_id, ends_at from free_weeks`)).rows;
+const usedFreeWeekRows = async () => (await database.owner.execute(sql`select email_hash from used_free_weeks`)).rows;
 const scheduleRows = async () => (await database.owner.execute(sql`select id from weekly_schedules`)).rows;
 
-it("starts Checkout that charges at once, with no free trial, on the Account's own Stripe customer", async () => {
+it("starts Checkout with a free week that ends at Monday 00:00 in Chicago, on the Account's own Stripe customer", async () => {
   const { accountId } = await onboardedStudent();
 
   await expect(openStripeCheckout("monthly")).resolves.toEqual({ checkoutUrl: `${CHECKOUT_URL}cs_test1` });
@@ -197,7 +195,9 @@ it("starts Checkout that charges at once, with no free trial, on the Account's o
     payment_method_collection: "always",
     client_reference_id: accountId,
     "subscription_data[metadata][account_id]": accountId,
+    "subscription_data[trial_end]": String(FREE_WEEK_ENDS.getTime() / 1000),
     "managed_payments[enabled]": "true",
+    expires_at: String(new Date("2026-11-12T06:00:00Z").getTime() / 1000),
     success_url: `${SITE}/onboarding?checkout=done`,
     cancel_url: `${SITE}/onboarding?checkout=closed&plan=monthly`,
   });
@@ -265,9 +265,20 @@ it("closes an older Checkout before it reads the student's plans, so finishing i
   expect(stripe.invoices).toEqual([]);
 });
 
-it("starts no free week for an email in the used free week list, and its Checkout charges at once", async () => {
-  await onboardedStudent(undefined, undefined, sql`current_date - 300`);
-  expect(await freeWeekRows()).toEqual([]);
+it.each([
+  ["at least 31 minutes on", "2026-11-12T05:50:00Z", "2026-11-12T06:21:00Z"],
+  ["at most 23 hours on, on the day the clocks go back", "2027-11-07T05:30:00Z", "2027-11-08T04:30:00Z"],
+])("closes a Checkout session at the next Chicago midnight, %s", async (_name, now, expires) => {
+  await onboardedStudent();
+  vi.setSystemTime(new Date(now));
+  await openStripeCheckout("weekly");
+
+  expect(stripe.sessions[0].form.get("expires_at")).toBe(String(new Date(expires).getTime() / 1000));
+});
+
+it("starts Checkout with no free week for an email in the used free week list", async () => {
+  await onboardedStudent();
+  await database.owner.execute(sql`insert into used_free_weeks (email_hash, used_on) values (${emailHash("maya@example.test")}, current_date - 300)`);
 
   await openStripeCheckout("weekly");
 
@@ -279,27 +290,24 @@ it("starts no free week for an email in the used free week list, and its Checkou
 });
 
 it("gives no free week while an old used free week row waits for the daily cleanup", async () => {
-  await onboardedStudent(undefined, undefined, sql`current_date - interval '12 months' - interval '1 day'`);
-  expect(await freeWeekRows()).toEqual([]);
+  await onboardedStudent();
+  await database.owner.execute(sql`
+    insert into used_free_weeks (email_hash, used_on) values (${emailHash("maya@example.test")}, current_date - interval '12 months' - interval '1 day')
+  `);
 
   await openStripeCheckout("weekly");
 
   expect(stripe.sessions[0].form.has("subscription_data[trial_end]")).toBe(false);
 });
 
-it("deletes a free week Account with no Stripe step, keeps its used free week row, and gives no second free week after AUTH_SECRET changes", async () => {
-  const { accountId } = await onboardedStudent(undefined, undefined, null);
-  expect(await freeWeekRows()).toHaveLength(1);
+it("still refuses a second free week after AUTH_SECRET changes", async () => {
+  const { accountId } = await onboardedStudent();
   await database.owner.execute(sql`update accounts set deleting_since = now() where id = ${accountId}::uuid`);
-  vi.stubEnv("STRIPE_SECRET_KEY", "");
+  await database.owner.execute(sql`insert into used_free_weeks (email_hash, used_on) values (${emailHash("maya@example.test")}, current_date - 3)`);
   expect(await finishDeletion(accountId, "/account")).toBe("deleted");
-  vi.stubEnv("STRIPE_SECRET_KEY", KEY);
-  expect(await freeWeekRows()).toEqual([]);
-  expect((await database.owner.execute(sql`select email_hash from used_free_weeks`)).rows).toEqual([{ email_hash: emailHash("maya@example.test") }]);
 
   vi.stubEnv("AUTH_SECRET", randomBytes(32).toString("hex"));
-  await onboardedStudent(undefined, undefined, null);
-  expect(await freeWeekRows()).toEqual([]);
+  await onboardedStudent();
   await openStripeCheckout("weekly");
 
   expect(stripe.sessions[0].form.has("subscription_data[trial_end]")).toBe(false);
@@ -409,6 +417,7 @@ it("keeps a lapsed student's old plan that a late retry paid, and shows Starting
 });
 
 it.each([
+  ["in the free week", { stripeStatus: "trialing", freeWeekEndsAt: FREE_WEEK_ENDS, firstChargeSucceeded: false }],
   ["on a paid plan", {}],
   ["retrying a renewal", { stripeStatus: "past_due", renewalFailedAt: new Date("2026-11-10T15:00:00Z") }],
 ] as const)("refuses Checkout for a student %s and starts nothing on Stripe", async (_name, billing) => {
@@ -418,35 +427,6 @@ it.each([
   await expect(openStripeCheckout("weekly")).rejects.toThrow("redirect:/dashboard");
   await expect(onboarding()).rejects.toThrow("redirect:/dashboard");
   expect(stripe.sessions).toEqual([]);
-});
-
-it("refuses Checkout and Plan choice in a free week with no card, and sends onboarding to This week", async () => {
-  await onboardedStudent(undefined, undefined, null);
-
-  await expect(openStripeCheckout("weekly")).rejects.toThrow("redirect:/dashboard");
-  await expect(onboarding()).rejects.toThrow("redirect:/dashboard");
-  await expect(hasPlanStarted()).resolves.toBe(true);
-  expect(stripe.customers).toEqual([]);
-  expect(stripe.sessions).toEqual([]);
-});
-
-it("opens Plan choice in a free week with no card only from its last weekend, where Checkout charges at once and returns to the weekly upload", async () => {
-  await onboardedStudent(undefined, undefined, null);
-  expect(await freeWeekRows()).toEqual([expect.objectContaining({ ends_at: "2026-11-23 06:00:00+00" })]);
-
-  vi.setSystemTime(new Date("2026-11-21T05:59:59Z"));
-  await expect(openStripeCheckout("weekly")).rejects.toThrow("redirect:/dashboard");
-  expect(stripe.sessions).toEqual([]);
-
-  vi.setSystemTime(new Date("2026-11-21T15:00:00Z"));
-  await expect(onboarding()).rejects.toThrow("redirect:/dashboard/upload");
-  await expect(hasPlanStarted()).resolves.toBe(false);
-  await expect(openStripeCheckout("monthly")).resolves.toEqual({ checkoutUrl: `${CHECKOUT_URL}cs_test1` });
-  expect(stripe.sessions[0].form.has("subscription_data[trial_end]")).toBe(false);
-  expect(Object.fromEntries(["success_url", "cancel_url"].map((key) => [key, stripe.sessions[0].form.get(key)]))).toEqual({
-    success_url: `${SITE}/dashboard/upload?checkout=done`,
-    cancel_url: `${SITE}/dashboard/upload?checkout=closed&plan=monthly`,
-  });
 });
 
 it("refuses Checkout for an admin, a visitor with no session, and an Account that has not saved onboarding", async () => {
@@ -483,19 +463,19 @@ it.each([
   expect(await billingRows()).toEqual([]);
 });
 
-it("shows Plan choice as onboarding's last step for an email that used its free week, and builds no weekly schedule until a completed Checkout gives a paid plan", async () => {
+it("shows a new student plan choice as onboarding's last step and builds no weekly schedule until Stripe confirms the plan", async () => {
   const { accountId } = await onboardedStudent();
 
   const page = await onboarding();
   expect(page).toContain("Pick your plan");
   expect(page).toMatch(/data-pinned-bar[^>]*>[^]*By continuing, you agree your plan renews each week until you cancel\.[^]*Add card on Stripe/);
-  expect(page).toContain("Your plan starts today. This email already had a free week.");
-  expect(page).toContain("Wed, Nov 18");
+  expect(page).toContain("Sunday, Nov 22");
+  expect(page).toContain("Mon, Nov 23");
   await expect(DashboardPage({ searchParams: Promise.resolve({}) })).rejects.toThrow("redirect:/onboarding");
   expect(await scheduleRows()).toEqual([]);
   await expect(hasPlanStarted()).resolves.toBe(false);
 
-  await database.writeBillingRecordAsOwner(accountId, { stripeStatus: "active" });
+  await database.writeBillingRecordAsOwner(accountId, { stripeStatus: "trialing", freeWeekEndsAt: FREE_WEEK_ENDS, firstChargeSucceeded: false });
   await expect(hasPlanStarted()).resolves.toBe(true);
   await expect(onboarding({ checkout: "done" })).rejects.toThrow("redirect:/dashboard");
   await DashboardPage({ searchParams: Promise.resolve({}) });
@@ -511,6 +491,7 @@ it("returns from a closed Checkout to plan choice with the last plan picked, and
   expect(page).toContain("You didn’t add a card.");
   expect(page).toContain('checked="" value="monthly"');
   expect(await billingRows()).toEqual([]);
+  expect(await usedFreeWeekRows()).toEqual([]);
   expect(await scheduleRows()).toEqual([]);
 });
 

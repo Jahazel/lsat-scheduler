@@ -197,27 +197,6 @@
       "when": 1793836800000,
       "tag": "0027_test_months",
       "breakpoints": true
-    },
-    {
-      "idx": 28,
-      "version": "7",
-      "when": 1793923200000,
-      "tag": "0028_free_weeks",
-      "breakpoints": true
-    },
-    {
-      "idx": 29,
-      "version": "7",
-      "when": 1794009600000,
-      "tag": "0029_drop_card_first_columns",
-      "breakpoints": true
-    },
-    {
-      "idx": 30,
-      "version": "7",
-      "when": 1794096000000,
-      "tag": "0030_student_joined_from_first_snapshot",
-      "breakpoints": true
     }
   ]
 }

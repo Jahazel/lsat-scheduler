@@ -427,7 +427,7 @@ describe("ScheduleCheckInView", () => {
       });
       const visit = (now: Date, beforeCreate = Promise.resolve()) => loadOrGenerateCurrentWeek({
         ...repositories(beforeCreate), studentId: "student-1", student: mockStudent, studentName: mockStudentName,
-        rules: mockRules, timezone: SCHEDULE_TIMEZONE, now: () => now, plan: { kind: "paid", plan: "weekly" }, billingRecord: null,
+        rules: mockRules, timezone: SCHEDULE_TIMEZONE, now: () => now, plan: { kind: "paid", plan: "weekly" },
       });
       const mondayNight = new Date("2026-09-15T04:59:59.000Z");
       let tuesdayVisitSaved!: () => void;

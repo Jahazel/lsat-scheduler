@@ -94,7 +94,7 @@ function PricingSection() {
             Your <span className="pricing-key">first full week</span> is free
           </p>
           <p className="reveal-item reveal-rise-sm max-w-[400px] text-[17px]/[27px] text-smoke [--reveal-delay:80ms] lg:pl-6">
-            Start with no card. Pick a plan when your free week ends.
+            Pick a plan at the end of setup. You pay nothing until your free week ends. Both plans get the same weekly schedule.
           </p>
         </div>
         <div className="grid gap-3 md:grid-cols-2 md:gap-0">
@@ -126,6 +126,7 @@ function bothPlans() {
 }
 
 function QuestionsSection() {
+  const plans = bothPlans();
   return (
     <RevealSection threshold={0.2} aria-labelledby="questions-title" className="flex w-full flex-col items-center">
       <SectionLabel id="questions-title" number="04">FAQ</SectionLabel>
@@ -160,8 +161,8 @@ function QuestionsSection() {
               answer: "7Sage today, with more sites coming soon! DrillMap is independent and simply reads the analytics 7Sage already shows you.",
             },
             { question: "Can I cancel?", answer: "Any time. You keep access until your paid week or month ends. No refunds for any unused time." },
-            { question: "Do I need a card to start?", answer: "No. You add a card only when your free week ends and you want your next weekly schedule." },
-            { question: "What happens after the free week?", answer: "Nothing starts on its own. Pick Weekly or Monthly to get your next weekly schedule. Without a plan, you can still read your past weeks." },
+            { question: "Do I need a card to start?", answer: "Yes. You add a card when you pick a plan at the end of setup. You pay nothing until your free week ends, and you can cancel any time before then." },
+            { question: "What happens after the free week?", answer: `The plan you picked starts on its own: ${plans}. Your weekly schedules keep coming. Cancel before the free week ends and you pay nothing.` },
             {
               question: "Is the plan made by AI?",
               answer: "No. Fixed rules built from the tutor's coaching method make the plan. AI only reads your screenshots, and you check what it read.",
@@ -204,7 +205,7 @@ function ClosingSection() {
           </div>
         </div>
         <Signpost icon={<PriceTagIcon />} title="See what you'll pay" href="#pricing" link="Pricing" className="[--reveal-delay:80ms]">
-          {bothPlans()}. Pick one when your free week ends.
+          {bothPlans()}. Pick one at the end of setup.
         </Signpost>
         <Signpost icon={<RepeatIcon />} title="See how it works" href="#how-it-works" link="How it works" className="[--reveal-delay:140ms]">
           Four steps. The last one repeats every weekend.
