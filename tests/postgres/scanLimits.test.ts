@@ -3,7 +3,7 @@ import { afterAll, beforeEach, expect, it, vi } from "vitest";
 import { setUpAppTestDatabase } from "./appTestDatabase";
 import { png, screenshotRequest } from "../../src/lib/screenshotFixtures/files";
 import { getPostgresDatabase } from "../../src/lib/postgres";
-import { actionCounters, freeWeeks, runningScans } from "../../src/lib/postgresSchema";
+import { actionCounters, runningScans } from "../../src/lib/postgresSchema";
 import { freeScanPlace, takeScanPlace, type ScanPlace, type ScanRefusal } from "../../src/lib/scanPlaces";
 
 const request = vi.hoisted(() => ({ accountId: "student-a", extractor: vi.fn() }));
@@ -24,7 +24,7 @@ beforeEach(async () => {
   vi.unstubAllEnvs();
   request.accountId = "student-a";
   request.extractor.mockClear();
-  await database.owner.execute(sql`truncate accounts, action_counters, running_scans, scan_spending, used_free_weeks cascade`);
+  await database.owner.execute(sql`truncate accounts, action_counters, running_scans, scan_spending cascade`);
 });
 afterAll(() => {
   vi.useRealTimers();
@@ -187,17 +187,14 @@ async function signedInStudent(email: string, { onboarded = true } = {}) {
 }
 
 it.each([
-  ["with no plan", null, null],
-  ["whose free week ended with no plan", null, new Date("2026-10-19T05:00:00Z")],
-  ["lapsed after its last renewal retry", { stripeStatus: "unpaid", paidPeriodEndsAt: new Date("2026-10-19T05:00:00Z") }, null],
-  ["lapsed after a renewal failed for 7 days", { stripeStatus: "past_due", renewalFailedAt: new Date("2026-10-17T15:00:00Z") }, null],
-] as const)("refuses a student %s on both scan routes before any scan, counting nothing", async (_name, billing, freeWeekEnded) => {
+  ["with no plan", null],
+  ["lapsed after a failed first charge", { stripeStatus: "past_due", freeWeekEndsAt: new Date("2026-10-19T05:00:00Z"), firstChargeSucceeded: false }],
+  ["lapsed after a renewal failed for 7 days", { stripeStatus: "past_due", renewalFailedAt: new Date("2026-10-17T15:00:00Z") }],
+] as const)("refuses a student %s on both scan routes before any scan, counting nothing", async (_name, billing) => {
   vi.stubEnv("SCREENSHOT_EXTRACTOR", "fake");
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-10-24T15:00:00Z"));
   const accountId = await signedInStudent("refused@example.test");
-  if (freeWeekEnded) await database.owner.update(freeWeeks).set({ endsAt: freeWeekEnded });
-  else await database.owner.delete(freeWeeks);
   if (billing) await database.writeBillingRecordAsOwner(accountId, billing);
 
   for (const response of await scanBothRoutes()) {
@@ -213,29 +210,14 @@ it("lets a student in the free week or retrying scan on both routes", async () =
   vi.stubEnv("SCREENSHOT_EXTRACTOR", "fake");
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-10-24T15:00:00Z"));
-  await signedInStudent("free@example.test");
+  const free = await signedInStudent("free@example.test");
+  await database.writeBillingRecordAsOwner(free, { stripeStatus: "trialing", freeWeekEndsAt: new Date("2026-10-26T05:00:00Z"), firstChargeSucceeded: false });
   for (const response of await scanBothRoutes()) expect(response.status).toBe(200);
 
   const retrying = await signedInStudent("retrying@example.test");
   await database.writeBillingRecordAsOwner(retrying, { stripeStatus: "past_due", renewalFailedAt: new Date("2026-10-20T15:00:00Z") });
   for (const response of await scanBothRoutes()) expect(response.status).toBe(200);
   expect(request.extractor).toHaveBeenCalledTimes(2);
-});
-
-it("lets a student in a free week with no card scan for a week before its end, and refuses both routes from its last weekend", async () => {
-  vi.stubEnv("SCREENSHOT_EXTRACTOR", "fake");
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(new Date("2026-10-24T04:59:59Z"));
-  await signedInStudent("last-weekend@example.test");
-  await database.owner.update(freeWeeks).set({ endsAt: new Date("2026-10-26T05:00:00Z") });
-  for (const response of await scanBothRoutes()) expect(response.status).toBe(200);
-
-  vi.setSystemTime(new Date("2026-10-24T05:00:00Z"));
-  for (const response of await scanBothRoutes()) {
-    expect(response.status).toBe(402);
-    expect(await response.json()).toEqual({ error: "Pick a plan to get new weekly schedules." });
-  }
-  expect(request.extractor).toHaveBeenCalledOnce();
 });
 
 it("lets onboarding's analytics scan run before plan choice, while the Account has no student yet", async () => {

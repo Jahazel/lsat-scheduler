@@ -140,7 +140,7 @@ export function WeekReveal({
   );
 }
 
-export function RevealAction({ opensThisWeek, area }: { opensThisWeek: boolean; area: RefObject<HTMLElement | null> }) {
+export function RevealAction({ admin, area }: { admin: boolean; area: RefObject<HTMLElement | null> }) {
   const router = useRouter();
   const [leaving, startLeaving] = useTransition();
   const slid = useRef(false);
@@ -152,19 +152,19 @@ export function RevealAction({ opensThisWeek, area }: { opensThisWeek: boolean; 
   }, [leaving, area]);
 
   function leave() {
-    if (!opensThisWeek) {
+    if (!admin) {
       slid.current = true;
       slideOutForServer(area.current!, STEP_SLIDE);
     }
     startLeaving(() => {
-      if (opensThisWeek) router.push("/dashboard");
+      if (admin) router.push("/dashboard");
       router.refresh();
     });
   }
 
   return (
     <Button waiting={leaving} onClick={leave} className="w-full">
-      {opensThisWeek ? "Go to This week" : "Choose your plan"}
+      {admin ? "Go to This week" : "Choose your plan"}
     </Button>
   );
 }

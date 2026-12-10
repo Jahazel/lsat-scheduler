@@ -162,7 +162,7 @@ it("an Admin reads a student's Weekly schedule and profile without saving a sche
 const day = 24 * 60 * 60 * 1000;
 const planStatusCases = [
   ["No plan", null],
-  ["Free week", { freeWeekEndsAt: new Date(Date.parse("2026-10-12T16:00:00Z") + 5 * day) }],
+  ["Free week", { stripeStatus: "trialing", firstChargeSucceeded: false, freeWeekEndsAt: new Date(Date.parse("2026-10-12T16:00:00Z") + 5 * day) }],
   ["Paid", { stripeStatus: "active", paidPeriodEndsAt: new Date(Date.parse("2026-10-12T16:00:00Z") + 5 * day) }],
   ["Retrying", { stripeStatus: "past_due", renewalFailedAt: new Date(Date.parse("2026-10-12T16:00:00Z") - 2 * day) }],
   ["Lapsed", { stripeStatus: "canceled", paidPeriodEndsAt: new Date(Date.parse("2026-10-12T16:00:00Z") - day) }],
@@ -173,13 +173,9 @@ function planStatusOf(markup: string, name: string) {
   return planStatusCases.map(([label]) => label).find((label) => row?.includes(`>${label}</span>`));
 }
 
-type Billing = Parameters<typeof database.writeBillingRecordAsOwner>[1] | { freeWeekEndsAt: Date };
-
-async function replaceBillingRecord(accountId: string, billing: Billing | null) {
+async function replaceBillingRecord(accountId: string, billing: Parameters<typeof database.writeBillingRecordAsOwner>[1] | null) {
   await database.owner.execute(sql`delete from billing_records where account_id = ${accountId}`);
-  if (billing && "freeWeekEndsAt" in billing) {
-    await database.owner.execute(sql`insert into free_weeks (account_id, ends_at) values (${accountId}, ${billing.freeWeekEndsAt})`);
-  } else if (billing) await database.writeBillingRecordAsOwner(accountId, billing);
+  if (billing) await database.writeBillingRecordAsOwner(accountId, billing);
 }
 
 it.each(planStatusCases)("both Admin student pages show the plan status %s", async (label, billing) => {
@@ -190,6 +186,25 @@ it.each(planStatusCases)("both Admin student pages show the plan status %s", asy
   const list = await studentsPage();
   expect(planStatusOf(list, "Sam")).toBe(label);
   expect(renderToStaticMarkup(await studentPage(saved.id))).toMatch(new RegExp(`aria-label="Student".*?>${label}</span>.*?>Read only<`));
+});
+
+it("the Admin student page hides a held weekly schedule until the first charge succeeds", async () => {
+  const sam = await student("Sam");
+  await approve(sam.saved.id);
+  signIn(sam.account);
+  await dashboard();
+  await replaceBillingRecord(sam.account.id, {
+    stripeStatus: "trialing", firstChargeSucceeded: false, freeWeekEndsAt: new Date("2026-10-12T05:00:00Z"),
+  });
+  const admin = await student("Admin", "admin");
+  signIn(admin.account);
+
+  const held = renderToStaticMarkup(await studentPage(sam.saved.id));
+  expect(held).not.toContain("Week of October 12");
+  expect(held).toContain("This student&#x27;s weekly schedule for this week is held.");
+
+  await database.owner.execute(sql`update billing_records set first_charge_succeeded = true, stripe_status = 'active'`);
+  expect(renderToStaticMarkup(await studentPage(sam.saved.id))).toContain("Week of October 12");
 });
 
 it("the Admin student page reads its facts from the student's saved records", async () => {

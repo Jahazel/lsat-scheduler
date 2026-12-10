@@ -1,14 +1,21 @@
+import { redirect } from "next/navigation";
 import { PageArrival } from "@/components/PagePlaceholder";
-import { dateInScheduleTimezone } from "@/lib/adminTestWorkspace";
-import { enterStudentPage } from "@/lib/studentEntry";
-import { findOfficialAttempts } from "@/lib/studentRepository";
+import { auth } from "@/auth";
+import { loadChosenPlan } from "@/lib/billingRepository";
+import { studentSideToday } from "@/lib/studentClock";
+import { findOfficialAttempts, findStudentByAccountId } from "@/lib/studentRepository";
 import { upcomingTestMonths } from "@/lib/testMonthRepository";
 import { saveStudySettings } from "./actions";
 import { StudySettingsForm } from "./StudySettingsForm";
 
 export default async function StudySettingsPage() {
-  const { session: { user }, student, clock } = await enterStudentPage({ noPlan: "onboarding" });
-  const today = dateInScheduleTimezone(clock.now);
+  const session = await auth();
+  if (!session?.user) redirect("/login");
+
+  const student = await findStudentByAccountId(session.user.id);
+  if (!student) redirect("/onboarding");
+  await loadChosenPlan(session.user.id);
+  const today = await studentSideToday(session.user);
 
   return (
     <div className="min-h-screen bg-vellum">
@@ -21,7 +28,7 @@ export default async function StudySettingsPage() {
           accommodationMultiplier: student.accommodationMultiplier,
           dailyCapacityMinutes: student.dailyCapacityMinutes,
           preferredPracticeTestDay: student.preferredPracticeTestDay,
-          officialAttempts: await findOfficialAttempts(user.id),
+          officialAttempts: await findOfficialAttempts(session.user.id),
         }}
         today={today}
         goalTestDateOptions={await upcomingTestMonths(today)}

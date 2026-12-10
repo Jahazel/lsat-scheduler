@@ -2,7 +2,8 @@ import { postgresActivityCheckIns } from "./activityCheckInRepository";
 import { listApprovedAnalyticsSnapshots, listStudentIdsWithApprovedAnalytics } from "./analyticsSnapshotRepository";
 import { loadAccountPlan, loadAccountPlans } from "./billingRepository";
 import { currentWeekInTimezone } from "./currentWeeklySchedule";
-import { planTag } from "./planStatus";
+import { studentsWhoseWeekIsHeld } from "./heldWeek";
+import { isHeldWeek } from "./planStatus";
 import { loadPastWeeks } from "./pastWeeks";
 import { loadReadOnlyCurrentWeek } from "./readOnlyCurrentWeekSchedule";
 import { SCHEDULE_TIMEZONE } from "./scheduleTimezone";
@@ -21,23 +22,25 @@ export async function loadStudentView(id: string, now: Date, requestedPastWeek?:
   if (!record) return null;
   const thisWeekStart = currentWeekInTimezone(now, SCHEDULE_TIMEZONE);
   const [plan, snapshots, practiceTests] = await Promise.all([
-    loadAccountPlan(record.userId, now),
+    loadAccountPlan(record.userId),
     listApprovedAnalyticsSnapshots(record.id),
     listPracticeTestsByWeek(record.id),
   ]);
+  const isHeld = (weekStartDate: string) => isHeldWeek(plan.record, weekStartDate);
   const [pastWeeks, thisWeek] = await Promise.all([
-    loadPastWeeks({ studentId: record.id, thisWeekStart, requestedWeek: requestedPastWeek }),
+    loadPastWeeks({ studentId: record.id, isHeld, thisWeekStart, requestedWeek: requestedPastWeek }),
     loadReadOnlyCurrentWeek({
       ...postgresCurrentWeekRepositories,
       activityCheckIns: postgresActivityCheckIns,
       studentId: record.id,
+      isHeld,
       timezone: SCHEDULE_TIMEZONE,
       now: () => now,
     }),
   ]);
   return {
     student: { ...record, weeklyMinutes: weeklyMinutes(record.dailyCapacityMinutes) },
-    plan: planTag(plan.status),
+    plan: plan.status.kind,
     needsAnalytics: snapshots.length === 0,
     thisWeek,
     pastWeeks,
@@ -55,16 +58,19 @@ export async function listStudentRows(now: Date): Promise<StudentRow[]> {
   ]);
   const analytics = new Set(withAnalytics);
   const thisWeek = new Set(withThisWeek);
-  const plans = await loadAccountPlans(students.map((student) => student.userId), now);
+  const [plans, held] = await Promise.all([
+    loadAccountPlans(students.map((student) => student.userId)),
+    studentsWhoseWeekIsHeld(students.filter((student) => thisWeek.has(student.id)).map((student) => student.id), week),
+  ]);
   return students.map((student) => {
     const plan = plans.get(student.userId);
     return {
       id: student.id,
       name: student.name,
       email: student.email,
-      plan: plan ? planTag(plan.status) : { kind: "no_plan" },
+      plan: plan?.status.kind ?? "no_plan",
       needsAnalytics: !analytics.has(student.id),
-      thisWeek: thisWeek.has(student.id) ? "ready" : "none",
+      thisWeek: !thisWeek.has(student.id) ? "none" : held.has(student.id) ? "held" : "ready",
       weeklyMinutes: weeklyMinutes(student.dailyCapacityMinutes),
       goalTestDate: student.goalTestDate,
       joinedAt: student.joinedAt,

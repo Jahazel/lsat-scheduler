@@ -75,11 +75,6 @@ node --env-file=.env.local --import tsx scripts/migrate-postgres.mts
 DATABASE_URL="postgresql://$(whoami)@127.0.0.1:5432/drillmap" npm run test:postgres
 ```
 
-Run `node --import tsx scripts/<name>.mts` from the repository root. tsx
-reads `tsconfig.json` there, whose `paths` entry maps `server-only` to its
-empty file. From another directory, a script that loads `src/lib/postgres.ts`
-throws the misleading `server-only` "Client Component" error.
-
 Stop the service with `brew services stop postgresql@17`. Start it again
 with `brew services start postgresql@17`. The service also starts at login.
 Keep the old MongoDB data until a separate cleanup task authorizes deletion.
@@ -214,9 +209,9 @@ updates, and deletes pending signups and reset tokens. Only the owner may give t
 Account, or change its Google ID. It reads, inserts, and updates billing records, but
 cannot delete them; a code test keeps the Stripe message receiver their only writer. It
 reads and inserts handled Stripe message IDs and runs `prune_stripe_messages()`, which the
-daily cleanup calls to drop IDs older than 30 days. It reads and inserts free weeks and used free week
-rows, so a profile save can start a free week once per email; a free week goes when its Account is
-deleted. It runs `prune_used_free_weeks()`, which the daily cleanup calls to drop rows
+daily cleanup calls to drop IDs older than 30 days. It reads and inserts used free week
+rows, so plan choice can check for an earlier free week and the Stripe message receiver can
+add one, and runs `prune_used_free_weeks()`, which the daily cleanup calls to drop rows
 older than 12 months. It reads, adds, and deletes test months, so an Admin can keep the Test dates list, but
 cannot update them. It adds deletion list rows but cannot read them; it can only
 run `is_on_deletion_list(uuid)`, which tells the Stripe message receiver whether one Account

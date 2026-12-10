@@ -2,12 +2,15 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { auth } from "@/auth";
 import { SnapshotApprovalError, SnapshotSaveLimitReached } from "@/lib/analyticsSnapshots";
-import { PLAN_REFUSAL } from "@/lib/planStatus";
+import { loadAccountPlan } from "@/lib/billingRepository";
+import { mayStartWeeklyUpload, PLAN_REFUSAL } from "@/lib/planStatus";
 import { AdminAccessRequired, requireCurrentAdmin } from "@/lib/requireAdmin";
 import { answerAction, recordSecurityEvent } from "@/lib/securityLog";
 import { readScanningOff } from "@/lib/scanSpending";
-import { enterStudentRequest } from "@/lib/studentEntry";
+import { studentSideClock } from "@/lib/studentClock";
+import { findStudentByAccountId } from "@/lib/studentRepository";
 import { listWeeklySchedulesForStudent } from "@/lib/weeklyScheduleRepository";
 import { prepareWeeklyUpload, usesAdminSample } from "@/lib/weeklyUpload";
 import { approveWeeklyUpload } from "@/lib/weeklyUploadRepository";
@@ -17,8 +20,8 @@ export type WeeklyUploadConfirmResult = { error: string } | { signedOut: true };
 
 export async function confirmWeeklyUpload(input: unknown): Promise<Answer<WeeklyUploadConfirmResult>> {
   return answerAction("/dashboard/upload", async () => {
-    const entry = await enterStudentRequest();
-    if (!entry) return { signedOut: true };
+    const session = await auth();
+    if (!session?.user?.id) return { signedOut: true };
 
     const allowAdminSample = usesAdminSample(input);
     if (allowAdminSample) {
@@ -30,20 +33,21 @@ export async function confirmWeeklyUpload(input: unknown): Promise<Answer<Weekly
       }
     }
 
-    const { student, clock, accountId } = entry;
+    const student = await findStudentByAccountId(session.user.id);
     if (!student) redirect("/onboarding");
-    if (!(await entry.mayStartUpload())) return { error: PLAN_REFUSAL };
+    if (!mayStartWeeklyUpload((await loadAccountPlan(session.user.id)).status)) return { error: PLAN_REFUSAL };
 
+    const clock = await studentSideClock(session.user);
     const [schedules, scanningOff] = await Promise.all([listWeeklySchedulesForStudent(student.id), readScanningOff(clock.real)]);
     try {
       await approveWeeklyUpload(
         student.id,
         prepareWeeklyUpload(input, { clock, schedules, allowAdminSample, scanningOff }),
-        { accountId, realNow: clock.real },
+        { accountId: session.user.id, realNow: clock.real },
       );
     } catch (error) {
       if (error instanceof SnapshotSaveLimitReached) {
-        await recordSecurityEvent({ event: "limit_refused", result: "analyticsSnapshotSave", route: "/dashboard/upload", who: { account: accountId } });
+        await recordSecurityEvent({ event: "limit_refused", result: "analyticsSnapshotSave", route: "/dashboard/upload", who: { account: session.user.id } });
       }
       if (error instanceof SnapshotApprovalError) return { error: error.message };
       throw error;

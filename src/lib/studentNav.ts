@@ -1,7 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 import { getPostgresDatabase } from "@/lib/postgres";
 import { analyticsSnapshots } from "@/lib/postgresSchema";
-import type { PersistedStudent } from "@/lib/studentRepository";
+import { findStudentByAccountId } from "@/lib/studentRepository";
 import { approvedForWeek, currentWeekInTimezone, uploadWeekOf } from "@/lib/currentWeeklySchedule";
 import { SCHEDULE_TIMEZONE } from "@/lib/scheduleTimezone";
 import { testCountdown, testCountdownLabel } from "@/lib/testCountdown";
@@ -25,10 +25,9 @@ export function initialsFor(name: string | null | undefined, email: string | nul
   return (graphemes(email ?? "")[0] ?? "?").toUpperCase();
 }
 
-export async function loadStudentNavState(
-  student: Pick<PersistedStudent, "id" | "goalTestDate"> | null,
-  now = new Date(),
-): Promise<StudentNavState | null> {
+/** Returns null when the Account has no student record. */
+export async function loadStudentNavState(userId: string, now = new Date()): Promise<StudentNavState | null> {
+  const student = await findStudentByAccountId(userId);
   if (!student) return null;
 
   const countdown = testCountdown(student.goalTestDate, now, SCHEDULE_TIMEZONE);

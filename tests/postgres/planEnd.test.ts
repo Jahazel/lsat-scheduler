@@ -73,7 +73,7 @@ async function student(email: string) {
   return account;
 }
 
-async function studentWithPlan(email: string, status = "active") {
+async function studentWithPlan(email: string, status = "trialing") {
   const account = await student(email);
   const customer = `cus_${email.split("@")[0]}`;
   await database.writeBillingRecordAsOwner(account.id, {
@@ -145,7 +145,7 @@ it("a Stripe failure stops the deletion with the planned refusal, and the daily 
 
   expect(await deleteConfirmed()).toEqual({ goTo: "/login?notice=DeletionWillFinish&signedOut=1" });
 
-  expect(stripe.subscriptions.get("sub_maya")?.status).toBe("active");
+  expect(stripe.subscriptions.get("sub_maya")?.status).toBe("trialing");
   expect(await accountRows()).toEqual([
     { email: "maya@example.test", role: "student", deleting: true, stripe_subscription_id: "sub_maya" },
   ]);

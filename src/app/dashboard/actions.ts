@@ -1,14 +1,17 @@
 "use server";
 
+import { studentSideNow } from "@/lib/studentClock";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { auth } from "@/auth";
 import { postgresActivityCheckIns } from "@/lib/activityCheckInRepository";
 import { currentWeekInTimezone, scheduleActivityId } from "@/lib/currentWeeklySchedule";
 import { DAY_ORDER } from "@/lib/engine";
 import { SCHEDULE_TIMEZONE } from "@/lib/scheduleTimezone";
-import { enterStudentRequest } from "@/lib/studentEntry";
+import { findStudentByAccountId } from "@/lib/studentRepository";
 import { findWeeklyScheduleForStudent } from "@/lib/weeklyScheduleRepository";
 import { answerAction } from "@/lib/securityLog";
+import { isWeekHeld } from "@/lib/heldWeek";
 import type { ActivityCheckIn } from "@/lib/types";
 import type { Answer } from "@/lib/unexpectedFailure";
 
@@ -21,14 +24,17 @@ const CheckInInput = z.object({
 export async function saveActivityCheckIn(input: z.input<typeof CheckInInput>): Promise<Answer<ActivityCheckIn>> {
   return answerAction("/dashboard", async () => {
     const parsed = CheckInInput.parse(input);
-    const entry = await enterStudentRequest();
-    if (!entry) throw new Error("Not authenticated");
+    const session = await auth();
+    if (!session?.user) throw new Error("Not authenticated");
 
-    const { student } = entry;
+    const student = await findStudentByAccountId(session.user.id);
     if (!student) throw new Error("Student record not found");
     const schedule = await findWeeklyScheduleForStudent(student.id, parsed.scheduleId);
     if (!schedule) throw new Error("Weekly schedule not found");
-    const now = entry.clock.now;
+    if (await isWeekHeld(student.id, schedule.weekStartDate)) {
+      throw new Error("A held weekly schedule's check-ins wait for the first charge");
+    }
+    const now = await studentSideNow(session.user);
     if (schedule.weekStartDate !== currentWeekInTimezone(now, SCHEDULE_TIMEZONE)) {
       throw new Error("Only this week's check-ins can change");
     }

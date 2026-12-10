@@ -158,15 +158,12 @@ export const billingRecords = pgTable("billing_records", {
   stripeSubscriptionId: text("stripe_subscription_id").notNull().unique(),
   plan: text("plan", { enum: ["weekly", "monthly"] }).notNull(),
   stripeStatus: text("stripe_status", { enum: STRIPE_STATUSES }).notNull(),
+  freeWeekEndsAt: timestamp("free_week_ends_at", { withTimezone: true }),
   paidPeriodEndsAt: timestamp("paid_period_ends_at", { withTimezone: true }),
+  firstChargeSucceeded: boolean("first_charge_succeeded").notNull().default(false),
   renewalFailedAt: timestamp("renewal_failed_at", { withTimezone: true }),
   cancelAtPeriodEnd: boolean("cancel_at_period_end").notNull().default(false),
   cancellationReason: text("cancellation_reason", { enum: ["cancellation_requested", "payment_failed", "payment_disputed"] }),
-});
-
-export const freeWeeks = pgTable("free_weeks", {
-  accountId: uuid("account_id").primaryKey().references(() => accounts.id, { onDelete: "cascade" }),
-  endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
 });
 
 export const usedFreeWeeks = pgTable("used_free_weeks", {

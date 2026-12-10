@@ -47,8 +47,8 @@ export default function PlanChoice({ place, offer, cameBackWithoutCard, initialP
         aside={(
           <StripePreview
             name={picked.name}
-            headline={`${picked.price} today`}
-            then={`Then ${picked.price} ${picked.per} starting ${offer.renews[plan]}`}
+            headline={freeWeek ? `Free until ${freeWeek.endsShort}` : `${picked.price} today`}
+            then={`Then ${picked.price} ${picked.per} starting ${freeWeek ? freeWeek.firstChargeShort : offer.renews[plan]}`}
             changesWith={plan}
             lapsed={lapsed}
           />
@@ -73,10 +73,10 @@ export default function PlanChoice({ place, offer, cameBackWithoutCard, initialP
           <div className="flex flex-col gap-2">
             <h1 className="text-h3 font-semibold text-ink">{lapsed ? "Pick a plan" : "Pick your plan"}</h1>
             <p className="text-body text-smoke">
-              {freeWeek ? (
-                <>Your free week ends <span className="whitespace-nowrap">{freeWeek.endsLong}</span>. You pay today, and your weekly upload opens right after.</>
-              ) : lapsed ? (
+              {lapsed ? (
                 "Your weekly schedules are paused. A new plan starts today, and your weekly upload opens right after."
+              ) : freeWeek ? (
+                <>Your free week runs until <span className="whitespace-nowrap">{freeWeek.endsLong}</span>. You pay nothing before then.</>
               ) : (
                 "Your plan starts today. This email already had a free week."
               )}
@@ -84,8 +84,22 @@ export default function PlanChoice({ place, offer, cameBackWithoutCard, initialP
           </div>
           <PlanCards offer={offer} plan={plan} onPick={setPlan} />
           <dl className="flex flex-col border-y border-vellum-line text-small">
-            <FactRow term="Today" value={<NoWrap>{picked.price}</NoWrap>} changesWith={plan} />
-            <FactRow term="Renews" value={<NoWrap>{offer.renews[plan]}</NoWrap>} changesWith={plan} />
+            {freeWeek ? (
+              <>
+                <FactRow term="Today" value="$0" />
+                <FactRow term="Free week ends" value={<NoWrap>{freeWeek.endsShort}</NoWrap>} />
+                <FactRow
+                  term="First charge"
+                  value={<><NoWrap>{freeWeek.firstChargeShort}</NoWrap> · <NoWrap>{picked.price}</NoWrap></>}
+                  changesWith={plan}
+                />
+              </>
+            ) : (
+              <>
+                <FactRow term="Today" value={<NoWrap>{picked.price}</NoWrap>} changesWith={plan} />
+                <FactRow term="Renews" value={<NoWrap>{offer.renews[plan]}</NoWrap>} changesWith={plan} />
+              </>
+            )}
           </dl>
           <div className={cx("flex flex-col text-small text-smoke", lapsed ? "gap-4" : "gap-2")}>
             <p>Plus any sales tax. Stripe shows the total before you pay.</p>

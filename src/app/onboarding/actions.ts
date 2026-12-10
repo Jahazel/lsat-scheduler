@@ -1,12 +1,15 @@
 "use server";
 
 import { dateInScheduleTimezone } from "@/lib/adminTestWorkspace";
-import { enterStudentRequest } from "@/lib/studentEntry";
+import { studentSideClock } from "@/lib/studentClock";
 import { redirect } from "next/navigation";
-import { createStudent } from "@/lib/studentRepository";
+import { auth } from "@/auth";
+import { createStudent, findStudentByAccountId } from "@/lib/studentRepository";
 import { SnapshotApprovalError, SnapshotSaveLimitReached, snapshotWeekOptions, prepareApprovedSnapshot, summarizeApprovedRows, type SnapshotApprovalMetadata } from "@/lib/analyticsSnapshots";
 import { answerAction, recordSecurityEvent } from "@/lib/securityLog";
+import { loadAccountPlan } from "@/lib/billingRepository";
 import { isPlanName, PLAN_CHOICE_PATHS } from "@/lib/planChoice";
+import { mayStartWeeklyUpload } from "@/lib/planStatus";
 import { startCheckout } from "@/lib/stripeCheckout";
 import { parseOfficialAttempts, parseStudentProfile, type OfficialAttempt, type StudentProfileInput } from "@/lib/studentProfile";
 import { listTestMonths } from "@/lib/testMonthRepository";
@@ -21,18 +24,19 @@ export async function createStudentProfile(
   }
 ): Promise<Answer<{ error: string } | void>> {
   return answerAction("/onboarding", async () => {
-    const entry = await enterStudentRequest();
-    if (!entry) {
+    const session = await auth();
+    if (!session?.user?.id) {
       throw new Error("Not authenticated");
     }
 
     const { officialAttempts, analyticsRows, analyticsApproval, ...profile } = input;
-    const { clock, accountId } = entry;
+    const clock = await studentSideClock(session.user);
     const today = dateInScheduleTimezone(clock.now);
     const studentFields = parseStudentProfile(profile, today, await listTestMonths());
     const attempts = parseOfficialAttempts(officialAttempts, today);
 
-    if (entry.student) {
+    const existing = await findStudentByAccountId(session.user.id);
+    if (existing) {
       redirect("/dashboard");
     }
 
@@ -42,14 +46,13 @@ export async function createStudentProfile(
         analyticsRows.length > 0 && analyticsApproval
           ? prepareApprovedSnapshot({ ...summarizeApprovedRows(analyticsRows), ...analyticsApproval }, clock.now, clock.real, snapshotWeekOptions(clock))
           : null;
-      student = await createStudent(accountId, studentFields, {
+      student = await createStudent(session.user.id, studentFields, {
         snapshot: approvedSnapshot && { values: approvedSnapshot, realNow: clock.real },
         officialAttempts: attempts,
-        realNow: clock.real,
       });
     } catch (error) {
       if (error instanceof SnapshotSaveLimitReached) {
-        await recordSecurityEvent({ event: "limit_refused", result: "analyticsSnapshotSave", route: "/onboarding", who: { account: accountId } });
+        await recordSecurityEvent({ event: "limit_refused", result: "analyticsSnapshotSave", route: "/onboarding", who: { account: session.user.id } });
       }
       if (error instanceof SnapshotApprovalError) return { error: error.message };
       throw error;
@@ -60,11 +63,11 @@ export async function createStudentProfile(
 
 export async function openStripeCheckout(plan: unknown): Promise<Answer<{ checkoutUrl: string }>> {
   return answerAction("/onboarding", async () => {
-    const entry = await enterStudentRequest();
-    if (!entry) redirect("/login");
+    const session = await auth();
+    if (!session?.user?.id) redirect("/login");
     if (!isPlanName(plan)) throw new Error("Unknown plan");
-    if (!entry.student) redirect("/onboarding");
-    const start = await startCheckout(entry.accountId, plan, new Date());
+    if (!(await findStudentByAccountId(session.user.id))) redirect("/onboarding");
+    const start = await startCheckout(session.user.id, plan, new Date());
     if (start.kind === "refused") redirect("/dashboard");
     if (start.kind === "starting") redirect(`${PLAN_CHOICE_PATHS[start.place]}?checkout=done`);
     return { checkoutUrl: start.url };
@@ -73,8 +76,8 @@ export async function openStripeCheckout(plan: unknown): Promise<Answer<{ checko
 
 export async function hasPlanStarted(): Promise<Answer<boolean>> {
   return answerAction("/onboarding", async () => {
-    const entry = await enterStudentRequest();
-    if (!entry) redirect("/login");
-    return entry.mayStartUpload();
+    const session = await auth();
+    if (!session?.user?.id) redirect("/login");
+    return mayStartWeeklyUpload((await loadAccountPlan(session.user.id)).status);
   });
 }
