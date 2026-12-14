@@ -96,7 +96,7 @@ export const subscriptionSchema = z.object({
     status_transitions: z.object({ finalized_at: seconds.nullable() }),
   }).nullable(),
 });
-export type Subscription = z.infer<typeof subscriptionSchema>;
+type Subscription = z.infer<typeof subscriptionSchema>;
 
 const paidInvoicesSchema = z.object({ data: z.array(z.object({ amount_paid: z.number() })) });
 
