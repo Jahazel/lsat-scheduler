@@ -14,7 +14,7 @@ Stripe never runs locally. `local.mjs plan` stands in for its webhook: each chan
 | Stripe ended the plan after failed payments | `plan <email> renewal-failed --days-ago 2`, then `plan <email> cancelled-by-stripe` | Lapsed. Progress's `Your plan` note: `Your payment didn't go through.` |
 | Free week cancelled | `plan <email> end`, `plan <email> start`, then `plan <email> cancel` | Account: `Cancelled`. On the last weekend, the free-week note ends `You won't be charged.` |
 
-Each change refuses a plan that Stripe could not send it for, and names the change to run first. `renewal-failed` needs a paid plan that renews, `unpaid` needs a retrying plan, and `cancelled-by-stripe` needs a cancelled, retrying, or unpaid plan. To move a failure time, seed a new student. A run seeded before the fixture Stripe IDs lost their hyphens refuses these changes; launch a new run.
+Each change refuses a plan that Stripe could not send it for, and says what the plan needs. `renewal-failed` needs a paid plan that renews and is not cancelled. `unpaid` needs a retrying plan. `cancel` needs a free week, paid, or retrying plan that is not cancelled yet. `cancelled-by-stripe` needs a cancelled or retrying plan, and an end no earlier than the failed renewal. To move a failure time, seed a new student. A run seeded before the fixture Stripe IDs lost their hyphens refuses these changes; launch a new run.
 
 Progress shows the `Your plan` note for a lapsed plan. This week shows it, and the retrying note with `Update card`, only above a saved weekly schedule: confirm an upload through [This week](weekly-schedule.md) before the plan change. The Admin student list shows the `Retrying` and `Lapsed` badges; a cancelled plan keeps `Paid` or `Free week` until it ends.
 

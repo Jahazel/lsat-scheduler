@@ -411,7 +411,8 @@ if (command === "plan" && !["start", "end"].includes(extra[1])) {
       "renewal-failed": [record.stripeStatus === "active" && record.firstChargeSucceeded && !record.cancelAtPeriodEnd, "a paid plan that renews, such as a newly seeded student's"],
       unpaid: [record.stripeStatus === "past_due" && record.renewalFailedAt !== null, "a retrying plan: run renewal-failed first"],
       cancel: [["trialing", "active", "past_due"].includes(record.stripeStatus) && !record.cancelAtPeriodEnd, "a free week, paid, or retrying plan that is not cancelled yet"],
-      "cancelled-by-stripe": [record.stripeStatus !== "canceled" && (record.cancelAtPeriodEnd || ["past_due", "unpaid"].includes(record.stripeStatus)), "a cancelled, retrying, or unpaid plan: run cancel or renewal-failed first"],
+      "cancelled-by-stripe": [record.stripeStatus !== "canceled" && (record.cancelAtPeriodEnd || record.stripeStatus === "past_due") && !(backdatedAt < record.renewalFailedAt),
+        "a cancelled or retrying plan, at or after its failed renewal: run cancel or renewal-failed first"],
     };
     const [allowed, needs] = stripeSends[change];
     if (!allowed) throw new Error(`Stripe sends ${change} only for ${needs}. ${email}'s plan is ${record.stripeStatus}${record.cancelAtPeriodEnd ? ", cancelled" : ""}.`);
