@@ -38,6 +38,19 @@ Multi-context repo (presence of `GLOSSARY-MAP.md` at the root):
         └── docs/adr/
 ```
 
+## Docs that repeat product rules
+
+These docs restate in words what the app does. When a change alters a rule below, update its doc in the same PR.
+
+| Change | Doc to update |
+| --- | --- |
+| Terms or Privacy page text | `docs/security/issue-76-decisions.md`, the approved text record |
+| A screen's wording, buttons, or flow | That screen's note in `.agents/skills/verify/features/` |
+| A domain rule or term | `GLOSSARY.md` |
+| The minimum Node.js or package version | `README.md` |
+| Local setup or `scripts/` commands | `docs/postgres-foundation.md` |
+| A design board, token, or design rule | `docs/design/README.md` |
+
 ## Use the glossary's vocabulary
 
 When your output names a domain concept (in an issue title, a refactor proposal, a hypothesis, a test name), use the term as defined in `GLOSSARY.md`. Don't drift to synonyms the glossary explicitly avoids.
