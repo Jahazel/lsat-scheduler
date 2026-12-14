@@ -6,6 +6,7 @@ gitleaks protect --staged --redact --exit-code 1
 
 npm run --silent lint
 npm run --silent typecheck
+npm run --silent check:docs
 
 staged=$(git diff --cached --name-only)
 full_suite=no

@@ -1,0 +1,6 @@
+#!/bin/sh
+# Runs before each push. CI fails a PR on the same checks, so fail here first.
+set -e
+
+npm run --silent check:suppressions
+npm run --silent check:docs

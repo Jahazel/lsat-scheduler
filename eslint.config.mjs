@@ -115,6 +115,25 @@ const NEXT_WEEK_OPTIONS = {
   message: "Build the engine's next-week options with nextWeekOptions from @/lib/nextWeekInputs, so every path carries last week's practice test and history the same way.",
 };
 
+const SCREENSHOT_READS = {
+  group: ["**/screenshotUpload"],
+  importNames: ["extractScreenshot", "extractPracticeTestScreenshot"],
+  message: "Read a screenshot through readScreenshot from @/lib/screenshotReadQueue, so every screen settles the reply the same way.",
+};
+
+const ACTION_COUNTERS = {
+  group: ["**/postgresSchema"],
+  importNames: ["actionCounters"],
+  message: "Count an action through src/lib/actionLimits.ts. It is the only module that reads or writes the counters, so every limit uses the real clock.",
+};
+
+const SCHEDULE_RULE_FILES = ["engine", "currentWeeklySchedule", "scheduleReasonText", "nextWeekInputs"].map((name) => `src/lib/${name}.ts`);
+
+const NO_MODEL_IN_SCHEDULE_RULES = {
+  group: ["@anthropic-ai/*", "**/claudeExtract", "**/screenshotExtractor", "**/screenshotUpload", "**/screenshotReadQueue"],
+  message: "Fixed rules build the weekly schedule. A model reads screenshots only; it never creates, changes, or explains a schedule.",
+};
+
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
@@ -148,14 +167,20 @@ const eslintConfig = defineConfig([
     files: ["src/**/*.{ts,tsx}"],
     ignores: ["src/**/*.test.{ts,tsx}", "src/lib/screenshotReadQueue.ts"],
     rules: {
-      "no-restricted-imports": ["error", {
-        patterns: [{
-          group: ["**/screenshotUpload"],
-          importNames: ["extractScreenshot", "extractPracticeTestScreenshot"],
-          message: "Read a screenshot through readScreenshot from @/lib/screenshotReadQueue, so every screen settles the reply the same way.",
-        }],
-      }],
+      "no-restricted-imports": ["error", { patterns: [SCREENSHOT_READS, ACTION_COUNTERS] }],
     },
+  },
+  {
+    files: ["src/lib/screenshotReadQueue.ts"],
+    rules: { "no-restricted-imports": ["error", { patterns: [ACTION_COUNTERS] }] },
+  },
+  {
+    files: ["src/lib/actionLimits.ts"],
+    rules: { "no-restricted-imports": ["error", { patterns: [SCREENSHOT_READS] }] },
+  },
+  {
+    files: SCHEDULE_RULE_FILES,
+    rules: { "no-restricted-imports": ["error", { patterns: [SCREENSHOT_READS, ACTION_COUNTERS, NO_MODEL_IN_SCHEDULE_RULES] }] },
   },
   {
     files: ["src/**/*.{ts,tsx}"],

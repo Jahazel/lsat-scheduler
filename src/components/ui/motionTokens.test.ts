@@ -20,3 +20,13 @@ describe("motion durations", () => {
     expect(offenders).toEqual([]);
   });
 });
+
+describe("motion properties and curves", () => {
+  it("name the properties that move and never ease in", () => {
+    const offenders = sourceFiles(SRC).flatMap((file) =>
+      (readFileSync(file, "utf8").match(/\btransition-all\b|\bease-in\b(?![-\w])|transition:\s*all\b/g) ?? [])
+        .map((match) => `${path.relative(SRC, file)}: ${match}`),
+    );
+    expect(offenders).toEqual([]);
+  });
+});
