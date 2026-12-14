@@ -72,7 +72,7 @@ function subscriptionOf({ type, data: { object } }: z.infer<typeof messageSchema
 
 const seconds = z.number().int().transform((value) => new Date(value * 1000));
 
-const subscriptionSchema = z.object({
+export const subscriptionSchema = z.object({
   id: subscriptionId,
   customer: z.string().regex(/^cus_\w+$/),
   status: z.enum(STRIPE_STATUSES),
@@ -96,7 +96,7 @@ const subscriptionSchema = z.object({
     status_transitions: z.object({ finalized_at: seconds.nullable() }),
   }).nullable(),
 });
-type Subscription = z.infer<typeof subscriptionSchema>;
+export type Subscription = z.infer<typeof subscriptionSchema>;
 
 const paidInvoicesSchema = z.object({ data: z.array(z.object({ amount_paid: z.number() })) });
 
@@ -135,10 +135,15 @@ function paidPeriodEnd(subscription: Subscription) {
   return subscription.ended_at ?? period.current_period_end;
 }
 
-/** A restored record's failure date can predate a recovery the restore lost, so only the message path keeps it. */
 async function billingState(subscription: Subscription, current: BillingRow | undefined, secretKey: string, from: SaveSource) {
   const sameSubscription = current?.stripeSubscriptionId === subscription.id;
   const firstChargeSucceeded = (sameSubscription && current.firstChargeSucceeded) || await hasPaidCharge(subscription.id, secretKey);
+  return savedBillingState(subscription, current, firstChargeSucceeded, from);
+}
+
+/** A restored record's failure date can predate a recovery the restore lost, so only the message path keeps it. */
+export function savedBillingState(subscription: Subscription, current: BillingRow | undefined, firstChargeSucceeded: boolean, from: SaveSource) {
+  const sameSubscription = current?.stripeSubscriptionId === subscription.id;
   const invoice = subscription.latest_invoice;
   const failedAt = invoice ? invoice.status_transitions.finalized_at ?? invoice.created : null;
   const keptFailedAt = sameSubscription && from === "message" ? current.renewalFailedAt : null;
