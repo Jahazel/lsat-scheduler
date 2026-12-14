@@ -6,5 +6,34 @@ gitleaks protect --staged --redact --exit-code 1
 
 npm run --silent lint
 npm run --silent typecheck
+
+staged=$(git diff --cached --name-only)
+full_suite=no
+set --
+# vitest related finds tests only through import lines. Tests that read a file from
+# disk or through config never import it, so related alone would skip them.
+for file in $staged; do
+  case "$file" in
+    *.md)
+      for test in $(git grep -l -F "$(basename "$file")" -- '*.test.*'); do
+        set -- "$@" "$test"
+      done
+      ;;
+    vitest.config.ts) full_suite=yes ;;
+    *.ts | *.tsx | *.mts | *.cts | *.js | *.mjs | *.cjs)
+      if [ -e "$file" ]; then
+        set -- "$@" "$file"
+      else
+        full_suite=yes
+      fi
+      ;;
+    *) full_suite=yes ;;
+  esac
+done
+
 # Other sessions on a shared machine can slow tests past Vitest's 5-second default.
-npm test --silent -- --testTimeout=30000
+if [ "$full_suite" = yes ]; then
+  npm test --silent -- --testTimeout=30000
+elif [ $# -gt 0 ]; then
+  npx vitest related --run --passWithNoTests --testTimeout=30000 "$@"
+fi
