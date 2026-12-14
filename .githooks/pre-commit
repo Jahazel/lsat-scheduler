@@ -7,20 +7,26 @@ gitleaks protect --staged --redact --exit-code 1
 npm run --silent lint
 npm run --silent typecheck
 
+staged=$(git diff --cached --name-only)
 full_suite=no
 set --
-for file in $(git diff --cached --name-only); do
+# vitest related finds tests only through import lines. Tests that read a file from
+# disk or through config never import it, so related alone would skip them.
+for file in $staged; do
   case "$file" in
-    *.md) ;;
+    *.md)
+      for test in $(git grep -l -F "$(basename "$file")" -- '*.test.*'); do
+        set -- "$@" "$test"
+      done
+      ;;
+    vitest.config.ts) full_suite=yes ;;
     *.ts | *.tsx | *.mts | *.cts | *.js | *.mjs | *.cjs)
-      if [ "$file" = vitest.config.ts ]; then
-        full_suite=yes
-      elif [ -e "$file" ]; then
+      if [ -e "$file" ]; then
         set -- "$@" "$file"
+      else
+        full_suite=yes
       fi
       ;;
-    # vitest related follows import lines only. Tests read these files from disk or
-    # through config, so no test imports them and related would run nothing.
     *) full_suite=yes ;;
   esac
 done
