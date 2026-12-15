@@ -51,7 +51,10 @@ async function student(email: string) {
 async function studentWithPlan(email: string, status: StripeSubscription["status"] = "trialing") {
   const account = await student(email);
   const customer = `cus_${email.split("@")[0]}`;
-  await savePlan(stripe, freeWeekSubscription(`sub_${email.split("@")[0]}`, account.id, { customer, status }));
+  const freeWeek = status === "trialing";
+  await savePlan(stripe, freeWeekSubscription(`sub_${email.split("@")[0]}`, account.id, {
+    customer, status, ...(freeWeek ? {} : { trial_start: null, trial_end: null }),
+  }), freeWeek ? [] : [1000]);
   return account;
 }
 
