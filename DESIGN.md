@@ -6,9 +6,9 @@ are the source. Start at `docs/design/README.md`.
 | Source | Holds |
 | --- | --- |
 | `docs/design/design-system/tokens.css` | Every token: color, text size, leading, tracking, weight, spacing, radius, opacity, breakpoint, container |
-| `docs/design/design-system/05-foundations` | Color roles, type ramp, spacing, grid, elevation, icons, motion |
-| `docs/design/design-system/06-component-states` | Buttons, text inputs, nav bar, page header band, progress bar, component specs |
-| `docs/design/design-system/07-this-week-patterns` | Day card, activity row, status icons, footer, copy rules |
+| `docs/design/design-system/05-foundations.png` | Color roles, type ramp, spacing, grid, elevation, icons, motion |
+| `docs/design/design-system/06-component-states.png` | Buttons, text inputs, nav bar, page header band, progress bar, component specs |
+| `docs/design/design-system/07-this-week-patterns.png` | Day card, activity row, status icons, footer, copy rules |
 | `docs/design/<area>/` | Screen boards. A screen board wins over a Design System board. |
 
 `src/app/globals.css` holds the same tokens as the app's Tailwind theme, plus the elevation shadows. Tailwind's default

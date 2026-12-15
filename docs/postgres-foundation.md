@@ -3,7 +3,7 @@
 Stage 2 moves the app to Postgres on throwaway data.
 Accounts, students, Analytics snapshots, Weekly schedules, and Activity
 check-ins now use Postgres. This week, Progress, and the Admin area use these
-records. Deployment and the real-site database move remain Stage 3 work.
+records.
 
 ## Start local Postgres
 
@@ -100,12 +100,12 @@ Migration files live in `migrations/`. Drizzle reads them in the order in
 with a later `when` value. Keep applied files and journal entries unchanged.
 Drizzle records each file's hash and time in `drillmap_migrations.applied`.
 It skips recorded migrations on later runs. The first migration adds no
-application tables. Issue #96 adds the six domain tables in
+application tables. Issue #96 adds the first six domain tables in
 `0001_domain_tables.sql`.
 
 ## Domain tables
 
-All six tables create UUID ids with Postgres `gen_random_uuid()`. Accounts
+Those six tables create UUID ids with Postgres `gen_random_uuid()`. Accounts
 keep the current email, name, optional password hash, role, and optional
 Simulated date. Later migrations can add Stage 4 fields with `ALTER TABLE`.
 
@@ -135,9 +135,7 @@ enforce the allowed role, platform, Accommodation, Preferred practice-test
 day, and Activity check-in status. Seven student columns store Daily capacity.
 They use the `daily_capacity_minutes` domain, a shared SQL value rule that
 allows 30 to 480 minutes in 15-minute steps. Its exact numeric type prevents
-Postgres from rounding fractional input into an allowed integer. Actual
-minutes must be finite, nonnegative, and present only on a completed check-in.
-A completed check-in can omit actual minutes.
+Postgres from rounding fractional input into an allowed integer.
 
 The Weekly schedule, its generation inputs, and accuracy by question type use
 `jsonb`, Postgres's JSON storage type. The app still validates their nested
@@ -156,7 +154,7 @@ every Weekly schedule update. It also refuses no-op and zero-row updates and
 applies to the database owner. Insert and delete remain available for the
 Admin rebuild behavior in ADR 0003. A second trigger refuses changes to an
 Activity check-in's Weekly schedule or Schedule activity, while allowing
-status and actual-minutes corrections.
+status corrections.
 
 Typed queries now serve Accounts, students, Analytics snapshots, Weekly
 schedules, and Activity check-ins.
