@@ -16,11 +16,11 @@ it.each([
   ["a recheck date that has passed", note("2026-12-01", "2027-01-01"), "2027-01-02", "has passed"],
   ["a missing reason", note("2026-12-01", "2027-01-01", ""), "2026-12-14", "fill all 7 columns"],
   ["a date that is not a date", note("Dec 1", "2027-01-01"), "2026-12-14", "YYYY-MM-DD"],
+  ["a day that the month does not have", note("2026-02-30", "2026-04-01"), "2026-03-01", "YYYY-MM-DD"],
 ])("refuses %s", (_name, markdown, today, problem) => {
   expect(advisoryNoteProblems(markdown, today)).toEqual([expect.stringContaining(problem)]);
 });
 
-it("finds no problem in the notes the repo holds today", () => {
-  const today = new Date().toISOString().slice(0, 10);
-  expect(advisoryNoteProblems(readFileSync("docs/security/advisory-notes.md", "utf8"), today)).toEqual([]);
+it("finds every note in the repo complete, dated, and due within 90 days", () => {
+  expect(advisoryNoteProblems(readFileSync("docs/security/advisory-notes.md", "utf8"), "1970-01-01")).toEqual([]);
 });

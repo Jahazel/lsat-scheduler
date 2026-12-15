@@ -1,5 +1,5 @@
 - The project setup installed the packages and started a loopback Postgres. `DATABASE_URL` in the shell points at it. It holds no real data.
-- The hooks run every check except `npm run test:postgres`. Run it yourself when you change database code or `tests/postgres/`. `DATABASE_URL` is already set for it.
+- The pre-commit hook runs lint, the type check, the doc reference check, and the tests that the staged files touch. `.githooks/pre-commit` says which tests those are. The pre-push hook runs `npm run check:suppressions`. CI runs the full `npm test` on every PR. Run `npm run test:postgres` yourself when you change database code or `tests/postgres/`. `DATABASE_URL` is already set for it.
 - This computer has no `.env.local`, and the app needs none for tests or `verify`.
 - `verify`: `DATABASE_URL` is already a loopback owner connection, and `VERIFY_PLAYWRIGHT_MODULE` already points at an installed Playwright with Chromium. Skip the skill's Playwright install.
 - Merge conflict deny list: `migrations/`. A conflict there follows this rule: keep every migration from `origin/main` unchanged. Rename your migration file to the next free number. Put its journal entry last, with a later `when` value, as `docs/postgres-foundation.md` says. Resolve a conflict in any other file as the factory prompt says.

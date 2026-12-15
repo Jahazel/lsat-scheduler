@@ -10,7 +10,7 @@ const RECORDS = [/^docs\/security\/issue-/, /^docs\/design\/research\//, /^docs\
 const ROOT_FOLDERS = "src|scripts|docs|tests|migrations|sql|public|\\.agents|\\.github|\\.githooks|\\.factory";
 const CODE_PATH = new RegExp("`((?:" + ROOT_FOLDERS + ")/[^`\\s]+)`", "g");
 const LINK = /\]\(([^)\s]+)\)/g;
-const NPM_RUN = /\bnpm run ([a-z][\w:-]*)/g;
+const NPM_RUN = /\bnpm run ([a-z](?:[\w:-]*\w)?)/g;
 const PLACEHOLDER = /[<>*{}…$]|\.\.\./;
 
 const docs = execFileSync("git", ["ls-files", "-z", "*.md"], { cwd: root, encoding: "utf8" })
@@ -19,6 +19,14 @@ const docs = execFileSync("git", ["ls-files", "-z", "*.md"], { cwd: root, encodi
 const npmScripts = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")).scripts ?? {};
 
 const withoutPosition = (target) => target.replace(/#.*$/, "").replace(/(:\d+)+(-\d+)?$/, "").replace(/[.,;:]+$/, "");
+
+function decoded(target) {
+  try {
+    return decodeURIComponent(target);
+  } catch {
+    return target;
+  }
+}
 
 const problems = [];
 for (const doc of docs) {
@@ -37,7 +45,7 @@ for (const doc of docs) {
     }
     for (const [, raw] of line.matchAll(LINK)) {
       if (/^([a-z][a-z0-9+.-]*:|#|\/)/i.test(raw) || PLACEHOLDER.test(raw)) continue;
-      const target = decodeURIComponent(withoutPosition(raw));
+      const target = decoded(withoutPosition(raw));
       if (target && !existsSync(path.join(root, path.dirname(doc), target))) report(`link \`${raw}\` does not resolve`);
     }
   });
