@@ -3,77 +3,27 @@ import { sql } from "drizzle-orm";
 import { NextRequest } from "next/server";
 import { afterAll, beforeEach, expect, it, vi } from "vitest";
 import { POST } from "../../src/app/api/stripe/webhook/route";
+import { setStripeAdapter } from "../../src/lib/stripeApi";
+import { FakeStripe, FREE_WEEK_END, period, freeWeekSubscription } from "../fakeStripe";
 import { setUpAppTestDatabase } from "./appTestDatabase";
 
 const SECRET = "whsec_test_receiver_secret";
 const OTHER_SITE_SECRET = "whsec_test_other_site_secret";
 const KEY = "sk_test_receiver_key";
 const EMAIL_HASH_SECRET = "stripe-messages-test-secret-0123456789";
-const FREE_WEEK_END = 1_794_000_000;
 const PERIOD_END = FREE_WEEK_END + 7 * 86_400;
-
-type FakeSubscription = {
-  id: string; customer: string; status: string; created: number; metadata: Record<string, string>;
-  trial_start: number | null; trial_end: number | null; ended_at: number | null; schedule: string | null; cancel_at: number | null; cancel_at_period_end: boolean;
-  cancellation_details: { reason: string | null } | null;
-  items: { data: { current_period_start?: number; current_period_end: number; price: { recurring: { interval: string; interval_count: number } } }[] };
-  latest_invoice: { created: number; status_transitions: { finalized_at: number | null } } | null;
-};
-
-const stripe = {
-  subscriptions: new Map<string, FakeSubscription>(),
-  paidInvoices: new Map<string, number[]>(),
-  requests: [] as string[],
-  cancelled: [] as string[],
-  down: false,
-  /** When set, the next subscription read answers with the state it saw, after this promise settles. */
-  hold: null as Promise<void> | null,
-};
-
-vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
-  const url = new URL(String(input));
-  stripe.requests.push(`${url.pathname}${url.search}`);
-  const headers = new Headers(init?.headers);
-  if (url.origin !== "https://api.stripe.com" || headers.get("authorization") !== `Bearer ${KEY}`) throw new Error("Not Stripe");
-  if (stripe.down) return Response.json({ error: { type: "api_error" } }, { status: 500 });
-  const subscription = /^\/v1\/subscriptions\/(sub_\w+)$/.exec(url.pathname);
-  if (subscription) {
-    const found = stripe.subscriptions.get(subscription[1]);
-    if (!found) return Response.json({ error: { type: "invalid_request_error" } }, { status: 404 });
-    if (init?.method === "DELETE") {
-      if (["canceled", "incomplete_expired"].includes(found.status)) return Response.json({ error: { type: "invalid_request_error" } }, { status: 400 });
-      stripe.cancelled.push(found.id);
-      found.status = "canceled";
-      return Response.json(found);
-    }
-    const items = found.items.data.map((item) => ({ current_period_start: item.current_period_end - 7 * 86_400, ...item }));
-    const answer = Response.json({ ...found, items: { data: items } });
-    const hold = stripe.hold;
-    stripe.hold = null;
-    await hold;
-    return answer;
-  }
-  if (url.pathname === "/v1/invoices" && url.searchParams.get("status") === "paid") {
-    const amounts = stripe.paidInvoices.get(url.searchParams.get("subscription") ?? "") ?? [];
-    return Response.json({ data: amounts.map((amount_paid) => ({ amount_paid })) });
-  }
-  return Response.json({ error: { type: "invalid_request_error" } }, { status: 404 });
-});
 
 const database = setUpAppTestDatabase();
 let accountId: string;
 let messageNumber = 0;
+let stripe: FakeStripe;
 
 beforeEach(async () => {
   vi.stubEnv("STRIPE_WEBHOOK_SECRET", SECRET);
   vi.stubEnv("STRIPE_SECRET_KEY", KEY);
   vi.stubEnv("EMAIL_HASH_SECRET", EMAIL_HASH_SECRET);
-  stripe.subscriptions.clear();
-  stripe.paidInvoices.clear();
-  stripe.requests = [];
-  stripe.cancelled = [];
-  stripe.down = false;
-  stripe.hold = null;
+  stripe = new FakeStripe(KEY);
+  setStripeAdapter(stripe.adapter);
   await database.owner.execute(sql`truncate accounts, security_log, stripe_messages, used_free_weeks, deletion_list cascade`);
   const account = await database.createAccountAsOwner({ email: "maya@example.test", name: "Maya" });
   if (!account) throw new Error("Account fixture already exists");
@@ -81,20 +31,8 @@ beforeEach(async () => {
 });
 afterAll(() => {
   vi.unstubAllEnvs();
-  vi.unstubAllGlobals();
+  setStripeAdapter(null);
 });
-
-function subscription(id: string, owner: string, changes: Partial<FakeSubscription> = {}): FakeSubscription {
-  return {
-    id, customer: `cus_${id.slice(4)}`, status: "trialing", created: 1_793_400_000, metadata: { account_id: owner },
-    trial_start: FREE_WEEK_END - 7 * 86_400, trial_end: FREE_WEEK_END, ended_at: null, schedule: null, cancel_at: null, cancel_at_period_end: false, cancellation_details: { reason: null },
-    items: { data: [{ current_period_end: FREE_WEEK_END, price: { recurring: { interval: "week", interval_count: 1 } } }] },
-    latest_invoice: { created: 1_793_400_000, status_transitions: { finalized_at: 1_793_400_000 } },
-    ...changes,
-  };
-}
-
-const monthly = { recurring: { interval: "month", interval_count: 1 } };
 
 function message(type: string, object: Record<string, unknown>, id = `evt_test${++messageNumber}`) {
   return JSON.stringify({ id, object: "event", type, data: { object } });
@@ -134,7 +72,7 @@ const refusals = async () => (await database.owner.execute(sql`
 const handledMessages = async () => (await database.owner.execute(sql`select id from stripe_messages order by id`)).rows;
 
 it("refuses a forged, changed, or stale message with 400, changing nothing and logging each one", async () => {
-  stripe.subscriptions.set("sub_maya", subscription("sub_maya", accountId));
+  stripe.putSubscription(freeWeekSubscription("sub_maya", accountId));
   const body = checkoutCompleted("sub_maya");
   const forged = [
     null,
@@ -157,8 +95,8 @@ it("refuses a forged, changed, or stale message with 400, changing nothing and l
 });
 
 it("saves the subscription Stripe returns when checkout completes, not the message's contents", async () => {
-  stripe.subscriptions.set("sub_maya", subscription("sub_maya", accountId));
-  stripe.paidInvoices.set("sub_maya", [0]);
+  stripe.putSubscription(freeWeekSubscription("sub_maya", accountId));
+  stripe.setPaidInvoices("sub_maya", [0]);
 
   const response = await send(message("checkout.session.completed", {
     id: "cs_test_1", mode: "subscription", subscription: "sub_maya", status: "active", metadata: { plan: "monthly" },
@@ -182,9 +120,9 @@ it.each([
   ["an invoice in an older Stripe version", () => message("invoice.paid", { id: "in_test_1", subscription: "sub_maya" })],
   ["subscription schedule updated", () => message("subscription_schedule.updated", { id: "sub_sched_1", subscription: "sub_maya" })],
 ])("handles %s by saving the subscription's current state", async (_name, body) => {
-  stripe.subscriptions.set("sub_maya", subscription("sub_maya", accountId, { status: "active", trial_end: null,
-    items: { data: [{ current_period_end: PERIOD_END, price: monthly }] } }));
-  stripe.paidInvoices.set("sub_maya", [2999]);
+  stripe.putSubscription(freeWeekSubscription("sub_maya", accountId, { status: "active", trial_end: null,
+    items: period(PERIOD_END, "month") }));
+  stripe.setPaidInvoices("sub_maya", [2999]);
 
   expect((await send(body())).status).toBe(200);
 
@@ -202,13 +140,12 @@ it("answers 200 to a message it does not handle, saving nothing", async () => {
 });
 
 it("does nothing for a repeated message, even when Stripe's state changed since", async () => {
-  stripe.subscriptions.set("sub_maya", subscription("sub_maya", accountId));
+  stripe.putSubscription(freeWeekSubscription("sub_maya", accountId));
   const body = checkoutCompleted("sub_maya");
   await send(body);
   const first = await records();
-  stripe.subscriptions.set("sub_maya", subscription("sub_maya", accountId, { status: "canceled" }));
+  stripe.putSubscription(freeWeekSubscription("sub_maya", accountId, { status: "canceled" }));
   stripe.requests = [];
-  stripe.cancelled = [];
 
   expect((await send(body)).status).toBe(200);
 
@@ -217,13 +154,13 @@ it("does nothing for a repeated message, even when Stripe's state changed since"
 });
 
 it("handles two copies of one message sent at the same time once", async () => {
-  stripe.subscriptions.set("sub_maya", subscription("sub_maya", accountId));
+  stripe.putSubscription(freeWeekSubscription("sub_maya", accountId));
   const body = checkoutCompleted("sub_maya");
 
   const responses = await Promise.all([send(body), send(body)]);
 
   expect(responses.map((response) => response.status)).toEqual([200, 200]);
-  expect(stripe.requests.filter((request) => request.startsWith("/v1/subscriptions/"))).toHaveLength(1);
+  expect(stripe.requests.filter((request) => request.startsWith("GET /v1/subscriptions/"))).toHaveLength(1);
   expect(await records()).toEqual([expect.objectContaining({ stripe_status: "trialing" })]);
 });
 
@@ -232,10 +169,10 @@ it("ends in the same state when the free week's messages arrive in reverse order
     checkoutCompleted("sub_maya"), subscriptionChanged("sub_maya", "created"), invoice("sub_maya", true),
     subscriptionChanged("sub_maya", "updated"), invoice("sub_maya", true),
   ];
-  stripe.subscriptions.set("sub_maya", subscription("sub_maya", accountId, {
-    status: "active", items: { data: [{ current_period_end: PERIOD_END, price: { recurring: { interval: "week", interval_count: 1 } } }] },
+  stripe.putSubscription(freeWeekSubscription("sub_maya", accountId, {
+    status: "active", items: period(PERIOD_END),
   }));
-  stripe.paidInvoices.set("sub_maya", [0, 1000]);
+  stripe.setPaidInvoices("sub_maya", [0, 1000]);
 
   for (const body of lifecycle()) await send(body);
   const inOrder = await records();
@@ -249,25 +186,25 @@ it("ends in the same state when the free week's messages arrive in reverse order
 });
 
 it("marks the first charge only when a paid invoice charged money", async () => {
-  stripe.subscriptions.set("sub_maya", subscription("sub_maya", accountId));
-  stripe.paidInvoices.set("sub_maya", [0]);
+  stripe.putSubscription(freeWeekSubscription("sub_maya", accountId));
+  stripe.setPaidInvoices("sub_maya", [0]);
   await send(invoice("sub_maya", true));
   expect(await records()).toEqual([expect.objectContaining({ first_charge_succeeded: false })]);
 
-  stripe.paidInvoices.set("sub_maya", [0, 1000]);
-  stripe.subscriptions.set("sub_maya", subscription("sub_maya", accountId, { status: "active" }));
+  stripe.setPaidInvoices("sub_maya", [0, 1000]);
+  stripe.putSubscription(freeWeekSubscription("sub_maya", accountId, { status: "active" }));
   await send(invoice("sub_maya", true));
   expect(await records()).toEqual([expect.objectContaining({ first_charge_succeeded: true, stripe_status: "active" })]);
 
-  stripe.paidInvoices.set("sub_maya", []);
+  stripe.setPaidInvoices("sub_maya", []);
   await send(subscriptionChanged("sub_maya", "updated"));
   expect(await records()).toEqual([expect.objectContaining({ first_charge_succeeded: true })]);
 });
 
 it("saves past_due with the time the renewal first failed, and keeps that time through Stripe's retries", async () => {
   const failedAt = PERIOD_END + 3600;
-  stripe.paidInvoices.set("sub_maya", [0, 1000]);
-  stripe.subscriptions.set("sub_maya", subscription("sub_maya", accountId, {
+  stripe.setPaidInvoices("sub_maya", [0, 1000]);
+  stripe.putSubscription(freeWeekSubscription("sub_maya", accountId, {
     status: "past_due", latest_invoice: { created: PERIOD_END, status_transitions: { finalized_at: failedAt } },
   }));
   await send(invoice("sub_maya", false));
@@ -275,20 +212,20 @@ it("saves past_due with the time the renewal first failed, and keeps that time t
     stripe_status: "past_due", renewal_failed_at: new Date(failedAt * 1000),
   })]);
 
-  stripe.subscriptions.set("sub_maya", subscription("sub_maya", accountId, {
+  stripe.putSubscription(freeWeekSubscription("sub_maya", accountId, {
     status: "past_due", latest_invoice: { created: PERIOD_END + 86_400, status_transitions: { finalized_at: PERIOD_END + 86_400 } },
   }));
   await send(invoice("sub_maya", false));
   expect(await records()).toEqual([expect.objectContaining({ renewal_failed_at: new Date(failedAt * 1000) })]);
 
-  stripe.subscriptions.set("sub_maya", subscription("sub_maya", accountId, { status: "active" }));
+  stripe.putSubscription(freeWeekSubscription("sub_maya", accountId, { status: "active" }));
   await send(invoice("sub_maya", true));
   expect(await records()).toEqual([expect.objectContaining({ stripe_status: "active", renewal_failed_at: null })]);
 });
 
 it("saves no renewal failure when the first charge failed", async () => {
-  stripe.paidInvoices.set("sub_maya", [0]);
-  stripe.subscriptions.set("sub_maya", subscription("sub_maya", accountId, { status: "past_due" }));
+  stripe.setPaidInvoices("sub_maya", [0]);
+  stripe.putSubscription(freeWeekSubscription("sub_maya", accountId, { status: "past_due" }));
   await send(invoice("sub_maya", false));
   expect(await records()).toEqual([expect.objectContaining({
     stripe_status: "past_due", first_charge_succeeded: false, renewal_failed_at: null,
@@ -296,16 +233,15 @@ it("saves no renewal failure when the first charge failed", async () => {
 });
 
 it("keeps the current plan while a switch to Weekly waits in a subscription schedule, and saves Weekly at renewal", async () => {
-  stripe.paidInvoices.set("sub_maya", [2999]);
-  stripe.subscriptions.set("sub_maya", subscription("sub_maya", accountId, {
-    status: "active", trial_end: null, schedule: "sub_sched_1", items: { data: [{ current_period_end: PERIOD_END, price: monthly }] },
+  stripe.setPaidInvoices("sub_maya", [2999]);
+  stripe.putSubscription(freeWeekSubscription("sub_maya", accountId, {
+    status: "active", trial_end: null, items: period(PERIOD_END, "month"),
   }));
   await send(message("subscription_schedule.created", { id: "sub_sched_1", subscription: "sub_maya" }));
   expect(await records()).toEqual([expect.objectContaining({ plan: "monthly" })]);
 
-  stripe.subscriptions.set("sub_maya", subscription("sub_maya", accountId, {
-    status: "active", trial_end: null, schedule: null,
-    items: { data: [{ current_period_end: PERIOD_END + 7 * 86_400, price: { recurring: { interval: "week", interval_count: 1 } } }] },
+  stripe.putSubscription(freeWeekSubscription("sub_maya", accountId, {
+    status: "active", trial_end: null, items: period(PERIOD_END + 7 * 86_400),
   }));
   await send(subscriptionChanged("sub_maya", "updated"));
   expect(await records()).toEqual([expect.objectContaining({ plan: "weekly", paid_period_ends_at: new Date((PERIOD_END + 7 * 86_400) * 1000) })]);
@@ -313,9 +249,9 @@ it("keeps the current plan while a switch to Weekly waits in a subscription sche
 
 it("saves a cancelled plan's end so access lasts until the paid period ends", async () => {
   const endedAt = PERIOD_END - 86_400;
-  stripe.paidInvoices.set("sub_maya", [1000]);
-  stripe.subscriptions.set("sub_maya", subscription("sub_maya", accountId, {
-    status: "canceled", ended_at: endedAt, items: { data: [{ current_period_end: PERIOD_END, price: monthly }] },
+  stripe.setPaidInvoices("sub_maya", [1000]);
+  stripe.putSubscription(freeWeekSubscription("sub_maya", accountId, {
+    status: "canceled", ended_at: endedAt, items: period(PERIOD_END, "month"),
   }));
   await send(subscriptionChanged("sub_maya", "deleted"));
   expect(await records()).toEqual([expect.objectContaining({ stripe_status: "canceled", paid_period_ends_at: new Date(endedAt * 1000) })]);
@@ -325,12 +261,12 @@ it.each([
   ["at the end of its period", { cancel_at_period_end: true }],
   ["on a set date", { cancel_at: PERIOD_END }],
 ])("saves that a plan cancelled %s won't renew, and that it renews again once the student undoes it", async (_when, cancel) => {
-  stripe.paidInvoices.set("sub_maya", [1000]);
-  stripe.subscriptions.set("sub_maya", subscription("sub_maya", accountId, { status: "active", trial_end: null, ...cancel }));
+  stripe.setPaidInvoices("sub_maya", [1000]);
+  stripe.putSubscription(freeWeekSubscription("sub_maya", accountId, { status: "active", trial_end: null, ...cancel }));
   await send(subscriptionChanged("sub_maya", "updated"));
   expect(await records()).toEqual([expect.objectContaining({ stripe_status: "active", cancel_at_period_end: true })]);
 
-  stripe.subscriptions.set("sub_maya", subscription("sub_maya", accountId, { status: "active", trial_end: null }));
+  stripe.putSubscription(freeWeekSubscription("sub_maya", accountId, { status: "active", trial_end: null }));
   await send(subscriptionChanged("sub_maya", "updated"));
   expect(await records()).toEqual([expect.objectContaining({ stripe_status: "active", cancel_at_period_end: false })]);
 });
@@ -339,8 +275,8 @@ it.each([
   ["cancelled at once in the Stripe Dashboard", "cancellation_requested"],
   ["ended by Stripe after its last payment retry", "payment_failed"],
 ])("saves why a plan %s ended", async (_how, reason) => {
-  stripe.paidInvoices.set("sub_maya", [1000]);
-  stripe.subscriptions.set("sub_maya", subscription("sub_maya", accountId, {
+  stripe.setPaidInvoices("sub_maya", [1000]);
+  stripe.putSubscription(freeWeekSubscription("sub_maya", accountId, {
     status: "canceled", trial_end: null, ended_at: PERIOD_END - 86_400, cancellation_details: { reason },
   }));
   await send(subscriptionChanged("sub_maya", "deleted"));
@@ -351,24 +287,24 @@ it.each([
   ["no cancellation details", null],
   ["a reason Stripe added later", { reason: "something_new" }],
 ])("saves no cancellation reason for %s", async (_what, details) => {
-  stripe.paidInvoices.set("sub_maya", [1000]);
-  stripe.subscriptions.set("sub_maya", subscription("sub_maya", accountId, { status: "active", trial_end: null, cancellation_details: details }));
+  stripe.setPaidInvoices("sub_maya", [1000]);
+  stripe.putSubscription(freeWeekSubscription("sub_maya", accountId, { status: "active", trial_end: null, cancellation_details: details }));
   await send(subscriptionChanged("sub_maya", "updated"));
   expect(await records()).toEqual([expect.objectContaining({ stripe_status: "active", cancellation_reason: null })]);
 });
 
 it("replaces a lapsed plan with a newer one, and ignores later messages about the older one", async () => {
-  stripe.paidInvoices.set("sub_old", [1000]);
-  stripe.paidInvoices.set("sub_new", [1000]);
-  stripe.subscriptions.set("sub_old", subscription("sub_old", accountId, { status: "past_due", created: 1_793_400_000 }));
-  stripe.subscriptions.set("sub_new", subscription("sub_new", accountId, {
+  stripe.setPaidInvoices("sub_old", [1000]);
+  stripe.setPaidInvoices("sub_new", [1000]);
+  stripe.putSubscription(freeWeekSubscription("sub_old", accountId, { status: "past_due", created: 1_793_400_000 }));
+  stripe.putSubscription(freeWeekSubscription("sub_new", accountId, {
     customer: "cus_old", status: "active", trial_end: null, created: 1_795_000_000,
   }));
   await send(subscriptionChanged("sub_old", "updated"));
   await send(checkoutCompleted("sub_new"));
   expect(await records()).toEqual([expect.objectContaining({ stripe_subscription_id: "sub_new", stripe_status: "active" })]);
 
-  stripe.subscriptions.set("sub_old", subscription("sub_old", accountId, { status: "canceled", created: 1_793_400_000 }));
+  stripe.putSubscription(freeWeekSubscription("sub_old", accountId, { status: "canceled", created: 1_793_400_000 }));
   expect((await send(subscriptionChanged("sub_old", "deleted"))).status).toBe(200);
   expect(await records()).toEqual([expect.objectContaining({ stripe_subscription_id: "sub_new", stripe_status: "active" })]);
   expect(await refusals()).toEqual([]);
@@ -379,30 +315,30 @@ it.each([
   ["a malformed Account ID", { account_id: "not-a-uuid" }],
   ["an Account that does not exist", { account_id: "00000000-0000-4000-8000-000000000685" }],
 ])("ignores a message for %s and logs it", async (_name, metadata) => {
-  stripe.subscriptions.set("sub_maya", subscription("sub_maya", accountId, { metadata }));
+  stripe.putSubscription(freeWeekSubscription("sub_maya", accountId, { metadata }));
   expect((await send(checkoutCompleted("sub_maya"))).status).toBe(200);
   expect(await records()).toEqual([]);
   expect(await refusals()).toEqual([{ result: "unknownAccount", route: "/api/stripe/webhook", account_id: null }]);
 });
 
 it("ignores a message for a deleted Account that is not on the deletion list and logs it", async () => {
-  stripe.subscriptions.set("sub_maya", subscription("sub_maya", accountId));
+  stripe.putSubscription(freeWeekSubscription("sub_maya", accountId));
   await database.owner.execute(sql`delete from accounts where id = ${accountId}`);
   expect((await send(checkoutCompleted("sub_maya"))).status).toBe(200);
   expect(await records()).toEqual([]);
-  expect(stripe.cancelled).toEqual([]);
+  expect(stripe.requests.filter((request) => request.startsWith("DELETE"))).toEqual([]);
   expect(await refusals()).toEqual([expect.objectContaining({ result: "unknownAccount" })]);
 });
 
 it("ends a plan that Checkout started after its Account was deleted, logs it without the Account, and ends it only once", async () => {
-  stripe.subscriptions.set("sub_maya", subscription("sub_maya", accountId));
+  stripe.putSubscription(freeWeekSubscription("sub_maya", accountId));
   await database.owner.execute(sql`delete from accounts where id = ${accountId}`);
   await database.owner.execute(sql`insert into deletion_list (account_id, email_hash) values (${accountId}, repeat('a', 64))`);
 
   expect((await send(checkoutCompleted("sub_maya"))).status).toBe(200);
   expect((await send(subscriptionChanged("sub_maya", "deleted"))).status).toBe(200);
 
-  expect(stripe.cancelled).toEqual(["sub_maya"]);
+  expect(stripe.requests.filter((request) => request.startsWith("DELETE"))).toEqual(["DELETE /v1/subscriptions/sub_maya"]);
   expect(await records()).toEqual([]);
   expect((await database.owner.execute(sql`
     select result, account_id, email_hash from security_log where event = 'stripe_message_refused' order by logged_at
@@ -413,8 +349,8 @@ it("ends a plan that Checkout started after its Account was deleted, logs it wit
 });
 
 it("answers 500 for a subscription whose price is not Weekly or Monthly, saving nothing, so Stripe sends it again", async () => {
-  stripe.subscriptions.set("sub_maya", subscription("sub_maya", accountId, {
-    items: { data: [{ current_period_end: PERIOD_END, price: { recurring: { interval: "year", interval_count: 1 } } }] },
+  stripe.putSubscription(freeWeekSubscription("sub_maya", accountId, {
+    items: period(PERIOD_END, "year"),
   }));
   const error = vi.spyOn(console, "error").mockImplementation(() => {});
 
@@ -429,7 +365,7 @@ it("answers 500 for a subscription whose price is not Weekly or Monthly, saving 
 
 it("ignores a message for an admin Account and logs it with that Account", async () => {
   await database.owner.execute(sql`update accounts set role = 'admin' where id = ${accountId}`);
-  stripe.subscriptions.set("sub_maya", subscription("sub_maya", accountId));
+  stripe.putSubscription(freeWeekSubscription("sub_maya", accountId));
   expect((await send(checkoutCompleted("sub_maya"))).status).toBe(200);
   expect(await records()).toEqual([]);
   expect(await refusals()).toEqual([{ result: "adminAccount", route: "/api/stripe/webhook", account_id: accountId }]);
@@ -439,7 +375,7 @@ it("ignores a subscription or customer that another Account's billing record hol
   const other = await database.createAccountAsOwner({ email: "other@example.test", name: "Other" });
   if (!other) throw new Error("Account fixture already exists");
   await database.writeBillingRecordAsOwner(other.id, { stripeCustomerId: "cus_maya", stripeSubscriptionId: "sub_other" });
-  stripe.subscriptions.set("sub_maya", subscription("sub_maya", accountId));
+  stripe.putSubscription(freeWeekSubscription("sub_maya", accountId));
 
   expect((await send(checkoutCompleted("sub_maya"))).status).toBe(200);
 
@@ -448,7 +384,7 @@ it("ignores a subscription or customer that another Account's billing record hol
 });
 
 it("answers 500 when Stripe fails, saving nothing, so Stripe's retry is handled", async () => {
-  stripe.subscriptions.set("sub_maya", subscription("sub_maya", accountId));
+  stripe.putSubscription(freeWeekSubscription("sub_maya", accountId));
   stripe.down = true;
   const body = checkoutCompleted("sub_maya");
   const error = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -468,9 +404,9 @@ it("answers 500 when Stripe fails, saving nothing, so Stripe's retry is handled"
 });
 
 it("ignores and logs a newer subscription on a Stripe customer other than the billing record's", async () => {
-  stripe.paidInvoices.set("sub_old", [1000]);
-  stripe.subscriptions.set("sub_old", subscription("sub_old", accountId, { status: "active" }));
-  stripe.subscriptions.set("sub_new", subscription("sub_new", accountId, { customer: "cus_stranger", created: 1_795_000_000 }));
+  stripe.setPaidInvoices("sub_old", [1000]);
+  stripe.putSubscription(freeWeekSubscription("sub_old", accountId, { status: "active" }));
+  stripe.putSubscription(freeWeekSubscription("sub_new", accountId, { customer: "cus_stranger", created: 1_795_000_000 }));
   await send(subscriptionChanged("sub_old", "updated"));
 
   expect((await send(checkoutCompleted("sub_new"))).status).toBe(200);
@@ -480,23 +416,29 @@ it("ignores and logs a newer subscription on a Stripe customer other than the bi
 });
 
 it("ends an unpaid plan's paid period where the unpaid period starts", async () => {
-  stripe.paidInvoices.set("sub_maya", [1000]);
-  stripe.subscriptions.set("sub_maya", subscription("sub_maya", accountId, {
-    status: "unpaid", items: { data: [{ current_period_start: PERIOD_END, current_period_end: PERIOD_END + 30 * 86_400, price: monthly }] },
+  stripe.setPaidInvoices("sub_maya", [1000]);
+  stripe.putSubscription(freeWeekSubscription("sub_maya", accountId, {
+    status: "unpaid", items: period(PERIOD_END + 30 * 86_400, "month", PERIOD_END),
   }));
   await send(subscriptionChanged("sub_maya", "updated"));
   expect(await records()).toEqual([expect.objectContaining({ stripe_status: "unpaid", paid_period_ends_at: new Date(PERIOD_END * 1000) })]);
 });
 
 it("saves the newest state when a second message about the subscription arrives while the first reads Stripe", async () => {
-  stripe.paidInvoices.set("sub_maya", [0, 1000]);
-  stripe.subscriptions.set("sub_maya", subscription("sub_maya", accountId, { status: "past_due" }));
+  stripe.setPaidInvoices("sub_maya", [0, 1000]);
+  stripe.putSubscription(freeWeekSubscription("sub_maya", accountId, { status: "past_due" }));
   let release = () => {};
-  stripe.hold = new Promise((resolve) => { release = resolve; });
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  stripe.intercept = async (_call, answer) => {
+    stripe.intercept = null;
+    const reply = await answer();
+    await held;
+    return reply;
+  };
 
   const failed = send(invoice("sub_maya", false));
   await vi.waitFor(() => expect(stripe.requests).toHaveLength(1));
-  stripe.subscriptions.set("sub_maya", subscription("sub_maya", accountId, { status: "active" }));
+  stripe.putSubscription(freeWeekSubscription("sub_maya", accountId, { status: "active" }));
   const paid = send(invoice("sub_maya", true));
   await new Promise((resolve) => setTimeout(resolve, 200));
   release();
@@ -506,7 +448,7 @@ it("saves the newest state when a second message about the subscription arrives 
 });
 
 it("waits for a role change in progress and then ignores the message for the new admin", async () => {
-  stripe.subscriptions.set("sub_maya", subscription("sub_maya", accountId));
+  stripe.putSubscription(freeWeekSubscription("sub_maya", accountId));
   let commitRoleChange = () => {};
   let roleLocked = () => {};
   const locked = new Promise<void>((resolve) => { roleLocked = resolve; });
@@ -533,7 +475,7 @@ const usedFreeWeeks = async () =>
   (await database.owner.execute(sql`select email_hash, used_on = current_date as used_today from used_free_weeks`)).rows;
 
 it("adds the email to the used free week list once when Stripe confirms a plan with a free week", async () => {
-  stripe.subscriptions.set("sub_maya", subscription("sub_maya", accountId));
+  stripe.putSubscription(freeWeekSubscription("sub_maya", accountId));
 
   await send(checkoutCompleted("sub_maya"));
   await send(subscriptionChanged("sub_maya", "created"));
@@ -543,26 +485,26 @@ it("adds the email to the used free week list once when Stripe confirms a plan w
 });
 
 it("adds nothing to the used free week list for a plan that starts with no free week, or a refused message", async () => {
-  stripe.subscriptions.set("sub_maya", subscription("sub_maya", accountId, { status: "active", trial_end: null }));
-  stripe.paidInvoices.set("sub_maya", [1000]);
+  stripe.putSubscription(freeWeekSubscription("sub_maya", accountId, { status: "active", trial_end: null }));
+  stripe.setPaidInvoices("sub_maya", [1000]);
   await send(checkoutCompleted("sub_maya"));
   expect(await records()).toHaveLength(1);
 
   const admin = await database.createAccountAsOwner({ email: "admin@example.test", name: "Admin", role: "admin" });
   if (!admin) throw new Error("Admin fixture already exists");
-  stripe.subscriptions.set("sub_admin", subscription("sub_admin", admin.id));
+  stripe.putSubscription(freeWeekSubscription("sub_admin", admin.id));
   await send(checkoutCompleted("sub_admin"));
 
   expect(await usedFreeWeeks()).toEqual([]);
 });
 
 it("adds no used free week row again for a plan whose free week is over", async () => {
-  stripe.subscriptions.set("sub_maya", subscription("sub_maya", accountId));
+  stripe.putSubscription(freeWeekSubscription("sub_maya", accountId));
   await send(checkoutCompleted("sub_maya"));
   await database.owner.execute(sql`truncate used_free_weeks`);
 
-  stripe.subscriptions.set("sub_maya", subscription("sub_maya", accountId, { status: "active" }));
-  stripe.paidInvoices.set("sub_maya", [1000]);
+  stripe.putSubscription(freeWeekSubscription("sub_maya", accountId, { status: "active" }));
+  stripe.setPaidInvoices("sub_maya", [1000]);
   await send(invoice("sub_maya", true));
 
   expect((await records())[0]).toMatchObject({ stripe_status: "active", first_charge_succeeded: true });

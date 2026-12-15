@@ -1,6 +1,9 @@
 import { sql } from "drizzle-orm";
 import type { Session } from "next-auth";
 import { afterAll, beforeEach, expect, it, vi } from "vitest";
+import { setStripeAdapter } from "../../src/lib/stripeApi";
+import type { StripeSubscription } from "../../src/lib/stripeMessages";
+import { FakeStripe, freeWeekSubscription } from "../fakeStripe";
 import { setUpAppTestDatabase } from "./appTestDatabase";
 import { deleteAccount } from "../../src/app/account/actions";
 import { endPlanAndMakeAdmin } from "../../src/lib/adminPromotion";
@@ -13,58 +16,30 @@ vi.mock("next/headers", () => ({ headers: async () => new Headers({ "x-vercel-fo
 
 const KEY = "sk_test_plan_end_key";
 
-const stripe = vi.hoisted(() => ({
-  subscriptions: new Map<string, { customer: string; status: string }>(),
-  requests: [] as string[],
-  failing: false,
-  refusingKey: false,
-  accountsWhenCancelled: [] as number[],
-}));
-
 const database = setUpAppTestDatabase();
-
-vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
-  const url = new URL(String(input));
-  if (url.origin !== "https://api.stripe.com" || new Headers(init?.headers).get("authorization") !== `Bearer ${KEY}`) {
-    throw new Error("Not a Stripe request");
-  }
-  const method = init?.method ?? "GET";
-  stripe.requests.push(`${method} ${url.pathname}${url.search}`);
-  if (stripe.refusingKey) return Response.json({ error: { type: "invalid_request_error" } }, { status: 401 });
-  if (stripe.failing) return Response.json({ error: { type: "api_error" } }, { status: 500 });
-  if (method === "GET" && url.pathname === "/v1/subscriptions") {
-    const customer = url.searchParams.get("customer");
-    const open = [...stripe.subscriptions].filter(([, s]) => s.customer === customer && s.status !== "canceled");
-    return Response.json({ object: "list", data: open.map(([id, s]) => ({ id, object: "subscription", status: s.status })), has_more: false });
-  }
-  const cancelled = /^\/v1\/subscriptions\/(sub_\w+)$/.exec(url.pathname);
-  if (method === "DELETE" && cancelled) {
-    const subscription = stripe.subscriptions.get(cancelled[1]);
-    if (!subscription || subscription.status === "canceled") {
-      return Response.json({ error: { type: "invalid_request_error" } }, { status: 400 });
-    }
-    subscription.status = "canceled";
-    const { rows } = await database.owner.execute(sql`select count(*)::int as accounts from accounts`);
-    stripe.accountsWhenCancelled.push(Number(rows[0].accounts));
-    return Response.json({ id: cancelled[1], object: "subscription", status: "canceled" });
-  }
-  throw new Error(`Unexpected Stripe request ${method} ${url.pathname}`);
-});
+let stripe: FakeStripe;
+let accountsWhenCancelled: number[];
 
 beforeEach(async () => {
   vi.stubEnv("STRIPE_SECRET_KEY", KEY);
   vi.stubEnv("EMAIL_HASH_SECRET", "plan-end-test-email-hash-secret".padEnd(32, "-"));
-  stripe.subscriptions.clear();
-  stripe.requests.length = 0;
-  stripe.accountsWhenCancelled.length = 0;
-  stripe.failing = false;
-  stripe.refusingKey = false;
+  stripe = new FakeStripe(KEY);
+  accountsWhenCancelled = [];
+  stripe.intercept = async (call, answer) => {
+    const reply = await answer();
+    if (call.method === "DELETE" && reply.status === 200) {
+      const { rows } = await database.owner.execute(sql`select count(*)::int as accounts from accounts`);
+      accountsWhenCancelled.push(Number(rows[0].accounts));
+    }
+    return reply;
+  };
+  setStripeAdapter(stripe.adapter);
   state.session = null;
   await database.owner.execute(sql`truncate accounts, deletion_list, security_log cascade`);
 });
 afterAll(() => {
   vi.unstubAllEnvs();
-  vi.unstubAllGlobals();
+  setStripeAdapter(null);
 });
 
 async function student(email: string) {
@@ -73,13 +48,13 @@ async function student(email: string) {
   return account;
 }
 
-async function studentWithPlan(email: string, status = "trialing") {
+async function studentWithPlan(email: string, status: StripeSubscription["status"] = "trialing") {
   const account = await student(email);
   const customer = `cus_${email.split("@")[0]}`;
   await database.writeBillingRecordAsOwner(account.id, {
     stripeCustomerId: customer, stripeSubscriptionId: `sub_${email.split("@")[0]}`,
   });
-  stripe.subscriptions.set(`sub_${email.split("@")[0]}`, { customer, status });
+  stripe.putSubscription(freeWeekSubscription(`sub_${email.split("@")[0]}`, account.id, { customer, status }));
   return account;
 }
 
@@ -119,9 +94,9 @@ it("deleting an Account with a plan cancels its subscription in Stripe before th
     "GET /v1/subscriptions?customer=cus_maya&limit=100",
     "DELETE /v1/subscriptions/sub_maya",
   ]);
-  expect(stripe.accountsWhenCancelled).toEqual([2]);
-  expect(stripe.subscriptions.get("sub_maya")?.status).toBe("canceled");
-  expect(stripe.subscriptions.get("sub_ana")?.status).toBe("active");
+  expect(accountsWhenCancelled).toEqual([2]);
+  expect(stripe.subscription("sub_maya").status).toBe("canceled");
+  expect(stripe.subscription("sub_ana").status).toBe("active");
   expect(await accountRows()).toEqual([
     { email: "ana@example.test", role: "student", deleting: false, stripe_subscription_id: "sub_ana" },
   ]);
@@ -141,11 +116,11 @@ it("deleting an Account with no plan makes no Stripe request", async () => {
 it("a Stripe failure stops the deletion with the planned refusal, and the daily job finishes it later", async () => {
   const maya = await studentWithPlan("maya@example.test");
   signIn(maya, "maya@example.test");
-  stripe.failing = true;
+  stripe.down = true;
 
   expect(await deleteConfirmed()).toEqual({ goTo: "/login?notice=DeletionWillFinish&signedOut=1" });
 
-  expect(stripe.subscriptions.get("sub_maya")?.status).toBe("trialing");
+  expect(stripe.subscription("sub_maya").status).toBe("trialing");
   expect(await accountRows()).toEqual([
     { email: "maya@example.test", role: "student", deleting: true, stripe_subscription_id: "sub_maya" },
   ]);
@@ -154,9 +129,9 @@ it("a Stripe failure stops the deletion with the planned refusal, and the daily 
     { event: "unexpected_failure", result: "failed", error_type: "StripeRequestFailed" },
   ]);
 
-  stripe.failing = false;
+  stripe.down = false;
   expect(await runDailyCleanup()).toMatchObject({ accountDeletionsFinished: 1, accountDeletionsLeft: 0 });
-  expect(stripe.subscriptions.get("sub_maya")?.status).toBe("canceled");
+  expect(stripe.subscription("sub_maya").status).toBe("canceled");
   expect(await accountRows()).toEqual([]);
 });
 
@@ -179,7 +154,7 @@ it("making an Account with a plan an admin cancels its subscription at once", as
     "GET /v1/subscriptions?customer=cus_maya&limit=100",
     "DELETE /v1/subscriptions/sub_maya",
   ]);
-  expect(stripe.subscriptions.get("sub_maya")?.status).toBe("canceled");
+  expect(stripe.subscription("sub_maya").status).toBe("canceled");
   expect(await accountRows()).toEqual([
     { email: "maya@example.test", role: "admin", deleting: false, stripe_subscription_id: "sub_maya" },
   ]);
@@ -187,11 +162,11 @@ it("making an Account with a plan an admin cancels its subscription at once", as
 
 it("keeps the Account a student when Stripe fails to cancel its plan", async () => {
   await studentWithPlan("maya@example.test", "active");
-  stripe.failing = true;
+  stripe.down = true;
 
   expect(await endPlanAndMakeAdmin("maya@example.test", database.owner)).toBe("plan-not-ended");
 
-  expect(stripe.subscriptions.get("sub_maya")?.status).toBe("active");
+  expect(stripe.subscription("sub_maya").status).toBe("active");
   expect(await accountRows()).toEqual([
     { email: "maya@example.test", role: "student", deleting: false, stripe_subscription_id: "sub_maya" },
   ]);
@@ -203,11 +178,11 @@ it.each([
 ] as const)("keeps an Account with a plan a student and reports the Stripe key when it is %s", async (keyProblem, status) => {
   await studentWithPlan("maya@example.test", "active");
   if (keyProblem === "missing") vi.stubEnv("STRIPE_SECRET_KEY", "");
-  else stripe.refusingKey = true;
+  else stripe.secretKey = "sk_test_revoked_key";
 
   expect(await endPlanAndMakeAdmin("maya@example.test", database.owner)).toBe(status);
 
-  expect(stripe.subscriptions.get("sub_maya")?.status).toBe("active");
+  expect(stripe.subscription("sub_maya").status).toBe("active");
   expect(await accountRows()).toEqual([
     { email: "maya@example.test", role: "student", deleting: false, stripe_subscription_id: "sub_maya" },
   ]);
