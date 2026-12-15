@@ -39,7 +39,7 @@ const commands = {
     args: ` <email> ${planChanges.join("|")} [--days-ago <n>]`,
     valid: (extra) => planChanges.includes(extra[1])
       && (extra.length === 2 || extra.length === 4 && backdatedPlanChanges.includes(extra[1]) && extra[2] === "--days-ago" && /^\d+$/.test(extra[3])),
-    does: "Stand in for Stripe, which never runs locally. start writes what Stripe's webhook writes after Checkout: the free-week Weekly plan and the used free week, or a paid Weekly plan with no free week when the email already used one, since Checkout then charges at once. Its JSON plan is 'free week' or 'paid'. end removes the billing record, as if Stripe ended the plan, so Account deletion can finish. The other changes rewrite an existing billing record with the webhook's own mapping, as if Stripe sent that event, and print the plan status the app now shows. renewal-failed: a paid plan's renewal failed, and Stripe retries for 7 days. unpaid: Stripe stopped retrying a retrying plan. cancel: the student cancels, and the plan ends at the paid period's or free week's end. cancelled-by-stripe: Stripe ended the plan, after a cancel or after failed payments. Each change refuses a plan Stripe could not send it for. --days-ago <n> backdates renewal-failed's failure or cancelled-by-stripe's end by n days, since students run on the real clock. Prints JSON.",
+    does: "Stand in for Stripe, which never runs locally. A fake Stripe in the run's scratch folder holds each subscription, and the webhook's own save writes the billing record. start finishes a Weekly Checkout: a free week and the used free week, or a paid plan with no free week when the email already used one, since Checkout then charges at once. It refuses an Admin or an Account that already has a plan. Its JSON plan is 'free week' or 'paid'. end removes the billing record, as if Stripe ended the plan, so Account deletion can finish. The other changes change the subscription as Stripe would for that event, save it, and print the plan status the app now shows. renewal-failed: a paid plan's renewal failed, and Stripe retries for 7 days. unpaid: Stripe stopped retrying a retrying plan. cancel: the student cancels, and the plan ends at the paid period's or free week's end. cancelled-by-stripe: Stripe ended the plan, after a cancel or after failed payments. Each change refuses a plan Stripe could not send it for. --days-ago <n> backdates renewal-failed's failure or cancelled-by-stripe's end by n days, since students run on the real clock. Prints JSON.",
     example: "plan \"$VERIFY_RUN_DIR\" verify-student@example.test renewal-failed --days-ago 6",
   },
   inspect: {
@@ -290,6 +290,14 @@ async function launch(previous) {
   }
 }
 
+async function fakeStripe(work) {
+  const state = loadState();
+  process.env.DATABASE_URL = postgresSettingForDatabase(state.postgresDatabase);
+  process.env.EMAIL_HASH_SECRET = readFileSync(resolve(run, "scratch/email-hash-secret"), "utf8");
+  const plans = await tsImport("./fakeStripePlan.ts", import.meta.url);
+  return plans.withFakeStripe(resolve(run, "scratch/fake-stripe.json"), (stripe) => work(plans, stripe));
+}
+
 if (command === "launch") await launch();
 if (command === "restart") {
   let previous = loadState();
@@ -336,12 +344,7 @@ if (command === "seed") {
     if (role === "admin") await getPostgresDatabase().execute(sql`update accounts set role = 'admin' where id = ${account.id}`);
     const onboarded = onboarding !== "--not-onboarded";
     if (onboarded && !(await createStudent(account.id, profile))) throw new Error(`No student saved for ${email}.`);
-    if (onboarded && role === "student") {
-      await getPostgresDatabase().execute(sql`
-        insert into billing_records (account_id, stripe_customer_id, stripe_subscription_id, plan, stripe_status, first_charge_succeeded)
-        values (${account.id}, ${`cus_verify_${account.id.replaceAll("-", "")}`}, ${`sub_verify_${account.id.replaceAll("-", "")}`}, 'weekly', 'active', true)
-      `);
-    }
+    if (onboarded && role === "student") await fakeStripe((plans, stripe) => plans.startPlan(stripe, email, new Date(), { freeWeek: false }));
     console.log(JSON.stringify({ email, role, accountId: account.id, onboarded }, null, 2));
   } finally { await closePostgresDatabase(); }
 }
@@ -364,90 +367,23 @@ if (command === "session") {
     console.log(JSON.stringify({ name, value, url }, null, 2));
   } finally { await closePostgresDatabase(); }
 }
-const fixtureStripeId = (prefix) => sql.raw(`'${prefix}_verify_' || replace(id::text, '-', '')`);
-if (command === "plan" && ["start", "end"].includes(extra[1])) {
+if (command === "plan" && extra[1] === "end") {
   await doctor();
-  const [email, change] = extra;
-  process.env.EMAIL_HASH_SECRET = readFileSync(resolve(run, "scratch/email-hash-secret"), "utf8");
-  const { emailHash } = await tsImport("../../../../src/lib/emailHash.ts", import.meta.url);
-  const { freeWeekEnd } = await tsImport("../../../../src/lib/planStatus.ts", import.meta.url);
-  let plan = "none";
-  const written = await postgres((db) => db.transaction(async (tx) => {
-    if (change === "end") return tx.execute(sql`delete from billing_records where account_id = (select id from accounts where email = ${email})`);
-    const alreadyUsedFreeWeek = await tx.execute(sql`select 1 from used_free_weeks where email_hash = ${emailHash(email)}`);
-    plan = alreadyUsedFreeWeek.rowCount ? "paid" : "free week";
-    const started = await tx.execute(plan === "paid" ? sql`
-      insert into billing_records (account_id, stripe_customer_id, stripe_subscription_id, plan, stripe_status, first_charge_succeeded)
-      select id, ${fixtureStripeId("cus")}, ${fixtureStripeId("sub")}, 'weekly', 'active', true from accounts where email = ${email}
-      on conflict (account_id) do nothing
-    ` : sql`
-      insert into billing_records (account_id, stripe_customer_id, stripe_subscription_id, plan, stripe_status, free_week_ends_at)
-      select id, ${fixtureStripeId("cus")}, ${fixtureStripeId("sub")}, 'weekly', 'trialing', ${freeWeekEnd(new Date()).toISOString()} from accounts where email = ${email}
-      on conflict (account_id) do nothing
-    `);
-    if (started.rowCount === 1 && plan === "free week") await tx.execute(sql`insert into used_free_weeks (email_hash) values (${emailHash(email)}) on conflict do nothing`);
-    return started;
-  }));
-  if (written.rowCount !== 1) {
-    throw new Error(`No plan ${change === "start" ? "started" : "ended"} for ${email}: no such Account, or it ${change === "start" ? "already has" : "has no"} billing record.`);
-  }
-  console.log(JSON.stringify({ email, plan }, null, 2));
+  const ended = await postgres((db) => db.execute(sql`delete from billing_records where account_id = (select id from accounts where email = ${extra[0]})`));
+  if (ended.rowCount !== 1) throw new Error(`No plan ended for ${extra[0]}: no such Account, or it has no billing record.`);
+  console.log(JSON.stringify({ email: extra[0], plan: "none" }, null, 2));
+}
+if (command === "plan" && extra[1] === "start") {
+  await doctor();
+  const plan = await fakeStripe((plans, stripe) => plans.startPlan(stripe, extra[0], new Date()));
+  console.log(JSON.stringify({ email: extra[0], plan }, null, 2));
 }
 if (command === "plan" && !["start", "end"].includes(extra[1])) {
   await doctor();
   const [email, change, , daysAgo] = extra;
-  const { savedBillingState, subscriptionSchema } = await tsImport("../../../../src/lib/stripeMessages.ts", import.meta.url);
-  const { planStatus } = await tsImport("../../../../src/lib/planStatus.ts", import.meta.url);
-  const { billingRecords } = await tsImport("../../../../src/lib/postgresSchema.ts", import.meta.url);
-  const { eq } = await import("drizzle-orm");
   const now = new Date();
   const backdatedAt = new Date(now.getTime() - Number(daysAgo ?? 0) * 24 * 60 * 60 * 1000);
-  const result = await postgres((db) => db.transaction(async (tx) => {
-    const [account] = (await tx.execute(sql`select id, role from accounts where email = ${email}`)).rows;
-    if (!account) throw new Error(`No Account exists for ${email}.`);
-    const [record] = await tx.select().from(billingRecords).where(eq(billingRecords.accountId, account.id)).for("update");
-    if (!record) throw new Error(`${email} has no billing record. Run plan start first.`);
-    const stripeSends = {
-      "renewal-failed": [record.stripeStatus === "active" && record.firstChargeSucceeded && !record.cancelAtPeriodEnd, "a paid plan that renews, such as a newly seeded student's"],
-      unpaid: [record.stripeStatus === "past_due" && record.renewalFailedAt !== null, "a retrying plan: run renewal-failed first"],
-      cancel: [["trialing", "active", "past_due"].includes(record.stripeStatus) && !record.cancelAtPeriodEnd, "a free week, paid, or retrying plan that is not cancelled yet"],
-      "cancelled-by-stripe": [record.stripeStatus !== "canceled" && (record.cancelAtPeriodEnd || record.stripeStatus === "past_due") && !(backdatedAt < record.renewalFailedAt),
-        "a cancelled or retrying plan, at or after its failed renewal: run cancel or renewal-failed first"],
-    };
-    const [allowed, needs] = stripeSends[change];
-    if (!allowed) throw new Error(`Stripe sends ${change} only for ${needs}. ${email}'s plan is ${record.stripeStatus}${record.cancelAtPeriodEnd ? ", cancelled" : ""}.`);
-    const nextRenewal = (from) => {
-      const end = new Date(from);
-      if (record.plan === "weekly") end.setUTCDate(end.getUTCDate() + 7); else end.setUTCMonth(end.getUTCMonth() + 1);
-      return end;
-    };
-    const unixSeconds = (date) => date && Math.floor(date.getTime() / 1000);
-    const interval = record.plan === "weekly" ? "week" : "month";
-    const items = (start, end) => ({ data: [{ current_period_start: unixSeconds(start), current_period_end: unixSeconds(end), price: { recurring: { interval, interval_count: 1 } } }] });
-    const invoice = (failedAt) => failedAt && { created: unixSeconds(failedAt), status_transitions: { finalized_at: unixSeconds(failedAt) } };
-    const periodEnd = record.stripeStatus === "trialing" ? record.freeWeekEndsAt
-      : record.paidPeriodEndsAt > now ? record.paidPeriodEndsAt : nextRenewal(now);
-    const subscription = {
-      id: record.stripeSubscriptionId, customer: record.stripeCustomerId, status: record.stripeStatus, created: unixSeconds(now),
-      metadata: { account_id: account.id }, trial_start: null, trial_end: unixSeconds(record.freeWeekEndsAt), ended_at: null, cancel_at: null,
-      cancel_at_period_end: record.cancelAtPeriodEnd, cancellation_details: { reason: record.cancellationReason },
-      items: items(record.renewalFailedAt ?? now, periodEnd),
-      latest_invoice: invoice(record.renewalFailedAt),
-      ...{
-        "renewal-failed": () => ({ status: "past_due", latest_invoice: invoice(backdatedAt), items: items(backdatedAt, nextRenewal(backdatedAt)) }),
-        unpaid: () => ({ status: "unpaid" }),
-        cancel: () => ({ cancel_at_period_end: true, cancellation_details: { reason: "cancellation_requested" } }),
-        "cancelled-by-stripe": () => ({
-          status: "canceled", ended_at: unixSeconds(backdatedAt),
-          trial_end: record.freeWeekEndsAt && unixSeconds(record.freeWeekEndsAt < backdatedAt ? record.freeWeekEndsAt : backdatedAt),
-          cancellation_details: { reason: record.cancelAtPeriodEnd ? "cancellation_requested" : "payment_failed" },
-        }),
-      }[change](),
-    };
-    const state = savedBillingState(subscriptionSchema.parse(subscription), record, record.firstChargeSucceeded, "message");
-    await tx.update(billingRecords).set(state).where(eq(billingRecords.accountId, account.id));
-    return { status: planStatus(account.role, state, now), billingRecord: state };
-  }));
+  const result = await fakeStripe((plans, stripe) => plans.changePlan(stripe, email, change, backdatedAt, now));
   console.log(JSON.stringify({ email, change, ...result }, null, 2));
 }
 if (command === "reset-signup-limit") {

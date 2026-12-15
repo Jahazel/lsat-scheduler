@@ -72,7 +72,7 @@ function subscriptionOf({ type, data: { object } }: z.infer<typeof messageSchema
 
 const seconds = z.number().int().transform((value) => new Date(value * 1000));
 
-export const subscriptionSchema = z.object({
+const subscriptionSchema = z.object({
   id: subscriptionId,
   customer: z.string().regex(/^cus_\w+$/),
   status: z.enum(STRIPE_STATUSES),
@@ -97,6 +97,10 @@ export const subscriptionSchema = z.object({
   }).nullable(),
 });
 type Subscription = z.infer<typeof subscriptionSchema>;
+/** A subscription in Stripe's wire format, as `subscriptions/<id>?expand[]=latest_invoice` returns it. Stripe can add cancellation reasons. */
+export type StripeSubscription = Omit<z.input<typeof subscriptionSchema>, "cancellation_details"> & {
+  cancellation_details: { reason: string | null } | null;
+};
 
 const paidInvoicesSchema = z.object({ data: z.array(z.object({ amount_paid: z.number() })) });
 
@@ -138,15 +142,9 @@ function paidPeriodEnd(subscription: Subscription) {
 async function billingState(subscription: Subscription, current: BillingRow | undefined, secretKey: string, from: SaveSource) {
   const sameSubscription = current?.stripeSubscriptionId === subscription.id;
   const firstChargeSucceeded = (sameSubscription && current.firstChargeSucceeded) || await hasPaidCharge(subscription.id, secretKey);
-  return savedBillingState(subscription, current, firstChargeSucceeded, from);
-}
-
-/** A restored record's failure date can predate a recovery the restore lost, so only the message path keeps it. */
-export function savedBillingState(subscription: Subscription, current: BillingRow | undefined, firstChargeSucceeded: boolean, from: SaveSource) {
-  const sameSubscription = current?.stripeSubscriptionId === subscription.id;
   const invoice = subscription.latest_invoice;
   const failedAt = invoice ? invoice.status_transitions.finalized_at ?? invoice.created : null;
-  const keptFailedAt = sameSubscription && from === "message" ? current.renewalFailedAt : null;
+  const failedAtKeptByMessages = sameSubscription && from === "message" ? current.renewalFailedAt : null;
   const renewalFailing = firstChargeSucceeded && subscription.status === "past_due";
   return {
     stripeCustomerId: subscription.customer,
@@ -156,7 +154,7 @@ export function savedBillingState(subscription: Subscription, current: BillingRo
     freeWeekEndsAt: subscription.trial_end,
     paidPeriodEndsAt: paidPeriodEnd(subscription),
     firstChargeSucceeded,
-    renewalFailedAt: renewalFailing ? earlier(keptFailedAt, failedAt) : null,
+    renewalFailedAt: renewalFailing ? earlier(failedAtKeptByMessages, failedAt) : null,
     cancelAtPeriodEnd: subscription.cancel_at_period_end || subscription.cancel_at !== null,
     cancellationReason: subscription.cancellation_details?.reason ?? null,
   };
@@ -179,6 +177,12 @@ export async function receiveStripeMessage(body: Buffer, signature: string | nul
     if (!fresh) return { kind: "repeat" };
     return saveSubscription(tx, id, secretKey, "message");
   });
+}
+
+/** Saves the subscription as Stripe reports it now, with the same save a Stripe message runs. */
+export async function saveStripeSubscription(id: string): Promise<SaveOutcome> {
+  const secretKey = stripeSecretKey();
+  return getPostgresDatabase().transaction((tx) => saveSubscription(tx, id, secretKey, "message"));
 }
 
 async function saveSubscription(tx: PostgresTransaction, id: string, secretKey: string, from: SaveSource): Promise<SaveOutcome> {

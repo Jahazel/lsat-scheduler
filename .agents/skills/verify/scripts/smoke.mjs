@@ -40,7 +40,7 @@ async function verificationLink(email) {
   }
   throw new Error(`No verification email for ${email} in app.log.`);
 }
-const LIMITATIONS = ["No nonempty analytics or schedule history in the deletion fixture", "Google refusal and Disabled Account states are opened by their reason links; real Google sign-in and its refusals need the copy", "Stripe Checkout and the plan's end at deletion are stand-in billing record writes", "No capacity-notice settings entry, mobile navigation, or screenshot extraction"];
+const LIMITATIONS = ["No nonempty analytics or schedule history in the deletion fixture", "Google refusal and Disabled Account states are opened by their reason links; real Google sign-in and its refusals need the copy", "Stripe Checkout runs on a fake Stripe, and the plan's end at deletion is a stand-in billing record delete", "No capacity-notice settings entry, mobile navigation, or screenshot extraction"];
 
 const result = await drive(directory, "smoke", async ({ page, url, log, goto, signInAs, heading, capture, records, local, newSession }) => {
   const initial = records("records-before");
