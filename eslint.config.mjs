@@ -134,6 +134,18 @@ const NO_MODEL_IN_SCHEDULE_RULES = {
   message: "Fixed rules build the weekly schedule. A model reads screenshots only; it never creates, changes, or explains a schedule.",
 };
 
+const REDUCER_CLOCK_MESSAGE = "A reducer takes the time from its action's `at` field. Read the clock where the action is dispatched.";
+const NO_CLOCK_IN_REDUCER = [
+  {
+    selector: "NewExpression[callee.name='Date'][arguments.length=0]:not(CallExpression[callee.name='dispatch'] NewExpression)",
+    message: REDUCER_CLOCK_MESSAGE,
+  },
+  {
+    selector: "CallExpression[callee.object.name='Date'][callee.property.name='now']:not(CallExpression[callee.name='dispatch'] CallExpression)",
+    message: REDUCER_CLOCK_MESSAGE,
+  },
+];
+
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
@@ -187,6 +199,12 @@ const eslintConfig = defineConfig([
     ignores: ["src/**/*.test.{ts,tsx}", "src/lib/nextWeekInputs.ts"],
     rules: {
       "no-restricted-syntax": ["error", ...serverActionShape, NEXT_WEEK_OPTIONS],
+    },
+  },
+  {
+    files: ["src/lib/onboardingWizard.ts"],
+    rules: {
+      "no-restricted-syntax": ["error", ...serverActionShape, NEXT_WEEK_OPTIONS, ...NO_CLOCK_IN_REDUCER],
     },
   },
   {
