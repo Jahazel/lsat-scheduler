@@ -82,15 +82,15 @@ export default async function DashboardPage({
       <PageCue page="this-week" />
       <PageArrival page="This week" look="fade" />
       <HeldWeek weekOf={schedule.weekStartDate} preview={preview} problem={problem} lapsed={plan.kind === "lapsed"}
-        freeWeekEnding={preview ? freeWeekEndingNote(plan, record, realNow, true) : null} />
+        freeWeekEnding={preview ? freeWeekEndingNote(plan, realNow, true) : null} />
     </div>
   );
   const [checkIns, snapshots] = await Promise.all([
     preview ? [] : postgresActivityCheckIns.listForSchedule(schedule.id),
     listApprovedAnalyticsSnapshots(doc.id),
   ]);
-  const note = problem ?? (preview ? null : freeWeekEndingNote(plan, record, realNow, nextWeekHasUpload(snapshots, realNow, SCHEDULE_TIMEZONE)));
-  const uploadDue = !preview && showsUploadCard(plan, record, snapshots, now, realNow);
+  const note = problem ?? (preview ? null : freeWeekEndingNote(plan, realNow, nextWeekHasUpload(snapshots, realNow, SCHEDULE_TIMEZONE)));
+  const uploadDue = !preview && showsUploadCard(plan, snapshots, now, realNow);
 
   return (
     <div data-page-fade className="min-h-screen">

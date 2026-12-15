@@ -28,7 +28,7 @@ const paid: BillingRecord = {
 const retrying: BillingRecord = { ...paid, stripeStatus: "past_due", renewalFailedAt: at("2026-12-07T15:00:00.000Z") };
 
 function renderCard(record: BillingRecord, now: Date) {
-  const facts = planCardFacts(planStatus("student", record, now), record, now, PRICES);
+  const facts = planCardFacts(planStatus("student", record, now), PRICES);
   if (!facts) throw new Error("A student with a plan has a Plan card");
   render(<PlanCard facts={facts} />, { wrapper: FailureToastProvider });
   return screen.getByRole("region", { name: "Plan" });
@@ -111,8 +111,8 @@ describe("Account Plan card", () => {
 
   it("is not shown to an admin or to a student who has not picked a plan", () => {
     const now = at("2026-11-25T15:00:00.000Z");
-    expect(planCardFacts(planStatus("admin", paid, now), paid, now, PRICES)).toBeNull();
-    expect(planCardFacts(planStatus("student", null, now), null, now, PRICES)).toBeNull();
+    expect(planCardFacts(planStatus("admin", paid, now), PRICES)).toBeNull();
+    expect(planCardFacts(planStatus("student", null, now), PRICES)).toBeNull();
   });
 
   it("keeps each date on one line", () => {
