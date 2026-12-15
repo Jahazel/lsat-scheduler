@@ -5,7 +5,7 @@ import type { Session } from "next-auth";
 import { afterAll, beforeEach, expect, it, vi } from "vitest";
 import { setStripeAdapter } from "../../src/lib/stripeApi";
 import type { StripeSubscription } from "../../src/lib/stripeMessages";
-import { FakeStripe, freeWeekSubscription } from "../fakeStripe";
+import { FakeStripe, freeWeekSubscription, period, savePlan, unixSeconds } from "../fakeStripe";
 import { setUpAppTestDatabase } from "./appTestDatabase";
 import { expectUnexpectedFailure } from "./plannedAnswer";
 import { finishDeletion } from "../../src/lib/accountDeletion";
@@ -59,6 +59,15 @@ function startStripe() {
   };
   setStripeAdapter(stripe.adapter);
 }
+
+const PLAN_END = unixSeconds(new Date("2026-11-18T15:00:00Z"));
+const RETRY_STARTED = new Date("2026-11-10T15:00:00Z");
+const plan = (accountId: string, changes: Partial<StripeSubscription>) =>
+  freeWeekSubscription("sub_maya", accountId, { customer: "cus_maya", trial_start: null, trial_end: null, items: period(PLAN_END), ...changes });
+const freeWeek = (accountId: string) =>
+  plan(accountId, { trial_start: unixSeconds(WEDNESDAY), trial_end: unixSeconds(FREE_WEEK_ENDS), items: period(unixSeconds(FREE_WEEK_ENDS)) });
+const ENDED = unixSeconds(new Date("2026-11-01T06:00:00Z"));
+const endedPlan = (accountId: string) => plan(accountId, { status: "canceled", ended_at: ENDED, items: period(ENDED) });
 
 const heldSubscription = (id: string, customer: string, status: StripeSubscription["status"]) =>
   freeWeekSubscription(id, "", { customer, status, trial_start: null, trial_end: null });
@@ -251,9 +260,7 @@ it("still refuses a second free week after AUTH_SECRET changes", async () => {
 
 it("starts Checkout with no free week for a lapsed student, on their Stripe customer", async () => {
   const { accountId } = await onboardedStudent();
-  await database.writeBillingRecordAsOwner(accountId, {
-    stripeCustomerId: "cus_maya", stripeStatus: "canceled", paidPeriodEndsAt: new Date("2026-11-01T06:00:00Z"),
-  });
+  await savePlan(stripe, endedPlan(accountId), [1000]);
 
   await openStripeCheckout("weekly");
 
@@ -269,9 +276,7 @@ it("starts Checkout with no free week for a lapsed student, on their Stripe cust
 
 it("sends a lapsed student whose new plan Stripe holds back to Starting your plan on the weekly upload page", async () => {
   const { accountId } = await onboardedStudent();
-  await database.writeBillingRecordAsOwner(accountId, {
-    stripeCustomerId: "cus_maya", stripeStatus: "canceled", paidPeriodEndsAt: new Date("2026-11-01T06:00:00Z"),
-  });
+  await savePlan(stripe, endedPlan(accountId), [1000]);
   stripe.putSubscription(heldSubscription("sub_restart", "cus_maya", "active"));
 
   await expect(openStripeCheckout("weekly")).rejects.toThrow("redirect:/dashboard/upload?checkout=done");
@@ -351,12 +356,14 @@ it("keeps a lapsed student's old plan that a late retry paid, and shows Starting
 });
 
 it.each([
-  ["in the free week", { stripeStatus: "trialing", freeWeekEndsAt: FREE_WEEK_ENDS, firstChargeSucceeded: false }],
-  ["on a paid plan", {}],
-  ["retrying a renewal", { stripeStatus: "past_due", renewalFailedAt: new Date("2026-11-10T15:00:00Z") }],
-] as const)("refuses Checkout for a student %s and starts nothing on Stripe", async (_name, billing) => {
+  ["in the free week", (accountId: string) => savePlan(stripe, freeWeek(accountId))],
+  ["on a paid plan", (accountId: string) => savePlan(stripe, plan(accountId, { status: "active" }), [1000])],
+  ["retrying a renewal", (accountId: string) => savePlan(stripe, plan(accountId, {
+    status: "past_due", latest_invoice: { created: unixSeconds(RETRY_STARTED), status_transitions: { finalized_at: unixSeconds(RETRY_STARTED) } },
+  }), [1000])],
+])("refuses Checkout for a student %s and starts nothing on Stripe", async (_name, startPlan) => {
   const { accountId } = await onboardedStudent();
-  await database.writeBillingRecordAsOwner(accountId, billing);
+  await startPlan(accountId);
 
   await expect(openStripeCheckout("weekly")).rejects.toThrow("redirect:/dashboard");
   await expect(onboarding()).rejects.toThrow("redirect:/dashboard");
@@ -409,7 +416,7 @@ it("shows a new student plan choice as onboarding's last step and builds no week
   expect(await scheduleRows()).toEqual([]);
   await expect(hasPlanStarted()).resolves.toBe(false);
 
-  await database.writeBillingRecordAsOwner(accountId, { stripeStatus: "trialing", freeWeekEndsAt: FREE_WEEK_ENDS, firstChargeSucceeded: false });
+  await savePlan(stripe, freeWeek(accountId));
   await expect(hasPlanStarted()).resolves.toBe(true);
   await expect(onboarding({ checkout: "done" })).rejects.toThrow("redirect:/dashboard");
   await DashboardPage({ searchParams: Promise.resolve({}) });

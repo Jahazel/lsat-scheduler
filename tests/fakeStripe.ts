@@ -1,5 +1,5 @@
 import type { StripeAdapter, StripeCall } from "../src/lib/stripeApi";
-import type { StripeSubscription } from "../src/lib/stripeMessages";
+import { saveStripeSubscription, type StripeSubscription } from "../src/lib/stripeMessages";
 
 type Customer = { id: string; email: string; metadata: Record<string, string> };
 type CheckoutSession = { id: string; customer: string; status: "open" | "expired" | "complete"; form: Record<string, string> };
@@ -10,7 +10,7 @@ export type FakeStripeState = { customers: Customer[]; sessions: CheckoutSession
 
 const DAY = 86_400;
 export const FREE_WEEK_END = 1_794_000_000;
-const unixSeconds = (date: Date) => Math.floor(date.getTime() / 1000);
+export const unixSeconds = (date: Date) => Math.floor(date.getTime() / 1000);
 
 export const period = (end: number, interval = "week", start = end - 7 * DAY): StripeSubscription["items"] => ({
   data: [{ current_period_start: start, current_period_end: end, price: { recurring: { interval, interval_count: 1 } } }],
@@ -24,6 +24,16 @@ export function freeWeekSubscription(id: string, accountId: string, changes: Par
     latest_invoice: { created: 1_793_400_000, status_transitions: { finalized_at: 1_793_400_000 } },
     ...changes,
   };
+}
+
+/** Puts the subscription and its paid invoices in Stripe, then saves it with the webhook's own save. Its requests stay out of `requests`. */
+export async function savePlan(stripe: FakeStripe, subscription: StripeSubscription, paidAmountsInCents: number[] = []) {
+  const logged = stripe.requests.length;
+  stripe.putSubscription(subscription);
+  stripe.setPaidInvoices(subscription.id, paidAmountsInCents);
+  const outcome = await saveStripeSubscription(subscription.id);
+  stripe.requests.length = logged;
+  if (outcome.kind !== "saved") throw new Error(`The app did not save ${subscription.id}: ${"result" in outcome ? outcome.result : outcome.kind}.`);
 }
 
 const failure = (status: number): Answer => ({ status, body: { error: { type: status === 500 ? "api_error" : "invalid_request_error" } } });

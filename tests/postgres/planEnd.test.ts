@@ -3,7 +3,7 @@ import type { Session } from "next-auth";
 import { afterAll, beforeEach, expect, it, vi } from "vitest";
 import { setStripeAdapter } from "../../src/lib/stripeApi";
 import type { StripeSubscription } from "../../src/lib/stripeMessages";
-import { FakeStripe, freeWeekSubscription } from "../fakeStripe";
+import { FakeStripe, freeWeekSubscription, savePlan } from "../fakeStripe";
 import { setUpAppTestDatabase } from "./appTestDatabase";
 import { deleteAccount } from "../../src/app/account/actions";
 import { endPlanAndMakeAdmin } from "../../src/lib/adminPromotion";
@@ -51,10 +51,7 @@ async function student(email: string) {
 async function studentWithPlan(email: string, status: StripeSubscription["status"] = "trialing") {
   const account = await student(email);
   const customer = `cus_${email.split("@")[0]}`;
-  await database.writeBillingRecordAsOwner(account.id, {
-    stripeCustomerId: customer, stripeSubscriptionId: `sub_${email.split("@")[0]}`,
-  });
-  stripe.putSubscription(freeWeekSubscription(`sub_${email.split("@")[0]}`, account.id, { customer, status }));
+  await savePlan(stripe, freeWeekSubscription(`sub_${email.split("@")[0]}`, account.id, { customer, status }));
   return account;
 }
 

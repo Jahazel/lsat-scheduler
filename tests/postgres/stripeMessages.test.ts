@@ -3,8 +3,9 @@ import { sql } from "drizzle-orm";
 import { NextRequest } from "next/server";
 import { afterAll, beforeEach, expect, it, vi } from "vitest";
 import { POST } from "../../src/app/api/stripe/webhook/route";
+import { saveStripeSubscription } from "../../src/lib/stripeMessages";
 import { setStripeAdapter } from "../../src/lib/stripeApi";
-import { FakeStripe, FREE_WEEK_END, period, freeWeekSubscription } from "../fakeStripe";
+import { FakeStripe, FREE_WEEK_END, period, freeWeekSubscription, StripeRefuses, unixSeconds } from "../fakeStripe";
 import { setUpAppTestDatabase } from "./appTestDatabase";
 
 const SECRET = "whsec_test_receiver_secret";
@@ -509,4 +510,58 @@ it("adds no used free week row again for a plan whose free week is over", async 
 
   expect((await records())[0]).toMatchObject({ stripe_status: "active", first_charge_succeeded: true });
   expect(await usedFreeWeeks()).toEqual([]);
+});
+
+const inSeconds = (date: Date) => new Date(unixSeconds(date) * 1000);
+
+it("saves each change the fake Stripe makes to a paid plan, and the fake refuses a change Stripe would not send", async () => {
+  const now = new Date();
+  const failedAt = new Date(now.getTime() - 3 * 86_400_000);
+  const { id } = stripe.finishWeeklyCheckout({ accountId, customer: "cus_maya", trialEnd: null, now });
+
+  expect(await saveStripeSubscription(id)).toEqual({ kind: "saved" });
+  expect(await records()).toEqual([expect.objectContaining({
+    stripe_status: "active", first_charge_succeeded: true, paid_period_ends_at: new Date(inSeconds(now).getTime() + 7 * 86_400_000),
+  })]);
+
+  stripe.failRenewal(id, failedAt);
+  await saveStripeSubscription(id);
+  expect(await records()).toEqual([expect.objectContaining({ stripe_status: "past_due", renewal_failed_at: inSeconds(failedAt) })]);
+
+  stripe.stopRetrying(id);
+  await saveStripeSubscription(id);
+  expect(await records()).toEqual([expect.objectContaining({ stripe_status: "unpaid", paid_period_ends_at: inSeconds(failedAt) })]);
+
+  expect(() => stripe.failRenewal(id, now)).toThrow(StripeRefuses);
+  expect(() => stripe.cancelAtPeriodEnd(id)).toThrow(StripeRefuses);
+  expect(() => stripe.endPlan(id, now)).toThrow(StripeRefuses);
+});
+
+it("saves a free week the fake Stripe starts, its cancel, and Stripe's end of it", async () => {
+  const now = new Date();
+  const trialEnd = new Date(now.getTime() + 5 * 86_400_000);
+  const { id } = stripe.finishWeeklyCheckout({ accountId, customer: "cus_maya", trialEnd, now });
+  expect(() => stripe.failRenewal(id, now)).toThrow(StripeRefuses);
+
+  await saveStripeSubscription(id);
+  expect(await records()).toEqual([expect.objectContaining({ stripe_status: "trialing", free_week_ends_at: inSeconds(trialEnd), first_charge_succeeded: false })]);
+  expect(await usedFreeWeeks()).toHaveLength(1);
+
+  stripe.cancelAtPeriodEnd(id);
+  await saveStripeSubscription(id);
+  expect(await records()).toEqual([expect.objectContaining({ cancel_at_period_end: true, cancellation_reason: "cancellation_requested" })]);
+
+  stripe.endPlan(id, now);
+  await saveStripeSubscription(id);
+  expect(await records()).toEqual([expect.objectContaining({
+    stripe_status: "canceled", free_week_ends_at: inSeconds(now), paid_period_ends_at: inSeconds(now), cancellation_reason: "cancellation_requested",
+  })]);
+});
+
+it("refuses to save a plan for an Admin through the entry point", async () => {
+  await database.owner.execute(sql`update accounts set role = 'admin' where id = ${accountId}`);
+  const { id } = stripe.finishWeeklyCheckout({ accountId, customer: "cus_maya", trialEnd: null, now: new Date() });
+
+  expect(await saveStripeSubscription(id)).toEqual({ kind: "refused", result: "adminAccount", who: { account: accountId } });
+  expect(await records()).toEqual([]);
 });
