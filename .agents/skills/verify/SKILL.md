@@ -1,9 +1,28 @@
 ---
 name: verify
-description: "Verify DrillMap's web app through a real browser. Use for the landing page, page motion, the legal pages, sign-up, Account sessions, onboarding, study settings, analytics approval, weekly schedules, activity check-ins, Progress, Admin controls, and component looks (focus rings, error and state colours) after behavior changes."
+description: "Verify DrillMap's web app through a real browser. Use for the landing page, page motion, the legal pages, sign-up, Account sessions, onboarding, study settings, analytics approval, weekly schedules, activity check-ins, Progress, Admin controls, and component looks (focus rings, error and state colours) after behavior changes. For a refactor, its first section, Check a refactor, gives the same-output check."
 ---
 
 # Verify DrillMap
+
+## Check a refactor
+
+Read only this section when the change should not alter what the app does: a move, a rename, a split, an extracted helper, or test-only edits. `main` has no command that compares pages before and after; it returns when `no-card-free-week` merges. Do not write a page-walking script: the app refuses a request that changes something (any method but `GET`, `HEAD`, or `OPTIONS`) without the site's own `Origin` header (`src/lib/requestPolicy.ts`).
+
+A refactor on `main` uses [Reuse a passing run](#reuse-a-passing-run), with the tests as the same-output check. Run from the repository root:
+
+```bash
+git diff --stat "$(git merge-base HEAD origin/main)"
+npm run lint && npm run typecheck
+npm test
+npm run test:postgres   # only when the change touches database code or tests/postgres/
+```
+
+Same output means every changed file is code or tests whose runtime behavior stays the same, and all three test commands pass with no test changed to expect something new. Write a `Reuse` note in place of a browser run: the revision, the changed files, why no behavior changed, and the passing commands. When there is no earlier passing run, as on a fresh computer, put the note in the PR's evidence. Launch no browser run.
+
+When a changed test now expects a different result, or the diff touches what a user sees, what is saved, or who may do it, the change is not a refactor: read the rest of this skill and drive the affected entry points.
+
+When a check needs the database, these are the names: `accounts.id` and `accounts.email`; `students.account_id` points to `accounts.id`; `billing_records.account_id` points to `accounts.id`; `weekly_schedules.student_id` points to `students.id`. No table has a `user_id` column. `local.mjs inspect` reads these tables without SQL.
 
 Read [the feature index](features/README.md), then the files for the changed behavior. Drive every entry point listed for that behavior. Report untested entry points separately. Use the domain terms in `GLOSSARY.md`.
 
