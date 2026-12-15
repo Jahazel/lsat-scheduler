@@ -16,15 +16,15 @@ type EndReason = "payment_failed" | "cancelled";
 export type PlanStatus =
   | { kind: "admin" }
   | { kind: "no_plan" }
-  | { kind: "free_week"; plan: PlanName; endsAt: Date }
-  | { kind: "paid"; plan: PlanName }
+  | { kind: "free_week"; plan: PlanName; endsAt: Date; ending: boolean }
+  | { kind: "paid"; plan: PlanName; ending: boolean; paidUntil: Date | null }
   | { kind: "retrying"; plan: PlanName; lapsesAt: Date }
   | { kind: "lapsed"; reason: EndReason };
 
 const RETRYING_DAYS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export function planEndReason(record: BillingRecord): EndReason | null {
+function planEndReason(record: BillingRecord): EndReason | null {
   if (record.cancelAtPeriodEnd) return "cancelled";
   if (!givesNoWeeklySchedules(record.stripeStatus)) return null;
   return record.cancellationReason === "cancellation_requested" ? "cancelled" : "payment_failed";
@@ -38,20 +38,23 @@ export function planStatus(role: string, record: BillingRecord | null, realNow: 
   const { plan, stripeStatus } = record;
   const endReason = planEndReason(record);
   const lapsed = { kind: "lapsed", reason: endReason ?? "payment_failed" } as const;
+  const ending = endReason !== null;
+  const paidUntil = record.paidPeriodEndsAt && realNow < record.paidPeriodEndsAt ? record.paidPeriodEndsAt : null;
+  const paid = { kind: "paid", plan, ending, paidUntil } as const;
 
   if (!record.firstChargeSucceeded) {
-    if (record.freeWeekEndsAt && realNow < record.freeWeekEndsAt) return { kind: "free_week", plan, endsAt: record.freeWeekEndsAt };
-    return firstChargeFailed(stripeStatus) || endReason === "cancelled" ? lapsed : { kind: "paid", plan };
+    if (record.freeWeekEndsAt && realNow < record.freeWeekEndsAt) return { kind: "free_week", plan, endsAt: record.freeWeekEndsAt, ending };
+    return firstChargeFailed(stripeStatus) || endReason === "cancelled" ? lapsed : paid;
   }
 
   if (givesNoWeeklySchedules(stripeStatus)) {
-    return record.paidPeriodEndsAt && realNow < record.paidPeriodEndsAt ? { kind: "paid", plan } : lapsed;
+    return paidUntil ? paid : lapsed;
   }
   if (record.renewalFailedAt && stripeStatus === "past_due") {
     const lapsesAt = new Date(record.renewalFailedAt.getTime() + RETRYING_DAYS * DAY_MS);
     return realNow < lapsesAt ? { kind: "retrying", plan, lapsesAt } : lapsed;
   }
-  return { kind: "paid", plan };
+  return paid;
 }
 
 const PLAN_STATUS_LABELS: Record<PlanStatus["kind"], string> = {

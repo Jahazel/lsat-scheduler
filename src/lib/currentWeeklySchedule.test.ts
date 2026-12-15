@@ -20,7 +20,7 @@ function inMemoryRepositories(snapshots: ApprovedAnalyticsSnapshot[], practiceTe
   const schedules: PersistedWeeklySchedule[] = [];
   let checkIns: { scheduleId: string; activityId: string; status: "not_started" | "completed" }[] = [];
   return {
-    plan: { kind: "paid", plan: "weekly" } as PlanStatus,
+    plan: { kind: "paid", plan: "weekly", ending: false, paidUntil: null } as PlanStatus,
     schedules,
     checkIns: () => checkIns,
     setCheckIns(next: typeof checkIns) {
@@ -477,7 +477,7 @@ describe("loadOrGenerateCurrentWeek", () => {
     });
 
     it.each([
-      ["in the free week", { kind: "free_week", plan: "weekly", endsAt: new Date("2026-09-28T05:00:00.000Z") }],
+      ["in the free week", { kind: "free_week", plan: "weekly", endsAt: new Date("2026-09-28T05:00:00.000Z"), ending: false }],
       ["on an admin's student side", { kind: "admin" }],
     ] as const)("builds the first weekly schedule for a student %s", async (_name, plan) => {
       const repositories = inMemoryRepositories([approvedSnapshot("snapshot-1", "2026-09-14T13:00:00.000Z")]);
@@ -488,7 +488,7 @@ describe("loadOrGenerateCurrentWeek", () => {
 
     it("still shows a lapsed student this week's saved weekly schedule", async () => {
       const repositories = inMemoryRepositories([approvedSnapshot("snapshot-1", "2026-09-14T13:00:00.000Z")]);
-      const saved = await load(repositories, { kind: "paid", plan: "weekly" });
+      const saved = await load(repositories, { kind: "paid", plan: "weekly", ending: false, paidUntil: null });
 
       await expect(load(repositories, { kind: "lapsed", reason: "cancelled" })).resolves.toEqual(saved);
     });
@@ -496,7 +496,7 @@ describe("loadOrGenerateCurrentWeek", () => {
     it("still shows a lapsed student next week's saved weekly schedule on the upload weekend", async () => {
       const saturday = new Date("2026-09-19T17:00:00.000Z");
       const repositories = inMemoryRepositories([approvedSnapshot("snapshot-1", "2026-09-19T16:00:00.000Z")]);
-      const saved = await load(repositories, { kind: "paid", plan: "weekly" }, saturday);
+      const saved = await load(repositories, { kind: "paid", plan: "weekly", ending: false, paidUntil: null }, saturday);
       expect(saved.kind).toBe("next_week_preview");
 
       await expect(load(repositories, { kind: "lapsed", reason: "cancelled" }, saturday)).resolves.toEqual(saved);

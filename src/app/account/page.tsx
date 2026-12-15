@@ -23,11 +23,11 @@ export default async function AccountPage() {
   if (!doc) {
     redirect("/onboarding");
   }
-  const [isPasswordAccount, { status, record }] = await Promise.all([
+  const [isPasswordAccount, { status }] = await Promise.all([
     isAccountId(session.user.id) && findPasswordAccountById(session.user.id).then(Boolean),
     loadAccountPlan(session.user.id),
   ]);
-  const planCard = planCardFacts(status, record, new Date());
+  const planCard = planCardFacts(status);
 
   return (
     <div className="min-h-screen bg-vellum">
