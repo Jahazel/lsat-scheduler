@@ -11,7 +11,7 @@ const inFreeWeek: BillingRecord = {
 
 function noteAt(iso: string, record: BillingRecord = inFreeWeek, nextWeekSaved = false) {
   const now = new Date(iso);
-  return freeWeekEndingNote(planStatus("student", record, now), record, now, nextWeekSaved, PRICES);
+  return freeWeekEndingNote(planStatus("student", record, now), now, nextWeekSaved, PRICES);
 }
 
 describe("freeWeekEndingNote", () => {
@@ -58,8 +58,8 @@ describe("freeWeekEndingNote", () => {
   it("is gone once the free week ends, and never shows outside a free week", () => {
     expect(noteAt("2026-11-23T06:00:00.000Z")).toBeNull();
     const now = new Date("2026-11-21T18:00:00.000Z");
-    expect(freeWeekEndingNote({ kind: "admin" }, inFreeWeek, now, false, PRICES)).toBeNull();
-    expect(freeWeekEndingNote({ kind: "paid", plan: "weekly" }, inFreeWeek, now, false, PRICES)).toBeNull();
+    expect(freeWeekEndingNote({ kind: "admin" }, now, false, PRICES)).toBeNull();
+    expect(freeWeekEndingNote({ kind: "paid", plan: "weekly", ending: false, paidUntil: null }, now, false, PRICES)).toBeNull();
   });
 });
 
@@ -119,13 +119,13 @@ describe("hidesUploadReminder", () => {
   it("hides the Plan next week reminder from a lapsed student", () => {
     const failed = { ...inFreeWeek, stripeStatus: "past_due" as const };
     const saturday = new Date("2026-11-28T18:00:00.000Z");
-    expect(hidesUploadReminder(planStatus("student", failed, saturday), failed, saturday)).toBe(true);
+    expect(hidesUploadReminder(planStatus("student", failed, saturday), saturday)).toBe(true);
   });
 
 
   it("hides the Plan next week reminder on a cancelled free week's last weekend only", () => {
     const cancelled = { ...inFreeWeek, cancelAtPeriodEnd: true };
-    const hides = (record: BillingRecord, iso: string) => hidesUploadReminder(planStatus("student", record, new Date(iso)), record, new Date(iso));
+    const hides = (record: BillingRecord, iso: string) => hidesUploadReminder(planStatus("student", record, new Date(iso)), new Date(iso));
     expect(hides(cancelled, "2026-11-21T18:00:00.000Z")).toBe(true);
     expect(hides(cancelled, "2026-11-14T18:00:00.000Z")).toBe(false);
     expect(hides(inFreeWeek, "2026-11-21T18:00:00.000Z")).toBe(false);

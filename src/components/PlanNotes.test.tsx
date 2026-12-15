@@ -24,7 +24,7 @@ const inFreeWeek: BillingRecord = {
 describe("free week ending note", () => {
   it("sits above Monday as a card titled with its first sentence", () => {
     const friday = new Date("2026-11-20T18:00:00.000Z");
-    const note = freeWeekEndingNote(planStatus("student", inFreeWeek, friday), inFreeWeek, friday, false, { weeklyCents: 1000, monthlyCents: 2999 });
+    const note = freeWeekEndingNote(planStatus("student", inFreeWeek, friday), friday, false, { weeklyCents: 1000, monthlyCents: 2999 });
     if (!note) throw new Error("The free week's Friday has a note");
     render(<ScheduleCheckInView scheduleId="schedule-1" schedule={generateWeek(mockStudent, mockAnalytics, mockRules, mockStudentName)}
       student={mockStudent} checkIns={[]} notice={<PlanNotice note={note} />} />);
@@ -92,7 +92,7 @@ describe("weekend upload card", () => {
   function renderWeekend(record: BillingRecord) {
     const status = planStatus("student", record, SATURDAY);
     const note = planProblemNote(status);
-    const uploadDue = showsUploadCard(status, record, [], SATURDAY, SATURDAY);
+    const uploadDue = showsUploadCard(status, [], SATURDAY, SATURDAY);
     render(<ScheduleCheckInView scheduleId="schedule-1" schedule={generateWeek(mockStudent, mockAnalytics, mockRules, mockStudentName)}
       student={mockStudent} checkIns={[]} notice={(note || uploadDue) && <PlanNotices note={note} uploadDue={uploadDue} />} />);
   }
@@ -159,7 +159,7 @@ describe("held weekly schedule", () => {
 
   it("drops the waiting card under the free-week-ending note, which says when next week appears", () => {
     const saturday = new Date("2026-11-21T18:00:00.000Z");
-    const freeWeekEnding = freeWeekEndingNote(planStatus("student", inFreeWeek, saturday), inFreeWeek, saturday, true, { weeklyCents: 1000, monthlyCents: 2999 });
+    const freeWeekEnding = freeWeekEndingNote(planStatus("student", inFreeWeek, saturday), saturday, true, { weeklyCents: 1000, monthlyCents: 2999 });
     held({ preview: true, freeWeekEnding });
     const notice = screen.getByRole("region", { name: "Your plan" });
     expect(within(notice).getByText("Your Weekly plan starts Monday at $10. Your plan for next week appears then.")).toBeTruthy();

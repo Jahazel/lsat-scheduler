@@ -50,12 +50,12 @@ describe("plan status", () => {
 
   it("gives the free week until its Sunday ends, with the student's plan", () => {
     expect(planStatus("student", inFreeWeek, at("2026-11-23T05:59:59.000Z")))
-      .toEqual({ kind: "free_week", plan: "weekly", endsAt: FREE_WEEK_ENDS });
+      .toEqual({ kind: "free_week", plan: "weekly", endsAt: FREE_WEEK_ENDS, ending: false });
   });
 
   it("keeps a student who cancels in the free week until it ends, then lapses them", () => {
     const cancelled = { ...inFreeWeek, stripeStatus: "canceled" as const, cancelAtPeriodEnd: true };
-    expect(planStatus("student", cancelled, at("2026-11-20T12:00:00.000Z")).kind).toBe("free_week");
+    expect(planStatus("student", cancelled, at("2026-11-20T12:00:00.000Z"))).toMatchObject({ kind: "free_week", ending: true });
     expect(planStatus("student", cancelled, FREE_WEEK_ENDS)).toEqual({ kind: "lapsed", reason: "cancelled" });
   });
 
@@ -71,19 +71,20 @@ describe("plan status", () => {
 
   it("does not lapse a student after the free week while the first charge is still being made", () => {
     const charging = { ...inFreeWeek, stripeStatus: "active" as const };
-    expect(planStatus("student", charging, at("2026-11-23T06:30:00.000Z"))).toEqual({ kind: "paid", plan: "weekly" });
+    expect(planStatus("student", charging, at("2026-11-23T06:30:00.000Z"))).toEqual({ kind: "paid", plan: "weekly", ending: false, paidUntil: null });
   });
 
   it("gives paid once the first charge succeeds", () => {
-    expect(planStatus("student", paid, at("2026-11-25T12:00:00.000Z"))).toEqual({ kind: "paid", plan: "weekly" });
+    expect(planStatus("student", paid, at("2026-11-25T12:00:00.000Z")))
+      .toEqual({ kind: "paid", plan: "weekly", ending: false, paidUntil: at("2026-11-30T06:00:00.000Z") });
   });
 
   it.each(["incomplete", "active"] as const)(
     "gives a new plan with no free week paid while Stripe says %s and its first invoice is not paid yet",
     (stripeStatus) => {
       const pending = { ...paid, freeWeekEndsAt: null, stripeStatus, firstChargeSucceeded: false };
-      expect(planStatus("student", pending, at("2026-11-12T00:00:00.000Z"))).toEqual({ kind: "paid", plan: "weekly" });
-      expect(planStatus("student", { ...pending, firstChargeSucceeded: true }, at("2026-11-12T00:00:00.000Z"))).toEqual({ kind: "paid", plan: "weekly" });
+      expect(planStatus("student", pending, at("2026-11-12T00:00:00.000Z"))).toEqual({ kind: "paid", plan: "weekly", ending: false, paidUntil: at("2026-11-30T06:00:00.000Z") });
+      expect(planStatus("student", { ...pending, firstChargeSucceeded: true }, at("2026-11-12T00:00:00.000Z"))).toEqual({ kind: "paid", plan: "weekly", ending: false, paidUntil: at("2026-11-30T06:00:00.000Z") });
     },
   );
 
@@ -108,7 +109,7 @@ describe("plan status", () => {
 
   it("keeps renewing a plan whose cancel the student undid, whatever reason Stripe still holds", () => {
     const undone = { ...inFreeWeek, cancellationReason: "cancellation_requested" as const };
-    expect(planStatus("student", undone, at("2026-11-23T06:05:00.000Z"))).toEqual({ kind: "paid", plan: "weekly" });
+    expect(planStatus("student", undone, at("2026-11-23T06:05:00.000Z"))).toEqual({ kind: "paid", plan: "weekly", ending: false, paidUntil: null });
   });
 
   it("gives a cancel when the plan is cancelled at once in the Stripe Dashboard", () => {
@@ -118,17 +119,35 @@ describe("plan status", () => {
 
   it("gives paid again once Stripe's retry of a failed renewal succeeds", () => {
     const recovered = { ...paid, stripeStatus: "active" as const, renewalFailedAt: at("2026-11-30T07:00:00.000Z") };
-    expect(planStatus("student", recovered, at("2026-12-10T00:00:00.000Z"))).toEqual({ kind: "paid", plan: "weekly" });
+    expect(planStatus("student", recovered, at("2026-12-10T00:00:00.000Z"))).toEqual({ kind: "paid", plan: "weekly", ending: false, paidUntil: null });
   });
 
   it("keeps a paid student who cancels until the paid period ends", () => {
     const cancelled = { ...paid, stripeStatus: "canceled" as const, cancelAtPeriodEnd: true };
-    expect(planStatus("student", cancelled, at("2026-11-29T12:00:00.000Z")).kind).toBe("paid");
+    expect(planStatus("student", cancelled, at("2026-11-29T12:00:00.000Z")))
+      .toEqual({ kind: "paid", plan: "weekly", ending: true, paidUntil: at("2026-11-30T06:00:00.000Z") });
     expect(planStatus("student", cancelled, at("2026-11-30T06:00:00.000Z"))).toEqual({ kind: "lapsed", reason: "cancelled" });
   });
 
+  it("says a free week is ending when the student cancels it at once in the Stripe Dashboard, or Stripe ends it unpaid", () => {
+    const cancelledAtOnce = { ...inFreeWeek, stripeStatus: "canceled" as const, cancellationReason: "cancellation_requested" as const };
+    expect(planStatus("student", cancelledAtOnce, at("2026-11-20T12:00:00.000Z"))).toMatchObject({ kind: "free_week", ending: true });
+    expect(planStatus("student", { ...inFreeWeek, stripeStatus: "canceled" }, at("2026-11-20T12:00:00.000Z"))).toMatchObject({ kind: "free_week", ending: true });
+  });
+
+  it("says a paid plan is ending once the student cancels it, and not after they undo the cancel", () => {
+    const now = at("2026-11-25T12:00:00.000Z");
+    expect(planStatus("student", { ...paid, cancelAtPeriodEnd: true }, now)).toMatchObject({ kind: "paid", ending: true });
+    expect(planStatus("student", { ...paid, cancellationReason: "cancellation_requested" }, now)).toMatchObject({ kind: "paid", ending: false });
+  });
+
+  it("gives no paid-until date once the paid period has passed while the first charge is still being made", () => {
+    const charging = { ...inFreeWeek, stripeStatus: "active" as const };
+    expect(planStatus("student", charging, FREE_WEEK_ENDS)).toMatchObject({ kind: "paid", paidUntil: null });
+  });
+
   it("reports the new plan after a plan switch and keeps the student paid", () => {
-    expect(planStatus("student", { ...paid, plan: "monthly" }, at("2026-12-01T00:00:00.000Z"))).toEqual({ kind: "paid", plan: "monthly" });
+    expect(planStatus("student", { ...paid, plan: "monthly" }, at("2026-12-01T00:00:00.000Z"))).toEqual({ kind: "paid", plan: "monthly", ending: false, paidUntil: null });
   });
 
   it("gives admin to an admin, with or without a billing record", () => {
@@ -138,8 +157,8 @@ describe("plan status", () => {
 
   it("allows the weekly upload in the free week, paid, retrying, and admin, and refuses no plan and lapsed", () => {
     const statuses: PlanStatus[] = [
-      { kind: "free_week", plan: "weekly", endsAt: FREE_WEEK_ENDS },
-      { kind: "paid", plan: "monthly" },
+      { kind: "free_week", plan: "weekly", endsAt: FREE_WEEK_ENDS, ending: false },
+      { kind: "paid", plan: "monthly", ending: false, paidUntil: null },
       { kind: "retrying", plan: "weekly", lapsesAt: FREE_WEEK_ENDS },
       { kind: "admin" },
       { kind: "no_plan" },
@@ -150,8 +169,8 @@ describe("plan status", () => {
 
   it("warns at deletion for the free week, paid, and retrying, and not for admin, no plan, or lapsed", () => {
     const statuses: PlanStatus[] = [
-      { kind: "free_week", plan: "weekly", endsAt: FREE_WEEK_ENDS },
-      { kind: "paid", plan: "monthly" },
+      { kind: "free_week", plan: "weekly", endsAt: FREE_WEEK_ENDS, ending: false },
+      { kind: "paid", plan: "monthly", ending: false, paidUntil: null },
       { kind: "retrying", plan: "weekly", lapsesAt: FREE_WEEK_ENDS },
       { kind: "admin" },
       { kind: "no_plan" },

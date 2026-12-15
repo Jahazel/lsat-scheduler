@@ -1,8 +1,8 @@
 import { localDateInTimezone, showsUploadReminder } from "./currentWeeklySchedule";
 import type { ApprovedAnalyticsSnapshot } from "./types";
 import { oneLineDate } from "./planCard";
-import { PLAN_PRICES, planPriceText, type PlanPrices } from "./planPrices";
-import { PLAN_REFUSAL, planEndReason, type BillingRecord, type PlanStatus } from "./planStatus";
+import { PLAN_PRICES, planNameAndPrice, type PlanPrices } from "./planPrices";
+import { PLAN_REFUSAL, type PlanStatus } from "./planStatus";
 import { SCHEDULE_TIMEZONE } from "./scheduleTimezone";
 
 export type PlanNote = { lead: string; rest: string; action?: "update_card" | "pick_plan" };
@@ -20,16 +20,15 @@ function daysLeftInEndingFreeWeek(status: PlanStatus, realNow: Date) {
 }
 
 export function freeWeekEndingNote(
-  status: PlanStatus, record: BillingRecord | null, realNow: Date, nextWeekSaved: boolean, prices: PlanPrices = PLAN_PRICES,
+  status: PlanStatus, realNow: Date, nextWeekSaved: boolean, prices: PlanPrices = PLAN_PRICES,
 ): PlanNote | null {
   const daysLeft = daysLeftInEndingFreeWeek(status, realNow);
   if (daysLeft === null || status.kind !== "free_week") return null;
   const sunday = daysLeft === 1;
   const lead = sunday ? "Your free week ends today." : "Your free week ends Sunday.";
-  if (record && planEndReason(record)) return { lead, rest: "You won't be charged." };
+  if (status.ending) return { lead, rest: "You won't be charged." };
 
-  const text = planPriceText(prices);
-  const [name, price] = status.plan === "weekly" ? ["Weekly", text.weekly] : ["Monthly", text.monthly];
+  const { name, price } = planNameAndPrice(status.plan, prices);
   const starts = `Your ${name} plan starts ${sunday ? "tomorrow" : "Monday"} at ${price}.`;
   return { lead, rest: nextWeekSaved ? `${starts} Your plan for next week appears then.` : starts };
 }
@@ -47,9 +46,8 @@ export function planProblemNote(status: PlanStatus): PlanNote | null {
   return { lead, rest: PLAN_REFUSAL, action: "pick_plan" };
 }
 
-export const hidesUploadReminder = (status: PlanStatus, record: BillingRecord | null, realNow: Date) =>
-  status.kind === "lapsed" || (record !== null && planEndReason(record) !== null && daysLeftInEndingFreeWeek(status, realNow) !== null);
+export const hidesUploadReminder = (status: PlanStatus, realNow: Date) =>
+  status.kind === "lapsed" || (status.kind === "free_week" && status.ending && daysLeftInEndingFreeWeek(status, realNow) !== null);
 
-export const showsUploadCard = (
-  status: PlanStatus, record: BillingRecord | null, snapshots: ApprovedAnalyticsSnapshot[], now: Date, realNow: Date,
-) => !hidesUploadReminder(status, record, realNow) && showsUploadReminder(snapshots, now, SCHEDULE_TIMEZONE);
+export const showsUploadCard = (status: PlanStatus, snapshots: ApprovedAnalyticsSnapshot[], now: Date, realNow: Date) =>
+  !hidesUploadReminder(status, realNow) && showsUploadReminder(snapshots, now, SCHEDULE_TIMEZONE);
