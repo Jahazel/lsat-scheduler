@@ -12,7 +12,8 @@ import { serverErrors } from "./appLog.mjs";
 import { historyOptions, pastWeekCopies } from "./history.mjs";
 
 const stripePlanChanges = ["renewal-failed", "unpaid", "cancel", "cancelled-by-stripe"];
-const planChanges = ["start", "end-free-week", "pay", "end", ...stripePlanChanges];
+const localPlanChanges = ["start", "end-free-week", "end"];
+const planChanges = [...localPlanChanges, "pay", ...stripePlanChanges];
 const backdatedPlanChanges = ["renewal-failed", "cancelled-by-stripe"];
 const commands = {
   launch: {
@@ -484,7 +485,7 @@ if (command === "session") {
     console.log(JSON.stringify({ name, value, url }, null, 2));
   } finally { await closePostgresDatabase(); }
 }
-if (command === "plan" && ["start", "end-free-week", "end"].includes(extra[1])) {
+if (command === "plan" && localPlanChanges.includes(extra[1])) {
   await doctor();
   const [email, change] = extra;
   process.env.DATABASE_URL = postgresSettingForDatabase(loadState().postgresDatabase);

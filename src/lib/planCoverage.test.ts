@@ -113,8 +113,8 @@ describe("plan coverage for each purpose", () => {
 
   it.each([
     ["a renewing paid plan", { kind: "paid", plan: "weekly", ending: false, paidUntil: null }, paid, true],
-    ["a cancelled plan paid into next week", { kind: "paid", plan: "weekly", ending: false, paidUntil: null }, { ...paid, cancelAtPeriodEnd: true, paidPeriodEndsAt: at("2026-12-07T06:00:00.000Z") }, true],
-    ["a cancelled plan whose paid period ends Sunday", { kind: "paid", plan: "weekly", ending: false, paidUntil: null },
+    ["a cancelled plan paid into next week", { kind: "paid", plan: "weekly", ending: true, paidUntil: null }, { ...paid, cancelAtPeriodEnd: true, paidPeriodEndsAt: at("2026-12-07T06:00:00.000Z") }, true],
+    ["a cancelled plan whose paid period ends Sunday", { kind: "paid", plan: "weekly", ending: true, paidUntil: null },
       { ...paid, cancelAtPeriodEnd: true, paidPeriodEndsAt: at("2026-11-30T05:59:59.000Z") }, false],
     ["a retry that lapses after Monday starts", { kind: "retrying", plan: "weekly", lapsesAt: at("2026-11-30T06:00:01.000Z") }, paid, true],
     ["a retry that lapses before Monday", { kind: "retrying", plan: "weekly", lapsesAt: at("2026-11-29T18:00:00.000Z") }, paid, false],

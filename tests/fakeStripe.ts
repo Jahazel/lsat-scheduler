@@ -57,9 +57,6 @@ export class FakeStripe implements FakeStripeState {
   requests: string[] = [];
   down = false;
   pageSize = 100;
-  latencyMs = 0;
-  /** Wraps each request that passed the key check: run something before or after `answer`, or answer otherwise. */
-  intercept: ((call: StripeCall, answer: () => Promise<Answer>) => Promise<Answer>) | null = null;
 
   constructor(public secretKey: string, state?: FakeStripeState) {
     if (state) Object.assign(this, structuredClone(state));
@@ -74,9 +71,7 @@ export class FakeStripe implements FakeStripeState {
     this.requests.push(`${call.method} /v1/${call.path}`);
     if (call.secretKey !== this.secretKey) return failure(401);
     if (this.down) return failure(500);
-    if (this.latencyMs) await new Promise((resolve) => setTimeout(resolve, this.latencyMs));
-    const answer = async () => this.answer(call);
-    return this.intercept ? this.intercept(call, answer) : answer();
+    return this.answer(call);
   };
 
   subscription(id: string) {
@@ -152,16 +147,6 @@ export class FakeStripe implements FakeStripeState {
     subscription.status = "canceled";
     subscription.ended_at = endedAt;
     subscription.cancellation_details = { reason: subscription.cancel_at_period_end ? "cancellation_requested" : "payment_failed" };
-  }
-
-  finishOpenCheckoutsUnpaid() {
-    for (const session of this.sessions.filter(({ status }) => status === "open")) {
-      session.status = "complete";
-      const subscription = this.putSubscription(paidSubscription(`sub_paid${this.subscriptions.length + 1}`, session.form["subscription_data[metadata][account_id]"] ?? "", {
-        customer: session.customer, status: "incomplete",
-      }));
-      this.addInvoice(subscription, "open");
-    }
   }
 
   private charged(id: string) {

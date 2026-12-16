@@ -54,7 +54,7 @@ export async function changePlan(stripe: FakeStripe, email: string, change: keyo
   const { id, role } = await account(email);
   const db = getPostgresDatabase();
   const [before] = await db.select().from(billingRecords).where(eq(billingRecords.accountId, id));
-  if (!before) throw new Error(`${email} has no billing record. Run plan start first.`);
+  if (!before) throw new Error(`${email} has no billing record. Run plan pay first.`);
   try {
     PLAN_CHANGES[change](stripe, before.stripeSubscriptionId, at);
   } catch (error) {
