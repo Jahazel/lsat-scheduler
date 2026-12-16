@@ -63,7 +63,7 @@ describe("POST /api/analytics/extract", () => {
   beforeEach(() => {
     vi.resetModules();
     vi.resetAllMocks();
-    mocks.loadAccountPlan.mockResolvedValue({ status: { kind: "paid", plan: "weekly" }, record: null });
+    mocks.loadAccountPlan.mockResolvedValue({ kind: "paid", plan: "weekly" });
     vi.stubEnv("SCREENSHOT_EXTRACTOR", undefined);
     mocks.auth.mockResolvedValue({ user: { id: "student-account", role: "student" } });
     mocks.createMessage.mockResolvedValue({ usage: replyUsage, content: [] });
@@ -289,7 +289,7 @@ describe("POST /api/analytics/extract", () => {
 
   it("refuses a lapsed student with the plan refusal before taking a scan place", async () => {
     vi.stubEnv("SCREENSHOT_EXTRACTOR", "fake");
-    mocks.loadAccountPlan.mockResolvedValue({ status: { kind: "lapsed", reason: "cancelled" }, record: null });
+    mocks.loadAccountPlan.mockResolvedValue({ kind: "lapsed", reason: "cancelled" });
 
     const { POST } = await import("./route");
     const response = await POST(await imageRequest());
@@ -306,7 +306,7 @@ describe("POST /api/analytics/extract", () => {
     beforeEach(() => {
       vi.stubEnv("SCREENSHOT_EXTRACTOR", "fake");
       mocks.auth.mockResolvedValue({ user: { id: "admin-account", role: "admin" } });
-      mocks.loadAccountPlan.mockResolvedValue({ status: { kind: "lapsed", reason: "cancelled" }, record: null });
+      mocks.loadAccountPlan.mockResolvedValue({ kind: "lapsed", reason: "cancelled" });
     });
 
     it("reads for an admin whose own plan is not active, and counts it as a lab read", async () => {

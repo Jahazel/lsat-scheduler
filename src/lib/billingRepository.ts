@@ -2,7 +2,7 @@ import { and, eq, inArray, ne } from "drizzle-orm";
 import { z } from "zod";
 import { isAccountId } from "./accountRepository";
 import { configuredSiteUrl } from "./email";
-import { planStatus, type AccountPlan } from "./planStatus";
+import { planStatus, type PlanStatus } from "./planStatus";
 import { getPostgresDatabase, type PostgresTransaction } from "./postgres";
 import { accounts, billingRecords, freeWeeks } from "./postgresSchema";
 import { stripeRequest, stripeSecretKey } from "./stripeApi";
@@ -28,7 +28,7 @@ function selectAccountPlans() {
 
 type AccountPlanRow = Awaited<ReturnType<typeof selectAccountPlans>>[number];
 
-function accountPlan(row: AccountPlanRow, realNow: Date): AccountPlan {
+function accountPlan(row: AccountPlanRow, realNow: Date): PlanStatus {
   const { plan, stripeStatus, cancelAtPeriodEnd } = row;
   const record = plan && stripeStatus && cancelAtPeriodEnd !== null
     ? {
@@ -38,16 +38,16 @@ function accountPlan(row: AccountPlanRow, realNow: Date): AccountPlan {
     }
     : null;
   const freeWeek = row.freeWeekEnds ? { endsAt: row.freeWeekEnds } : null;
-  return { status: planStatus(row.role, freeWeek, record, realNow), record };
+  return planStatus(row.role, freeWeek, record, realNow);
 }
 
-export async function loadAccountPlan(accountId: string, realNow: Date): Promise<AccountPlan> {
-  if (!isAccountId(accountId)) return { status: { kind: "no_plan" }, record: null };
+export async function loadAccountPlan(accountId: string, realNow: Date): Promise<PlanStatus> {
+  if (!isAccountId(accountId)) return { kind: "no_plan" };
   const [row] = await selectAccountPlans().where(eq(accounts.id, accountId));
-  return row ? accountPlan(row, realNow) : { status: { kind: "no_plan" }, record: null };
+  return row ? accountPlan(row, realNow) : { kind: "no_plan" };
 }
 
-export async function loadAccountPlans(accountIds: string[], realNow: Date): Promise<Map<string, AccountPlan>> {
+export async function loadAccountPlans(accountIds: string[], realNow: Date): Promise<Map<string, PlanStatus>> {
   const ids = accountIds.filter(isAccountId);
   if (ids.length === 0) return new Map();
   const rows = await selectAccountPlans().where(inArray(accounts.id, ids));

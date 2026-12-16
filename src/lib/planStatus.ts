@@ -1,6 +1,6 @@
 import { currentWeekInTimezone, uploadWeekOf } from "./currentWeeklySchedule";
 import type { PlanChoicePlace } from "./planChoice";
-import { coverageEnd, midnightInScheduleTimezone, planCoversWeek } from "./planCoverage";
+import { midnightInScheduleTimezone, planCoversWeek } from "./planCoverage";
 import { isoDateInWeek } from "./scheduleReasonText";
 import type { billingRecords, freeWeeks } from "./postgresSchema";
 import { SCHEDULE_TIMEZONE } from "./scheduleTimezone";
@@ -14,17 +14,15 @@ export type BillingRecord = Pick<BillingRow,
 
 export type FreeWeek = Pick<typeof freeWeeks.$inferSelect, "endsAt">;
 
-export type AccountPlan = { status: PlanStatus; record: BillingRecord | null };
-
 type EndReason = "payment_failed" | "cancelled" | "free_week_ended";
 
 export type PlanStatus =
   | { kind: "admin" }
   | { kind: "no_plan" }
   | { kind: "free_week"; endsAt: Date }
-  | { kind: "paid"; plan: PlanName; ending: boolean; paidUntil: Date | null }
+  | { kind: "paid"; plan: PlanName; ending: boolean; paidUntil: Date | null; buildsUntil: Date | null }
   | { kind: "retrying"; plan: PlanName; lapsesAt: Date }
-  | { kind: "lapsed"; reason: EndReason };
+  | { kind: "lapsed"; reason: EndReason; opensBuiltAheadUntil: Date | null };
 
 function planEndReason(record: BillingRecord): Exclude<EndReason, "free_week_ended"> | null {
   if (record.cancelAtPeriodEnd) return "cancelled";
@@ -40,18 +38,36 @@ export function planStatus(role: string, freeWeek: FreeWeek | null, record: Bill
   if (billing && billing.kind !== "lapsed") return billing;
   if (freeWeek && realNow < freeWeek.endsAt) return { kind: "free_week", endsAt: freeWeek.endsAt };
   if (billing) return billing;
-  return freeWeek ? { kind: "lapsed", reason: "free_week_ended" } : { kind: "no_plan" };
+  return freeWeek ? { kind: "lapsed", reason: "free_week_ended", opensBuiltAheadUntil: null } : { kind: "no_plan" };
 }
+
+const RETRYING_DAYS = 7;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const NO_PAID_TIME = new Date(0);
+
+function retryWindowEnd(record: BillingRecord) {
+  return record.renewalFailedAt && new Date(record.renewalFailedAt.getTime() + RETRYING_DAYS * DAY_MS);
+}
+
+function coverageEnd(record: BillingRecord): Date | null {
+  if (givesNoWeeklySchedules(record.stripeStatus)) return record.paidPeriodEndsAt ?? NO_PAID_TIME;
+  if (record.stripeStatus === "past_due") return retryWindowEnd(record);
+  return null;
+}
+
+const latest = (a: Date | null, b: Date | null) => (a && b ? (a > b ? a : b) : a ?? b);
 
 function billingStatus(record: BillingRecord, realNow: Date): PlanStatus {
   const { plan } = record;
   const endReason = planEndReason(record);
-  const paidUntil = record.paidPeriodEndsAt && realNow < record.paidPeriodEndsAt ? record.paidPeriodEndsAt : null;
-  const paid = { kind: "paid", plan, ending: endReason !== null, paidUntil } as const;
   const end = coverageEnd(record);
-  if (!end) return paid;
-  if (realNow >= end) return { kind: "lapsed", reason: endReason ?? "payment_failed" };
-  return record.stripeStatus === "past_due" ? { kind: "retrying", plan, lapsesAt: end } : paid;
+  if (end && realNow >= end) {
+    return { kind: "lapsed", reason: endReason ?? "payment_failed", opensBuiltAheadUntil: latest(record.paidPeriodEndsAt, retryWindowEnd(record)) };
+  }
+  if (end && record.stripeStatus === "past_due") return { kind: "retrying", plan, lapsesAt: end };
+  const paidUntil = record.paidPeriodEndsAt && realNow < record.paidPeriodEndsAt ? record.paidPeriodEndsAt : null;
+  const buildsUntil = record.cancelAtPeriodEnd ? record.paidPeriodEndsAt ?? NO_PAID_TIME : end;
+  return { kind: "paid", plan, ending: endReason !== null, paidUntil, buildsUntil };
 }
 
 const PLAN_STATUS_LABELS: Record<PlanStatus["kind"], string> = {
@@ -81,7 +97,7 @@ const END_REASON_LABELS: Record<EndReason, string> = {
 export const endReasonLabel = (status: PlanTag) => status.kind === "lapsed" ? END_REASON_LABELS[status.reason] : null;
 
 export const mayStartWeeklyUpload = (status: PlanStatus, now: Date) =>
-  planCoversWeek({ status, record: null }, uploadWeekOf(now, SCHEDULE_TIMEZONE), "start_upload");
+  planCoversWeek(status, uploadWeekOf(now, SCHEDULE_TIMEZONE), "start_upload");
 
 export function planChoicePlace(status: PlanStatus, now: Date): PlanChoicePlace | null {
   if (status.kind === "no_plan") return "onboarding";
@@ -91,8 +107,7 @@ export function planChoicePlace(status: PlanStatus, now: Date): PlanChoicePlace 
 export const isFreeWeekLastWeekend = (status: PlanStatus, now: Date) =>
   status.kind === "free_week" && planChoicePlace(status, now) === "weekly_upload";
 
-export const deletionEndsStripePlan = (status: PlanStatus, record: BillingRecord | null) =>
-  record !== null && (status.kind === "paid" || status.kind === "retrying");
+export const deletionEndsStripePlan = (status: PlanStatus) => status.kind === "paid" || status.kind === "retrying";
 
 export function freeWeekEnd(onboardingFinishedAt: Date) {
   const firstFullWeek = isoDateInWeek(currentWeekInTimezone(onboardingFinishedAt, SCHEDULE_TIMEZONE), 7);

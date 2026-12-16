@@ -35,7 +35,7 @@ describe("freeWeekEndingNote", () => {
     expect(noteAt("2026-11-23T06:00:00.000Z")).toBeNull();
     const now = new Date("2026-11-21T18:00:00.000Z");
     expect(freeWeekEndingNote({ kind: "admin" }, now)).toBeNull();
-    expect(freeWeekEndingNote({ kind: "paid", plan: "weekly", ending: false, paidUntil: null }, now)).toBeNull();
+    expect(freeWeekEndingNote({ kind: "paid", plan: "weekly", ending: false, paidUntil: null, buildsUntil: null }, now)).toBeNull();
   });
 });
 
@@ -90,7 +90,7 @@ describe("planProblemNote", () => {
 describe("showsUploadCard", () => {
   it("offers Plan next week on the weekend, except to a lapsed student", () => {
     const saturday = new Date("2026-11-28T18:00:00.000Z");
-    expect(showsUploadCard({ kind: "paid", plan: "weekly", ending: false, paidUntil: null }, [], saturday)).toBe(true);
+    expect(showsUploadCard({ kind: "paid", plan: "weekly", ending: false, paidUntil: null, buildsUntil: null }, [], saturday)).toBe(true);
     expect(showsUploadCard(planStatus("student", freeWeek, null, saturday), [], saturday)).toBe(false);
   });
 });

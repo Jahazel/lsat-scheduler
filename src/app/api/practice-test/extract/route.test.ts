@@ -33,7 +33,7 @@ describe("POST /api/practice-test/extract", () => {
     mocks.freeScanPlace.mockReset().mockResolvedValue(undefined);
     mocks.takeScanPlace.mockReset().mockImplementation(async (subject: string, kind: string, startedAt: Date) => ({ subject, kind, startedAt }));
     mocks.auth.mockResolvedValue({ user: { id: "student-account", role: "student" } });
-    mocks.loadAccountPlan.mockReset().mockResolvedValue({ status: { kind: "paid", plan: "weekly" }, record: null });
+    mocks.loadAccountPlan.mockReset().mockResolvedValue({ kind: "paid", plan: "weekly" });
     vi.stubEnv("SCREENSHOT_EXTRACTOR", "fake");
   });
 
@@ -70,7 +70,7 @@ describe("POST /api/practice-test/extract", () => {
   });
 
   it.each(["lapsed", "no_plan"])("refuses a %s student with the plan refusal before reading the screenshot", async (kind) => {
-    mocks.loadAccountPlan.mockResolvedValue({ status: { kind }, record: null });
+    mocks.loadAccountPlan.mockResolvedValue({ kind });
     const { POST } = await import("./route");
     const response = await POST(await imageRequest());
 
@@ -150,7 +150,7 @@ describe("POST /api/practice-test/extract", () => {
 
     it("reads for an admin without an active plan and counts it as a lab read", async () => {
       mocks.auth.mockResolvedValue({ user: { id: "admin-account", role: "admin" } });
-      mocks.loadAccountPlan.mockResolvedValue({ status: { kind: "no_plan" }, record: null });
+      mocks.loadAccountPlan.mockResolvedValue({ kind: "no_plan" });
       const { POST } = await import("./route");
       const response = await POST(await labRequest());
 

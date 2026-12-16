@@ -54,13 +54,13 @@ it("sends a Student with no plan to onboarding only when the page needs a plan",
   await signIn("planless", { student: true });
   await expect(enterStudentPage({ noPlan: "onboarding" })).rejects.toThrow("redirect:/onboarding");
   const entry = await enterStudentPage({ noPlan: "allow" });
-  expect(entry.plan.status.kind).toBe("no_plan");
+  expect(entry.plan.kind).toBe("no_plan");
   expect(entry.student.goalScore).toBe(165);
 });
 
 it("starts a missed free week for a Student whose email never had one", async () => {
   await signIn("missed", { student: true });
-  expect((await enterStudentPage({ noPlan: "onboarding" })).plan.status.kind).toBe("free_week");
+  expect((await enterStudentPage({ noPlan: "onboarding" })).plan.kind).toBe("free_week");
 });
 
 it("returns the signed-in Student, their plan, and the real clock", async () => {
@@ -69,8 +69,7 @@ it("returns the signed-in Student, their plan, and the real clock", async () => 
   const entry = await enterStudentPage({ noPlan: "onboarding" });
   expect(entry.session.user.id).toBe(accountId);
   expect(entry.student).toMatchObject({ currentScore: 150, goalTestDate: "2027-06-01" });
-  expect(entry.plan.status.kind).not.toBe("no_plan");
-  expect(entry.plan.record).toMatchObject({ plan: "weekly", stripeStatus: "active" });
+  expect(entry.plan).toMatchObject({ kind: "paid", plan: "weekly" });
   expect(entry.clock.simulated).toBe(false);
   expect(entry.clock.now.getTime()).toBeGreaterThanOrEqual(before);
 });
@@ -100,7 +99,7 @@ it("gives a request the Account before a Student exists", async () => {
   const entry = await enterStudentRequest();
   expect(entry?.accountId).toBe(accountId);
   expect(entry?.student).toBeNull();
-  expect((await entry?.plan())?.status.kind).toBe("no_plan");
+  expect((await entry?.plan())?.kind).toBe("no_plan");
   expect(await entry?.mayStartUpload()).toBe(false);
 });
 
@@ -109,7 +108,7 @@ it("gives a request the Student, their plan, and lets a paying Student start an 
   const entry = await enterStudentRequest();
   expect(entry?.student).toMatchObject({ currentScore: 150 });
   expect(entry?.clock.simulated).toBe(false);
-  expect((await entry?.plan())?.record).toMatchObject({ plan: "weekly", stripeStatus: "active" });
+  expect(await entry?.plan()).toMatchObject({ kind: "paid", plan: "weekly" });
   expect(await entry?.mayStartUpload()).toBe(true);
 });
 
