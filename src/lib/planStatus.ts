@@ -22,11 +22,11 @@ export type PlanStatus =
   | { kind: "admin" }
   | { kind: "no_plan" }
   | { kind: "free_week"; endsAt: Date }
-  | { kind: "paid"; plan: PlanName }
+  | { kind: "paid"; plan: PlanName; ending: boolean; paidUntil: Date | null }
   | { kind: "retrying"; plan: PlanName; lapsesAt: Date }
   | { kind: "lapsed"; reason: EndReason };
 
-export function planEndReason(record: BillingRecord): Exclude<EndReason, "free_week_ended"> | null {
+function planEndReason(record: BillingRecord): Exclude<EndReason, "free_week_ended"> | null {
   if (record.cancelAtPeriodEnd) return "cancelled";
   if (!givesNoWeeklySchedules(record.stripeStatus)) return null;
   return record.cancellationReason === "cancellation_requested" ? "cancelled" : "payment_failed";
@@ -45,10 +45,13 @@ export function planStatus(role: string, freeWeek: FreeWeek | null, record: Bill
 
 function billingStatus(record: BillingRecord, realNow: Date): PlanStatus {
   const { plan } = record;
+  const endReason = planEndReason(record);
+  const paidUntil = record.paidPeriodEndsAt && realNow < record.paidPeriodEndsAt ? record.paidPeriodEndsAt : null;
+  const paid = { kind: "paid", plan, ending: endReason !== null, paidUntil } as const;
   const end = coverageEnd(record);
-  if (!end) return { kind: "paid", plan };
-  if (realNow >= end) return { kind: "lapsed", reason: planEndReason(record) ?? "payment_failed" };
-  return record.stripeStatus === "past_due" ? { kind: "retrying", plan, lapsesAt: end } : { kind: "paid", plan };
+  if (!end) return paid;
+  if (realNow >= end) return { kind: "lapsed", reason: endReason ?? "payment_failed" };
+  return record.stripeStatus === "past_due" ? { kind: "retrying", plan, lapsesAt: end } : paid;
 }
 
 const PLAN_STATUS_LABELS: Record<PlanStatus["kind"], string> = {

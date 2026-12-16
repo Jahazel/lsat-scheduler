@@ -20,7 +20,7 @@ function inMemoryRepositories(snapshots: ApprovedAnalyticsSnapshot[], practiceTe
   const schedules: PersistedWeeklySchedule[] = [];
   let checkIns: { scheduleId: string; activityId: string; status: "not_started" | "completed" }[] = [];
   return {
-    plan: { kind: "paid", plan: "weekly" } as PlanStatus,
+    plan: { kind: "paid", plan: "weekly", ending: false, paidUntil: null } as PlanStatus,
     billingRecord: null as BillingRecord | null,
     schedules,
     checkIns: () => checkIns,
@@ -489,7 +489,7 @@ describe("loadOrGenerateCurrentWeek", () => {
 
     it("still shows a lapsed student this week's saved weekly schedule", async () => {
       const repositories = inMemoryRepositories([approvedSnapshot("snapshot-1", "2026-09-14T13:00:00.000Z")]);
-      const saved = await load(repositories, { kind: "paid", plan: "weekly" });
+      const saved = await load(repositories, { kind: "paid", plan: "weekly", ending: false, paidUntil: null });
 
       await expect(load(repositories, { kind: "lapsed", reason: "cancelled" })).resolves.toEqual(saved);
     });
@@ -500,25 +500,25 @@ describe("loadOrGenerateCurrentWeek", () => {
         approvedSnapshot("monday", "2026-09-14T13:00:00.000Z"), approvedSnapshot("saturday", "2026-09-19T17:00:00.000Z"),
       ]);
 
-      const result = await load(repositories, { kind: "paid", plan: "weekly" }, sunday);
+      const result = await load(repositories, { kind: "paid", plan: "weekly", ending: false, paidUntil: null }, sunday);
 
       if (result.kind !== "schedule") throw new Error("Expected this week's schedule");
       expect(result.schedule.weekStartDate).toBe("2026-09-14");
       expect(result.nextWeek).toMatchObject({ weekStartDate: "2026-09-21", sourceSnapshotIds: ["saturday", "monday"] });
       expect(repositories.checkIns().every((checkIn) => checkIn.scheduleId === result.schedule.id)).toBe(true);
-      await expect(load(repositories, { kind: "paid", plan: "weekly" }, sunday)).resolves.toEqual(result);
+      await expect(load(repositories, { kind: "paid", plan: "weekly", ending: false, paidUntil: null }, sunday)).resolves.toEqual(result);
     });
 
     it("opens a week built on the weekend only for a student whose plan still allows it on Monday", async () => {
       const repositories = inMemoryRepositories([
         approvedSnapshot("monday", "2026-09-14T13:00:00.000Z"), approvedSnapshot("saturday", "2026-09-19T17:00:00.000Z"),
       ]);
-      const saturday = await load(repositories, { kind: "paid", plan: "weekly" }, new Date("2026-09-19T18:00:00.000Z"));
+      const saturday = await load(repositories, { kind: "paid", plan: "weekly", ending: false, paidUntil: null }, new Date("2026-09-19T18:00:00.000Z"));
       if (saturday.kind !== "schedule" || !saturday.nextWeek) throw new Error("Expected next week built on Saturday");
       const monday = new Date("2026-09-21T14:00:00.000Z");
 
       await expect(load(repositories, { kind: "lapsed", reason: "cancelled" }, monday)).resolves.toEqual({ kind: "plan_required" });
-      await expect(load(repositories, { kind: "paid", plan: "weekly" }, monday))
+      await expect(load(repositories, { kind: "paid", plan: "weekly", ending: false, paidUntil: null }, monday))
         .resolves.toMatchObject({ kind: "schedule", schedule: { id: saturday.nextWeek.id } });
     });
 
@@ -526,7 +526,7 @@ describe("loadOrGenerateCurrentWeek", () => {
       const repositories = inMemoryRepositories([
         approvedSnapshot("monday", "2026-09-14T13:00:00.000Z"), approvedSnapshot("saturday", "2026-09-19T17:00:00.000Z"),
       ]);
-      await load(repositories, { kind: "paid", plan: "weekly" }, new Date("2026-09-19T18:00:00.000Z"));
+      await load(repositories, { kind: "paid", plan: "weekly", ending: false, paidUntil: null }, new Date("2026-09-19T18:00:00.000Z"));
       const billingRecord: BillingRecord = {
         plan: "weekly", stripeStatus: "canceled", paidPeriodEndsAt: new Date("2026-09-23T05:00:00.000Z"),
         renewalFailedAt: null, cancelAtPeriodEnd: false, cancellationReason: "cancellation_requested",
@@ -571,7 +571,7 @@ describe("loadOrGenerateCurrentWeek", () => {
 
       const result = await loadOrGenerateCurrentWeek({
         studentId: "student-1", student: mockStudent, studentName: mockStudentName, rules: mockRules, timezone: "America/Chicago",
-        now: () => new Date("2026-09-19T18:00:00.000Z"), ...repositories, plan: { kind: "paid", plan: "weekly" }, billingRecord,
+        now: () => new Date("2026-09-19T18:00:00.000Z"), ...repositories, plan: { kind: "paid", plan: "weekly", ending: false, paidUntil: null }, billingRecord,
       });
 
       expect(result).toMatchObject({ kind: "schedule", schedule: { weekStartDate: "2026-09-14" }, nextWeek: null });
@@ -597,7 +597,7 @@ describe("loadOrGenerateCurrentWeek", () => {
     it("still shows a lapsed student next week's saved weekly schedule on the upload weekend", async () => {
       const saturday = new Date("2026-09-19T17:00:00.000Z");
       const repositories = inMemoryRepositories([approvedSnapshot("snapshot-1", "2026-09-19T16:00:00.000Z")]);
-      const saved = await load(repositories, { kind: "paid", plan: "weekly" }, saturday);
+      const saved = await load(repositories, { kind: "paid", plan: "weekly", ending: false, paidUntil: null }, saturday);
       expect(saved.kind).toBe("next_week_preview");
 
       await expect(load(repositories, { kind: "lapsed", reason: "cancelled" }, saturday)).resolves.toEqual(saved);

@@ -25,7 +25,7 @@ const paid: BillingRecord = {
 const retrying: BillingRecord = { ...paid, stripeStatus: "past_due", renewalFailedAt: at("2026-12-07T15:00:00.000Z") };
 
 function renderCard(record: BillingRecord, now: Date) {
-  const facts = planCardFacts(planStatus("student", null, record, now), record, now, PRICES);
+  const facts = planCardFacts(planStatus("student", null, record, now), now, PRICES);
   if (!facts) throw new Error("A student with a plan has a Plan card");
   render(<PlanCard facts={facts} />, { wrapper: FailureToastProvider });
   return screen.getByRole("region", { name: "Plan" });
@@ -82,7 +82,7 @@ describe("Account Plan card", () => {
 
   it("shows a free week with no card: its last day, no card on file, and no button", () => {
     const now = at("2026-11-12T15:00:00.000Z");
-    const facts = planCardFacts(planStatus("student", { endsAt: FREE_WEEK_ENDS }, null, now), null, now, PRICES);
+    const facts = planCardFacts(planStatus("student", { endsAt: FREE_WEEK_ENDS }, null, now), now, PRICES);
     if (!facts) throw new Error("A student in the free week has a Plan card");
     render(<PlanCard facts={facts} />, { wrapper: FailureToastProvider });
     const card = screen.getByRole("region", { name: "Plan" });
@@ -94,7 +94,7 @@ describe("Account Plan card", () => {
   });
 
   const renderNoCardFreeWeek = (now: Date) => {
-    const facts = planCardFacts(planStatus("student", { endsAt: FREE_WEEK_ENDS }, null, now), null, now, PRICES);
+    const facts = planCardFacts(planStatus("student", { endsAt: FREE_WEEK_ENDS }, null, now), now, PRICES);
     if (!facts) throw new Error("A student with a free week has a Plan card");
     render(<PlanCard facts={facts} />, { wrapper: FailureToastProvider });
     return screen.getByRole("region", { name: "Plan" });
@@ -130,8 +130,8 @@ describe("Account Plan card", () => {
 
   it("is not shown to an admin or to a student who has not picked a plan", () => {
     const now = at("2026-11-25T15:00:00.000Z");
-    expect(planCardFacts(planStatus("admin", null, paid, now), paid, now, PRICES)).toBeNull();
-    expect(planCardFacts(planStatus("student", null, null, now), null, now, PRICES)).toBeNull();
+    expect(planCardFacts(planStatus("admin", null, paid, now), now, PRICES)).toBeNull();
+    expect(planCardFacts(planStatus("student", null, null, now), now, PRICES)).toBeNull();
   });
 
   it("keeps each date on one line", () => {

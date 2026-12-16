@@ -1,31 +1,25 @@
 import { sql } from "drizzle-orm";
 import { afterAll, beforeEach, expect, it, vi } from "vitest";
 import { openCustomerPortalSession } from "../../src/lib/billingRepository";
+import { setStripeAdapter } from "../../src/lib/stripeApi";
+import { FakeStripe, paidSubscription, savePlan } from "../fakeStripe";
 import { setUpAppTestDatabase } from "./appTestDatabase";
 
 const KEY = "sk_test_portal_key";
-const PORTAL_URL = "https://billing.stripe.com/p/session/test_portal";
-const portalRequests: URLSearchParams[] = [];
-
-vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
-  const url = new URL(String(input));
-  if (url.href !== "https://api.stripe.com/v1/billing_portal/sessions" || init?.method !== "POST"
-    || new Headers(init.headers).get("authorization") !== `Bearer ${KEY}`) throw new Error("Not a Customer Portal request");
-  portalRequests.push(new URLSearchParams(String(init.body)));
-  return Response.json({ id: "bps_test_1", object: "billing_portal.session", url: PORTAL_URL });
-});
+let stripe: FakeStripe;
 
 const database = setUpAppTestDatabase();
 
 beforeEach(async () => {
   vi.stubEnv("STRIPE_SECRET_KEY", KEY);
   vi.stubEnv("SITE_URL", "https://drillmap.example");
-  portalRequests.length = 0;
+  stripe = new FakeStripe(KEY);
+  setStripeAdapter(stripe.adapter);
   await database.owner.execute(sql`truncate accounts cascade`);
 });
 afterAll(() => {
   vi.unstubAllEnvs();
-  vi.unstubAllGlobals();
+  setStripeAdapter(null);
 });
 
 async function account(email: string, role: "student" | "admin" = "student") {
@@ -34,16 +28,17 @@ async function account(email: string, role: "student" | "admin" = "student") {
   return created.id;
 }
 
+
 it.each([
   ["account", "https://drillmap.example/account"],
   ["this_week", "https://drillmap.example/dashboard"],
 ] as const)("opens the student's own Customer Portal session, which returns to the page that opened it (%s)", async (from, returnUrl) => {
   const maya = await account("maya@example.test");
-  await database.writeBillingRecordAsOwner(maya, { stripeCustomerId: "cus_maya" });
-  await database.writeBillingRecordAsOwner(await account("ana@example.test"), { stripeCustomerId: "cus_ana" });
+  await savePlan(stripe, paidSubscription("sub_maya", maya), [1000]);
+  await savePlan(stripe, paidSubscription("sub_ana", await account("ana@example.test")), [1000]);
 
-  expect(await openCustomerPortalSession(maya, from)).toBe(PORTAL_URL);
-  expect(portalRequests.map((form) => Object.fromEntries(form))).toEqual([
+  expect(await openCustomerPortalSession(maya, from)).toBe("https://billing.stripe.com/p/session/test_cus_maya");
+  expect(stripe.portalSessionForms).toEqual([
     { customer: "cus_maya", return_url: returnUrl },
   ]);
 });
@@ -56,5 +51,5 @@ it("opens none for an admin, a student with no plan, or an Account that does not
   for (const id of [admin, noPlan, "00000000-0000-4000-8000-000000000000", "not-an-id"]) {
     expect(await openCustomerPortalSession(id, "account")).toBeNull();
   }
-  expect(portalRequests).toEqual([]);
+  expect(stripe.requests).toEqual([]);
 });

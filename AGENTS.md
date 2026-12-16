@@ -8,23 +8,12 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
-## Shared workspace memory
+## Where things are
 
-- The outer workspace's long-term memory starts at `../wiki/index.md`.
-- Read it only when relevant cross-project or durable context is needed, then follow
-  only relevant links.
-- For durable facts, decisions, or relationships learned while working here, follow
-  the write workflow in `../wiki/index.md`.
-- This project's files remain authoritative for its current code and behavior. Do not
-  copy wiki content into this project.
-
-## Agent skills
-
-Read `docs/agents/issue-tracker.md` before issue or pull-request work.
-Read `docs/agents/triage-labels.md` before sorting or labeling issues.
-Read `docs/agents/domain.md` before exploring domain concepts.
-Build screens from the `docs/design/` files that the ticket links. Open Paper only when the ticket links none.
-The verify skill and its per-feature notes live in `.agents/skills/verify/` (`SKILL.md`, `features/`).
+- Issue, label, and domain conventions: `docs/agents/`.
+- When a change alters a product rule, update the docs that repeat it. `docs/agents/domain.md` lists them.
+- Build screens from the `docs/design/` files that the ticket links. Open Paper only when the ticket links none.
+- Cross-project memory: `../wiki/index.md`. Read it only for cross-project context. This repo stays the authority for its own code.
 
 ## Owner decisions
 

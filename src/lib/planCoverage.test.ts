@@ -102,7 +102,7 @@ describe("plan coverage for each purpose", () => {
   it("allows a weekly upload in the free week, paid, retrying, and admin, and refuses no plan and lapsed", () => {
     const statuses: PlanStatus[] = [
       { kind: "free_week", endsAt: FREE_WEEK_ENDS },
-      { kind: "paid", plan: "monthly" },
+      { kind: "paid", plan: "monthly", ending: false, paidUntil: null },
       { kind: "retrying", plan: "weekly", lapsesAt: FREE_WEEK_ENDS },
       { kind: "admin" },
       { kind: "no_plan" },
@@ -112,9 +112,9 @@ describe("plan coverage for each purpose", () => {
   });
 
   it.each([
-    ["a renewing paid plan", { kind: "paid", plan: "weekly" }, paid, true],
-    ["a cancelled plan paid into next week", { kind: "paid", plan: "weekly" }, { ...paid, cancelAtPeriodEnd: true, paidPeriodEndsAt: at("2026-12-07T06:00:00.000Z") }, true],
-    ["a cancelled plan whose paid period ends Sunday", { kind: "paid", plan: "weekly" },
+    ["a renewing paid plan", { kind: "paid", plan: "weekly", ending: false, paidUntil: null }, paid, true],
+    ["a cancelled plan paid into next week", { kind: "paid", plan: "weekly", ending: false, paidUntil: null }, { ...paid, cancelAtPeriodEnd: true, paidPeriodEndsAt: at("2026-12-07T06:00:00.000Z") }, true],
+    ["a cancelled plan whose paid period ends Sunday", { kind: "paid", plan: "weekly", ending: false, paidUntil: null },
       { ...paid, cancelAtPeriodEnd: true, paidPeriodEndsAt: at("2026-11-30T05:59:59.000Z") }, false],
     ["a retry that lapses after Monday starts", { kind: "retrying", plan: "weekly", lapsesAt: at("2026-11-30T06:00:01.000Z") }, paid, true],
     ["a retry that lapses before Monday", { kind: "retrying", plan: "weekly", lapsesAt: at("2026-11-29T18:00:00.000Z") }, paid, false],
@@ -138,7 +138,7 @@ describe("plan coverage for each purpose", () => {
     ["no billing record after the free week", null, false],
   ] as const)("says whether a lapsed plan covered the start of the week of Mon, Nov 30, for %s", (_name, record, covered) => {
     expect(planCoversWeek({ status: { kind: "lapsed", reason: "cancelled" }, record }, "2026-11-30", "open_built_ahead")).toBe(covered);
-    expect(planCoversWeek({ status: { kind: "paid", plan: "weekly" }, record }, "2026-11-30", "open_built_ahead")).toBe(true);
+    expect(planCoversWeek({ status: { kind: "paid", plan: "weekly", ending: false, paidUntil: null }, record }, "2026-11-30", "open_built_ahead")).toBe(true);
   });
 
 });

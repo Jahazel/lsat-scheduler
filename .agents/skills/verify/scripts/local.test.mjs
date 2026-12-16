@@ -65,7 +65,8 @@ describe("local.mjs help", { timeout: 30_000 }, () => {
     for (const args of [
       ["launch", run, "extra"], ["doctor", run, "extra"], ["inspect", run, "extra"], ["reset-signup-limit", run, "extra"], ["restart", run, "--production"], ["cleanup", run, "extra"],
       ["seed", run, "student"], ["seed", run, "admin", "a@example.test", "--onboarded"],
-      ["session", run], ["plan", run, "a@example.test"], ["plan", run, "a@example.test", "cancel"], ["session", run, "a@example.test", "--signed-in-minutes-ago", "ten"],
+      ["session", run], ["plan", run, "a@example.test"], ["plan", run, "a@example.test", "renew"], ["plan", run, "a@example.test", "cancel", "--days-ago", "3"],
+      ["plan", run, "a@example.test", "unpaid", "--days-ago", "3"], ["plan", run, "a@example.test", "renewal-failed", "--days-ago", "six"], ["plan", run, "a@example.test", "renewal-failed", "--days-ago"], ["session", run, "a@example.test", "--signed-in-minutes-ago", "ten"],
       ["logs", run, "--from"], ["logs", run, "--from", "abc"],
       ["seed", run, "history", "a@example.test"], ["seed", run, "history", "a@example.test", "--past-weeks", "0"],
       ["seed", run, "history", "a@example.test", "--held-week", "2026-11-10"], ["seed", run, "history", "--past-weeks", "2"],

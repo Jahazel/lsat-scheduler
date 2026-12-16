@@ -20,7 +20,7 @@ The core student workflow is implemented:
 - Student signup, onboarding, profile editing, and a weekly dashboard
 - A deterministic scheduling engine with coverage for its rules
 - Append-only approved Analytics snapshots in Postgres
-- One immutable adaptive weekly schedule per student/week, with activity check-ins that shape a future unsaved schedule
+- One immutable weekly schedule per student and week
 - A read-only admin view of each student's saved schedule and check-in state
 - Public landing, legal, login, and signup pages
 
@@ -46,15 +46,7 @@ references for the scheduling model:
   7Sage or share student credentials.
 - The engine outputs a study-plan shopping list—question type, count,
   difficulty, and PT-130 side—not licensed LSAT question numbers.
-- Students set capacity for each day and choose a preferred practice-test day.
-  A practice-test review day follows each practice test, and the rest day moves
-  off Wednesday when one of them takes it; the specification lists every case.
-  Near-test weeks can contain two LawHub practice tests.
-- Every drilling day has a daily minimum. The practice test, its review,
-  a full section, or the daily minimum can exceed daily capacity; the day card
-  shows the overage. Other drilling work stays within its fill limit.
-- The `adaptive-weekly-schedule-v2` policy saves reason sentences when it
-  creates a schedule. Past weeks keep their planned work, capacities, and wording.
+- The [schedule specification](docs/specs/adaptive-weekly-schedules.md) holds the scheduling rules.
 - AI does not decide the plan or change its rules.
 
 ## Stack
@@ -213,12 +205,12 @@ strings before connecting. No flag or environment setting bypasses this check.
 
 The guard also allows exact copy-site hosts committed in
 [scripts/copyDatabaseHosts.json](scripts/copyDatabaseHosts.json).
-That list is empty until the owner verifies the copy's hosts. Add only full,
+Add only full,
 lowercase host names for the copy, with no ports or credentials. Never add the
 real site's host, a wildcard, or a provider-wide suffix.
 
 The guard refuses Postgres service settings because they can load connection
 settings from a separate file. See the [Postgres connection documentation](https://www.postgresql.org/docs/current/libpq-connect.html#LIBPQ-CONNECT-SERVICE).
 
-The [v2 schedule specification](docs/specs/adaptive-weekly-schedules.md) records
+The [schedule specification](docs/specs/adaptive-weekly-schedules.md) records
 the current rules.

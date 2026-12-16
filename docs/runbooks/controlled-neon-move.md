@@ -53,7 +53,7 @@ DATABASE_URL='postgresql://guard-user:guard-password@PRODUCTION_HOST/drillmap' \
   node --import tsx --import ./scripts/test-fixtures/stop-postgres-connection.mjs scripts/make-admin.mts admin@example.test
 ```
 
-Repeat for `reset-dev-data.mts --yes`, `create-test-user.mts`, and `check-neon.mts`.
+Repeat for `reset-dev-data.mts --yes` and `check-neon.mts`.
 Require exit 1 and `Refusing database host`. Exit 86 means the guard allowed the host.
 Stop if any command reaches that boundary. Output must contain no invented password.
 Record hostname, command, date, and safe refusal. These checks do not contact production.

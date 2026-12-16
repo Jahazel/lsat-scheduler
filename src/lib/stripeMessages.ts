@@ -94,6 +94,10 @@ const subscriptionSchema = z.object({
   }).nullable(),
 });
 export type Subscription = z.infer<typeof subscriptionSchema>;
+/** A subscription in Stripe's wire format, as `subscriptions/<id>?expand[]=latest_invoice` returns it. Stripe can add cancellation reasons. */
+export type StripeSubscription = Omit<z.input<typeof subscriptionSchema>, "cancellation_details"> & {
+  cancellation_details: { reason: string | null } | null;
+};
 
 function stripeSettings() {
   const signingSecret = process.env.STRIPE_WEBHOOK_SECRET;
@@ -170,6 +174,12 @@ export async function receiveStripeMessage(body: Buffer, signature: string | nul
     if (!fresh) return { kind: "repeat" };
     return saveSubscription(tx, id, secretKey, "message");
   });
+}
+
+/** Saves the subscription as Stripe reports it now, with the same save a Stripe message runs. */
+export async function saveStripeSubscription(id: string): Promise<SaveOutcome> {
+  const secretKey = stripeSecretKey();
+  return getPostgresDatabase().transaction((tx) => saveSubscription(tx, id, secretKey, "message"));
 }
 
 async function saveSubscription(tx: PostgresTransaction, id: string, secretKey: string, from: SaveSource): Promise<SaveOutcome> {

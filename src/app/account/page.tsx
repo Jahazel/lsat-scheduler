@@ -13,7 +13,7 @@ import { PlanCard } from "./PlanCard";
 export default async function AccountPage() {
   const { session, plan: { status, record } } = await enterStudentPage({ noPlan: "allow" });
   const isPasswordAccount = isAccountId(session.user.id) && Boolean(await findPasswordAccountById(session.user.id));
-  const planCard = planCardFacts(status, record, new Date());
+  const planCard = planCardFacts(status, new Date());
 
   return (
     <div className="min-h-screen bg-vellum">

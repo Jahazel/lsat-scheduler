@@ -5,7 +5,7 @@ import { expect, it } from "vitest";
 const SQL_WRITE = /\b(insert\s+into|update|delete\s+from|truncate)\s+(table\s+)?(public\.)?billing_records\b/i;
 const DRIZZLE_WRITE = /\.(insert|update|delete)\(\s*billingRecords\b/;
 
-it("finds no writer of billing records but the Stripe message receiver, the verify seed, and the test helper", async () => {
+it("finds no writer of billing records but the Stripe message receiver, the verify plan end, and the test helper", async () => {
   const writers = [];
   for (const root of ["src", "scripts", "tests", "sql", ".agents"]) {
     for (const file of await readdir(root, { recursive: true })) {

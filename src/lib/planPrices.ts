@@ -21,3 +21,10 @@ export function planPriceText({ weeklyCents, monthlyCents }: PlanPrices) {
     monthOnWeekly: `About ${dollars(nearestTenCents(monthOnWeeklyCents))} a month on Weekly`,
   };
 }
+
+export function planNameAndPrice(plan: "weekly" | "monthly", prices: PlanPrices) {
+  const text = planPriceText(prices);
+  return plan === "weekly"
+    ? { name: "Weekly", price: text.weekly, per: "a week" }
+    : { name: "Monthly", price: text.monthly, per: "a month" };
+}

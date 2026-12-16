@@ -1,9 +1,28 @@
 ---
 name: verify
-description: "Verify DrillMap's web app through a real browser. Use for the landing page, page motion, the legal pages, sign-up, Account sessions, onboarding, study settings, analytics approval, weekly schedules, activity check-ins, Progress, Admin controls, and component looks (focus rings, error and state colours) after behavior changes."
+description: "Verify DrillMap's web app through a real browser. Use for the landing page, page motion, the legal pages, sign-up, Account sessions, onboarding, study settings, analytics approval, weekly schedules, activity check-ins, Progress, Admin controls, and component looks (focus rings, error and state colours) after behavior changes. For a refactor, its first section, Check a refactor, gives the same-output check."
 ---
 
 # Verify DrillMap
+
+## Check a refactor
+
+Read only this section when the change should not alter what the app does: a move, a rename, a split, an extracted helper, or test-only edits. To compare pages before and after, run `local.mjs compare` as [Refactor: same output](#refactor-same-output) says. Do not write a page-walking script: the app refuses a request that changes something (any method but `GET`, `HEAD`, or `OPTIONS`) without the site's own `Origin` header (`src/lib/requestPolicy.ts`).
+
+A refactor that changes no page file uses [Reuse a passing run](#reuse-a-passing-run), with the tests as the same-output check. Run from the repository root:
+
+```bash
+git diff --stat "$(git merge-base HEAD origin/main)"
+npm run lint && npm run typecheck
+npm test
+npm run test:postgres   # only when the change touches database code or tests/postgres/
+```
+
+Same output means every changed file is code or tests whose runtime behavior stays the same, and all three test commands pass with no test changed to expect something new. Write a `Reuse` note in place of a browser run: the revision, the changed files, why no behavior changed, and the passing commands. When there is no earlier passing run, as on a fresh computer, put the note in the PR's evidence. Launch no browser run.
+
+When a changed test now expects a different result, or the diff touches what a user sees, what is saved, or who may do it, the change is not a refactor: read the rest of this skill and drive the affected entry points.
+
+When a check needs the database, these are the names: `accounts.id` and `accounts.email`; `students.account_id` points to `accounts.id`; `billing_records.account_id` points to `accounts.id`; `weekly_schedules.student_id` points to `students.id`. No table has a `user_id` column. `local.mjs inspect` reads these tables without SQL.
 
 Read [the feature index](features/README.md), then the files for the changed behavior. Drive every entry point listed for that behavior. Report untested entry points separately. Use the domain terms in `GLOSSARY.md`.
 
@@ -109,7 +128,7 @@ The shortest interactive first proof is [sign-up and Account](features/sign-up-a
 
 ### Fixture Accounts
 
-Seed each fixture Account with one command. The Account is onboarded with the feature map's baseline answers. An onboarded student also gets a paid Weekly plan: a billing record written straight to the database, since no Stripe runs locally. The seed's profile save also starts a free week, which the paid plan outranks. Change that record with `psql` to test a lapsed student. A student onboarded through the UI starts a no-card free week when the profile saves, unless the email already used one: then Plan choice is the last onboarding step, with `Your plan starts today.` `local.mjs plan "$VERIFY_RUN_DIR" <email> <change>` stands in for the clock and for Stripe: `start` starts an unused no-card free week, as the next student page visit does for a student with a profile and no plan; `end-free-week` moves that free week's end to now, so the student is lapsed with the reason free week ended and the weekly upload shows Plan choice; `pay` writes the paid Weekly plan that Stripe's webhook writes after Checkout charges at once; `end` removes the billing record, as if Stripe ended the plan. Its output's `plan` is `free week`, `free week ended`, `paid`, or `ended`. Add `--not-onboarded` for an Account with no Student, as a first Google sign-in leaves it:
+Seed each fixture Account with one command. The Account is onboarded with the feature map's baseline answers. An onboarded student also gets a paid Weekly plan: no Stripe runs locally, so a fake Stripe holds the subscription and the webhook's own save writes the billing record. The seed's profile save also starts a free week, which the paid plan outranks. For a retrying, unpaid, cancelled, or ended plan, use the `plan` changes in [Billing states](features/billing.md). A student onboarded through the UI starts a no-card free week when the profile saves, unless the email already used one: then Plan choice is the last onboarding step, with `Your plan starts today.` `local.mjs plan "$VERIFY_RUN_DIR" <email> <change>` stands in for the clock and for Stripe: `start` starts an unused no-card free week, as the next student page visit does for a student with a profile and no plan; `end-free-week` moves that free week's end to now, so the student is lapsed with the reason free week ended and the weekly upload shows Plan choice; `pay` finishes a Weekly Checkout that charges at once in the fake Stripe and saves the paid plan with the webhook's own save; `end` removes the billing record, as if Stripe ended the plan. For these four the output's `plan` is `free week`, `free week ended`, `paid`, or `ended`. Add `--not-onboarded` for an Account with no Student, as a first Google sign-in leaves it:
 
 ```bash
 ./.agents/skills/verify/scripts/local.mjs seed "$VERIFY_RUN_DIR" student amy@example.test
