@@ -130,3 +130,27 @@ it("gives an admin's request the simulated date, and their plan always passes th
   expect(dateInScheduleTimezone(entry?.clock.now ?? new Date())).toBe("2027-03-08");
   expect(await entry?.mayStartUpload()).toBe(true);
 });
+
+it("refuses every upload from an Account with no plan, except a lab read and onboarding's analytics read", async () => {
+  await signIn("starter");
+  const starter = await enterStudentRequest();
+  expect(await starter?.uploadRefusal("weekly_upload")).toBe("Pick a plan to get new weekly schedules.");
+  expect(await starter?.uploadRefusal("practice_test_read")).toBe("Pick a plan to get new weekly schedules.");
+  expect(await starter?.uploadRefusal("analytics_read")).toBeNull();
+  expect(await starter?.uploadRefusal("lab_read")).toBeNull();
+
+  await database.owner.execute(sql`truncate accounts cascade`);
+  await database.owner.execute(sql`insert into used_free_weeks (email_hash) values (${emailHash("planless@example.test")})`);
+  await signIn("planless", { student: true });
+  const planless = await enterStudentRequest();
+  expect(await planless?.uploadRefusal("analytics_read")).toBe("Pick a plan to get new weekly schedules.");
+  expect(await planless?.uploadRefusal("lab_read")).toBeNull();
+});
+
+it("lets a paying Student make every upload", async () => {
+  await signIn("paying", { student: true, plan: true });
+  const entry = await enterStudentRequest();
+  for (const purpose of ["weekly_upload", "analytics_read", "practice_test_read", "lab_read"] as const) {
+    expect(await entry?.uploadRefusal(purpose)).toBeNull();
+  }
+});
