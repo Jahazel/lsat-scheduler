@@ -72,6 +72,7 @@ interface OnboardingWizardProps {
   goalTestDateOptions: TestMonthOption[];
   scanningOff?: boolean;
   admin?: boolean;
+  revealOpensThisWeek?: boolean;
   onSave: typeof createStudentProfile;
 }
 
@@ -84,6 +85,7 @@ export default function OnboardingWizard({
   goalTestDateOptions,
   scanningOff = false,
   admin = false,
+  revealOpensThisWeek = false,
   onSave,
 }: OnboardingWizardProps) {
   const [state, dispatch] = useReducer(wizardReducer, scanningOff, (off) => off
@@ -162,7 +164,7 @@ export default function OnboardingWizard({
         </div>
         <div ref={pinnedBar} data-pinned-bar className={PINNED_BAR}>
           <div className="mx-auto max-w-[440px]">
-            {saved ? <RevealAction admin={admin} area={area} /> : <>
+            {saved ? <RevealAction opensThisWeek={revealOpensThisWeek} area={area} /> : <>
             {(state.step === "goal" || state.step === "week") && <StepActions state={state} dispatch={send} />}
             {state.step === "analytics" && <AnalyticsActions state={state} dispatch={send} onSkip={skipForNow} />}
             {state.step === "review" && draft && <ReviewActions state={state} draft={draft} dispatch={send} onConfirm={confirmSnapshot} />}

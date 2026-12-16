@@ -2,9 +2,8 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { and, eq, ne, notInArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { isAccountId } from "./accountRepository";
-import { emailHash } from "./emailHash";
 import { getPostgresDatabase, type PostgresTransaction } from "./postgres";
-import { billingRecords, stripeMessages, usedFreeWeeks } from "./postgresSchema";
+import { billingRecords, stripeMessages } from "./postgresSchema";
 import type { Subject } from "./securityLog";
 import { stripeRequest, stripeSecretKey } from "./stripeApi";
 import { STRIPE_STATUSES, neverPaidForThisPeriod, stripeCannotCancel } from "./stripeStatus";
@@ -18,7 +17,7 @@ type Database = ReturnType<typeof getPostgresDatabase>;
 
 export type StripeMessageRefusal = "badSignature" | "unknownAccount" | "deletedAccountPlanEnded" | "adminAccount" | "otherAccount";
 
-type SaveSource = "message" | "restore";
+export type SaveSource = "message" | "restore";
 
 type SaveOutcome =
   | { kind: "refused"; result: StripeMessageRefusal; who: Subject }
@@ -78,8 +77,6 @@ const subscriptionSchema = z.object({
   status: z.enum(STRIPE_STATUSES),
   created: z.number().int(),
   metadata: z.record(z.string(), z.string()),
-  trial_start: seconds.nullable(),
-  trial_end: seconds.nullable(),
   ended_at: seconds.nullable(),
   cancel_at: seconds.nullable(),
   cancel_at_period_end: z.boolean(),
@@ -96,13 +93,11 @@ const subscriptionSchema = z.object({
     status_transitions: z.object({ finalized_at: seconds.nullable() }),
   }).nullable(),
 });
-type Subscription = z.infer<typeof subscriptionSchema>;
+export type Subscription = z.infer<typeof subscriptionSchema>;
 /** A subscription in Stripe's wire format, as `subscriptions/<id>?expand[]=latest_invoice` returns it. Stripe can add cancellation reasons. */
 export type StripeSubscription = Omit<z.input<typeof subscriptionSchema>, "cancellation_details"> & {
   cancellation_details: { reason: string | null } | null;
 };
-
-const paidInvoicesSchema = z.object({ data: z.array(z.object({ amount_paid: z.number() })) });
 
 function stripeSettings() {
   const signingSecret = process.env.STRIPE_WEBHOOK_SECRET;
@@ -112,11 +107,6 @@ function stripeSettings() {
 
 const fetchSubscription = async (id: string, secretKey: string) =>
   subscriptionSchema.parse(await stripeRequest(`subscriptions/${id}?expand[]=latest_invoice`, secretKey));
-
-async function hasPaidCharge(id: string, secretKey: string) {
-  const invoices = paidInvoicesSchema.parse(await stripeRequest(`invoices?subscription=${id}&status=paid&limit=100`, secretKey));
-  return invoices.data.some((invoice) => invoice.amount_paid > 0);
-}
 
 class UnknownPrice extends Error {
   override name = "UnknownPrice";
@@ -139,22 +129,29 @@ function paidPeriodEnd(subscription: Subscription) {
   return subscription.ended_at ?? period.current_period_end;
 }
 
-async function billingState(subscription: Subscription, current: BillingRow | undefined, secretKey: string, from: SaveSource) {
-  const sameSubscription = current?.stripeSubscriptionId === subscription.id;
-  const firstChargeSucceeded = (sameSubscription && current.firstChargeSucceeded) || await hasPaidCharge(subscription.id, secretKey);
+/** A restored record's failure date can predate a recovery the restore lost, so only the message path keeps it. */
+function renewalFailedAt(subscription: Subscription, current: CurrentRecord | undefined, from: SaveSource) {
   const invoice = subscription.latest_invoice;
   const failedAt = invoice ? invoice.status_transitions.finalized_at ?? invoice.created : null;
-  const failedAtKeptByMessages = sameSubscription && from === "message" ? current.renewalFailedAt : null;
-  const renewalFailing = firstChargeSucceeded && subscription.status === "past_due";
+  const keptFailedAt = current?.stripeSubscriptionId === subscription.id && from === "message" ? current.renewalFailedAt : null;
+  if (subscription.status === "past_due") return earlier(keptFailedAt, failedAt);
+  // Stripe marks a plan unpaid once its retries end, so after a restore the failed invoice still shows the retry window.
+  // Stripe leaves an unpaid plan's later renewals as drafts, which never failed, so only a finalized invoice counts.
+  if (subscription.status === "unpaid" && from === "restore") return invoice?.status_transitions.finalized_at ?? null;
+  // An unpaid plan's paid period ends where it started, so only the failure time still shows the retry window.
+  return neverPaidForThisPeriod(subscription.status) ? keptFailedAt : null;
+}
+
+type CurrentRecord = Pick<BillingRow, "stripeSubscriptionId" | "renewalFailedAt">;
+
+export function billingRecordFrom(subscription: Subscription, current: CurrentRecord | undefined, from: SaveSource) {
   return {
     stripeCustomerId: subscription.customer,
     stripeSubscriptionId: subscription.id,
     plan: planOf(subscription),
     stripeStatus: subscription.status,
-    freeWeekEndsAt: subscription.trial_end,
     paidPeriodEndsAt: paidPeriodEnd(subscription),
-    firstChargeSucceeded,
-    renewalFailedAt: renewalFailing ? earlier(failedAtKeptByMessages, failedAt) : null,
+    renewalFailedAt: renewalFailedAt(subscription, current, from),
     cancelAtPeriodEnd: subscription.cancel_at_period_end || subscription.cancel_at !== null,
     cancellationReason: subscription.cancellation_details?.reason ?? null,
   };
@@ -191,8 +188,8 @@ async function saveSubscription(tx: PostgresTransaction, id: string, secretKey: 
   const accountId = subscription.metadata.account_id;
   if (!isAccountId(accountId)) return { kind: "refused", result: "unknownAccount", who: { nobody: true } };
   await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`billing-account:${accountId}`}, 0))`);
-  const [account] = (await tx.execute<{ role: string; email: string }>(
-    sql`select role, email from accounts where id = ${accountId} for key share`,
+  const [account] = (await tx.execute<{ role: string }>(
+    sql`select role from accounts where id = ${accountId} for key share`,
   )).rows;
   if (!account) {
     return from === "message" ? endPlanOfDeletedAccount(tx, subscription, accountId, secretKey) : { kind: "refused", result: "unknownAccount", who: { nobody: true } };
@@ -209,22 +206,14 @@ async function saveSubscription(tx: PostgresTransaction, id: string, secretKey: 
   if (elsewhere || (current && current.stripeCustomerId !== subscription.customer)) {
     return { kind: "refused", result: "otherAccount", who };
   }
-  if (from === "restore" && subscription.trial_start) {
-    await addUsedFreeWeek(tx, account.email, subscription.trial_start.toISOString().slice(0, 10));
-  }
   if (current && !sameSubscription && !isNewer(subscription, await fetchSubscription(current.stripeSubscriptionId, secretKey))) {
     return { kind: "olderSubscription" };
   }
 
-  const state = await billingState(subscription, current, secretKey, from);
+  const state = billingRecordFrom(subscription, current, from);
   await tx.insert(billingRecords).values({ accountId, ...state })
     .onConflictDoUpdate({ target: billingRecords.accountId, set: state });
-  if (from === "message" && state.stripeStatus === "trialing") await addUsedFreeWeek(tx, account.email);
   return { kind: "saved" };
-}
-
-async function addUsedFreeWeek(tx: PostgresTransaction, email: string, usedOn?: string) {
-  await tx.insert(usedFreeWeeks).values({ emailHash: emailHash(email), usedOn }).onConflictDoNothing();
 }
 
 async function endPlanOfDeletedAccount(

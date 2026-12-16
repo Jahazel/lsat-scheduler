@@ -3,15 +3,12 @@ import { eq } from "drizzle-orm";
 import { findAccountByEmail } from "../../../../src/lib/accountRepository";
 import { planStatus } from "../../../../src/lib/planStatus";
 import { closePostgresDatabase, getPostgresDatabase } from "../../../../src/lib/postgres";
-import { billingRecords } from "../../../../src/lib/postgresSchema";
+import { billingRecords, freeWeeks } from "../../../../src/lib/postgresSchema";
 import { setStripeAdapter } from "../../../../src/lib/stripeApi";
-import { planChoiceStanding } from "../../../../src/lib/stripeCheckout";
 import { saveStripeSubscription } from "../../../../src/lib/stripeMessages";
 import { FakeStripe, StripeRefuses } from "../../../../tests/fakeStripe";
 
 const KEY = "sk_test_verify_fake_stripe";
-
-const NO_PLAN_CHOICE = { has_plan: "it already has a plan", admin: "it is an Admin", no_account: "no such Account" };
 
 const PLAN_CHANGES = {
   "renewal-failed": (stripe: FakeStripe, id: string, at: Date) => stripe.failRenewal(id, at),
@@ -45,22 +42,19 @@ async function save(email: string, subscriptionId: string) {
   if (outcome.kind !== "saved") throw new Error(`The app did not save ${email}'s plan: ${"result" in outcome ? outcome.result : outcome.kind}.`);
 }
 
-export async function startPlan(stripe: FakeStripe, email: string, now: Date, { freeWeek = true } = {}) {
-  const { id } = await account(email);
-  const standing = await planChoiceStanding(id, now);
-  if (standing.kind !== "choose") throw new Error(`No plan started for ${email}: ${NO_PLAN_CHOICE[standing.kind]}.`);
-  const trialEnd = freeWeek ? standing.freeWeekEndsAt : null;
-  const customer = standing.customerId ?? `cus_verify_${id.replaceAll("-", "")}`;
-  const subscription = stripe.finishWeeklyCheckout({ accountId: id, customer, trialEnd, now });
+export async function payForPlan(stripe: FakeStripe, email: string, now: Date) {
+  const { id, role } = await account(email);
+  const [record] = await getPostgresDatabase().select().from(billingRecords).where(eq(billingRecords.accountId, id));
+  if (role === "admin" || record) throw new Error(`No plan started for ${email}: ${role === "admin" ? "it is an Admin" : "it already has a billing record"}.`);
+  const subscription = stripe.finishWeeklyCheckout({ accountId: id, customer: `cus_verify_${id.replaceAll("-", "")}`, now });
   await save(email, subscription.id);
-  return trialEnd ? "free week" : "paid";
 }
 
 export async function changePlan(stripe: FakeStripe, email: string, change: keyof typeof PLAN_CHANGES, at: Date, now: Date) {
   const { id, role } = await account(email);
   const db = getPostgresDatabase();
   const [before] = await db.select().from(billingRecords).where(eq(billingRecords.accountId, id));
-  if (!before) throw new Error(`${email} has no billing record. Run plan start first.`);
+  if (!before) throw new Error(`${email} has no billing record. Run plan pay first.`);
   try {
     PLAN_CHANGES[change](stripe, before.stripeSubscriptionId, at);
   } catch (error) {
@@ -69,5 +63,6 @@ export async function changePlan(stripe: FakeStripe, email: string, change: keyo
   }
   await save(email, before.stripeSubscriptionId);
   const [billingRecord] = await db.select().from(billingRecords).where(eq(billingRecords.accountId, id));
-  return { status: planStatus(role, billingRecord, now), billingRecord };
+  const [freeWeek] = await db.select().from(freeWeeks).where(eq(freeWeeks.accountId, id));
+  return { status: planStatus(role, freeWeek ?? null, billingRecord, now), billingRecord };
 }

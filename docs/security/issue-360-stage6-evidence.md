@@ -38,7 +38,7 @@ A5 changed after the ticket was written: sign-out sends no `Clear-Site-Data` sin
 
 ## Owner run sheet
 
-Run it from the repository with `bash scripts/issue-360-copy-run-wizard.sh`. Resume a stopped run with `--from N`, where N is the stage number.
+The run used `bash scripts/issue-360-copy-run-wizard.sh` from the repository, which resumed a stopped run with `--from N`, where N was the stage number. That script was retired in [#1061](https://github.com/Jahazel/lsat-scheduler/issues/1061).
 Every step runs on the copy. The wizard sends every request with the copy's `Origin` header, keeps cookies and emails in a mode-700
 folder in `$HOME`, and deletes that folder in the last step. SQL runs in Neon's SQL Editor on the copy project, as the Neon owner.
 

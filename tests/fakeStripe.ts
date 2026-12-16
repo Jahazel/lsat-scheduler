@@ -9,18 +9,18 @@ type Answer = { status: number; body: unknown };
 export type FakeStripeState = { customers: Customer[]; sessions: CheckoutSession[]; subscriptions: StripeSubscription[]; invoices: Invoice[] };
 
 const DAY = 86_400;
-export const FREE_WEEK_END = 1_794_000_000;
+export const PERIOD_END = 1_794_000_000;
 export const unixSeconds = (date: Date) => Math.floor(date.getTime() / 1000);
 
 export const period = (end: number, interval = "week", start = end - 7 * DAY): StripeSubscription["items"] => ({
   data: [{ current_period_start: start, current_period_end: end, price: { recurring: { interval, interval_count: 1 } } }],
 });
 
-export function freeWeekSubscription(id: string, accountId: string, changes: Partial<StripeSubscription> = {}): StripeSubscription {
+export function paidSubscription(id: string, accountId: string, changes: Partial<StripeSubscription> = {}): StripeSubscription {
   return {
-    id, customer: `cus_${id.slice(4)}`, status: "trialing", created: 1_793_400_000, metadata: { account_id: accountId },
-    trial_start: FREE_WEEK_END - 7 * DAY, trial_end: FREE_WEEK_END, ended_at: null, cancel_at: null, cancel_at_period_end: false,
-    cancellation_details: { reason: null }, items: period(FREE_WEEK_END),
+    id, customer: `cus_${id.slice(4)}`, status: "active", created: 1_793_400_000, metadata: { account_id: accountId },
+    ended_at: null, cancel_at: null, cancel_at_period_end: false,
+    cancellation_details: { reason: null }, items: period(PERIOD_END),
     latest_invoice: { created: 1_793_400_000, status_transitions: { finalized_at: 1_793_400_000 } },
     ...changes,
   };
@@ -57,9 +57,6 @@ export class FakeStripe implements FakeStripeState {
   requests: string[] = [];
   down = false;
   pageSize = 100;
-  latencyMs = 0;
-  /** Wraps each request that passed the key check: run something before or after `answer`, or answer otherwise. */
-  intercept: ((call: StripeCall, answer: () => Promise<Answer>) => Promise<Answer>) | null = null;
 
   constructor(public secretKey: string, state?: FakeStripeState) {
     if (state) Object.assign(this, structuredClone(state));
@@ -74,9 +71,7 @@ export class FakeStripe implements FakeStripeState {
     this.requests.push(`${call.method} /v1/${call.path}`);
     if (call.secretKey !== this.secretKey) return failure(401);
     if (this.down) return failure(500);
-    if (this.latencyMs) await new Promise((resolve) => setTimeout(resolve, this.latencyMs));
-    const answer = async () => this.answer(call);
-    return this.intercept ? this.intercept(call, answer) : answer();
+    return this.answer(call);
   };
 
   subscription(id: string) {
@@ -101,20 +96,15 @@ export class FakeStripe implements FakeStripeState {
     this.invoices.push(invoice);
   }
 
-  /**
-   * What Stripe holds once a Weekly Checkout finishes: a free week that ends at `trialEnd`, or with none, a first
-   * week charged at once.
-   */
-  finishWeeklyCheckout({ accountId, customer, trialEnd, now }: { accountId: string; customer: string; trialEnd: Date | null; now: Date }) {
+  /** What Stripe holds once a Weekly Checkout finishes: a first week charged at once. */
+  finishWeeklyCheckout({ accountId, customer, now }: { accountId: string; customer: string; now: Date }) {
     const start = unixSeconds(now);
-    const end = trialEnd ? unixSeconds(trialEnd) : start + 7 * DAY;
     const id = `sub_fake${this.subscriptions.length + 1}`;
-    const subscription = this.putSubscription(freeWeekSubscription(id, accountId, {
-      customer, status: trialEnd ? "trialing" : "active", created: start,
-      trial_start: trialEnd ? start : null, trial_end: trialEnd ? end : null, items: period(end, "week", start),
+    const subscription = this.putSubscription(paidSubscription(id, accountId, {
+      customer, created: start, items: period(start + 7 * DAY, "week", start),
       latest_invoice: { created: start, status_transitions: { finalized_at: start } },
     }));
-    this.setPaidInvoices(id, [trialEnd ? 0 : 2999]);
+    this.setPaidInvoices(id, [2999]);
     return subscription;
   }
 
@@ -139,8 +129,8 @@ export class FakeStripe implements FakeStripeState {
 
   cancelAtPeriodEnd(id: string) {
     const subscription = this.subscription(id);
-    if (!["trialing", "active", "past_due"].includes(subscription.status) || subscription.cancel_at_period_end) {
-      throw new StripeRefuses("a free week, paid, or retrying plan that is not cancelled yet");
+    if (!["active", "past_due"].includes(subscription.status) || subscription.cancel_at_period_end) {
+      throw new StripeRefuses("a paid or retrying plan that is not cancelled yet");
     }
     subscription.cancel_at_period_end = true;
     subscription.cancellation_details = { reason: "cancellation_requested" };
@@ -156,18 +146,7 @@ export class FakeStripe implements FakeStripeState {
     }
     subscription.status = "canceled";
     subscription.ended_at = endedAt;
-    if (subscription.trial_end !== null) subscription.trial_end = Math.min(subscription.trial_end, endedAt);
     subscription.cancellation_details = { reason: subscription.cancel_at_period_end ? "cancellation_requested" : "payment_failed" };
-  }
-
-  finishOpenCheckoutsUnpaid() {
-    for (const session of this.sessions.filter(({ status }) => status === "open")) {
-      session.status = "complete";
-      const subscription = this.putSubscription(freeWeekSubscription(`sub_paid${this.subscriptions.length + 1}`, session.form["subscription_data[metadata][account_id]"] ?? "", {
-        customer: session.customer, status: "incomplete", trial_start: null, trial_end: null,
-      }));
-      this.addInvoice(subscription, "open");
-    }
   }
 
   private charged(id: string) {

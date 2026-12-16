@@ -12,6 +12,7 @@ vi.mock("next/navigation", () => ({ usePathname: () => "/onboarding" }));
 
 const PRICES = { weeklyCents: 1000, monthlyCents: 2999 };
 const WEDNESDAY = new Date("2026-11-11T15:00:00Z");
+const LAST_SATURDAY = new Date("2026-11-21T18:00:00Z");
 const FREE_WEEK_ENDS = new Date("2026-11-23T06:00:00Z");
 const CHECKOUT_URL = "https://checkout.stripe.com/c/pay/cs_test_1";
 
@@ -32,7 +33,8 @@ afterEach(() => {
 
 function renderPlanChoice({
   place = "onboarding" as PlanChoicePlace,
-  freeWeekEndsAt = FREE_WEEK_ENDS as Date | null,
+  freeWeekEndsAt = null as Date | null,
+  realNow = WEDNESDAY,
   prices = PRICES,
   cameBackWithoutCard = false,
   initialPlan = "weekly" as PlanName,
@@ -41,7 +43,7 @@ function renderPlanChoice({
   render(
     <PlanChoice
       place={place}
-      offer={planChoiceOffer(prices, freeWeekEndsAt, WEDNESDAY)}
+      offer={planChoiceOffer(prices, freeWeekEndsAt, realNow)}
       cameBackWithoutCard={cameBackWithoutCard}
       initialPlan={initialPlan}
       openCheckout={openCheckout}
@@ -56,19 +58,18 @@ const facts = () => Object.fromEntries(
 );
 const card = (name: string) => screen.getByRole("radio", { name: new RegExp(name) });
 
-it("shows both plans with prices, the free week end, the first charge, and the renewal terms, with Weekly picked", () => {
+it("shows both plans with prices, the charge today, and the renewal terms, with Weekly picked", () => {
   const topBar = render(<TopBarStepCount first="goal" />).container;
   renderPlanChoice();
 
   expect(within(topBar).getByText("Last step").closest("p")?.textContent).toBe("Last step · Plan");
   expect(screen.queryByText(/Step \d of/)).toBeNull();
   expect(screen.getByRole("heading", { level: 1, name: "Pick your plan" })).toBeDefined();
-  expect(screen.getByText(/Your free week runs until/).textContent).toBe("Your free week runs until Sunday, Nov 22. You pay nothing before then.");
   expect((card("Weekly") as HTMLInputElement).checked).toBe(true);
   expect(within(card("Weekly").closest("label")!).getByText("$10")).toBeDefined();
   expect(within(card("Monthly").closest("label")!).getByText("$29.99")).toBeDefined();
   expect(within(card("Monthly").closest("label")!).getByText("about 31% less")).toBeDefined();
-  expect(facts()).toEqual({ "Today": "$0", "Free week ends": "Sun, Nov 22", "First charge": "Mon, Nov 23 · $10" });
+  expect(facts()).toEqual({ "Today": "$10", "Renews": "Wed, Nov 18" });
   expect(screen.getByText("Cancel anytime. You keep access until your paid week or month ends. No refunds for unused time.")).toBeDefined();
   expect(screen.getByText("By continuing, you agree your plan renews each week until you cancel.")).toBeDefined();
   expect(screen.getByRole("button", { name: "Add card on Stripe" })).toBeDefined();
@@ -85,17 +86,33 @@ it("puts the consent line, the pay button, and its caption together in the pinne
   expect(bar().getByText("By continuing, you agree your plan renews each month until you cancel.")).toBeDefined();
 });
 
-it("changes the first charge, the agreement line, and the Stripe preview when Monthly is picked", async () => {
-  const { user } = renderPlanChoice();
+it("shows Plan choice on the free week's last weekend: the free week ends Sunday, the price, the charge today, and the renewal date", async () => {
+  const { user } = renderPlanChoice({ place: "weekly_upload", freeWeekEndsAt: FREE_WEEK_ENDS, realNow: LAST_SATURDAY });
+
+  expect(screen.queryByText("Last step")).toBeNull();
+  expect(screen.getByRole("heading", { level: 1, name: "Pick a plan" })).toBeDefined();
+  expect(screen.getByText(/Your free week ends/).textContent)
+    .toBe("Your free week ends Sunday, Nov 22. You pay today, and your weekly upload opens right after.");
+  expect(within(card("Weekly").closest("label")!).getByText("$10")).toBeDefined();
+  expect(facts()).toEqual({ "Today": "$10", "Renews": "Sat, Nov 28" });
+  const preview = within(screen.getByRole("complementary", { name: "What happens next" }));
+  expect(preview.getByText("$10 today")).toBeDefined();
+  expect(preview.getByText("Then $10 a week starting Sat, Nov 28")).toBeDefined();
 
   await user.click(card("Monthly"));
 
-  expect(facts()["First charge"]).toBe("Mon, Nov 23 · $29.99");
+  expect(facts()).toEqual({ "Today": "$29.99", "Renews": "Mon, Dec 21" });
   expect(screen.getByText("By continuing, you agree your plan renews each month until you cancel.")).toBeDefined();
-  const preview = within(screen.getByRole("complementary", { name: "What happens next" }));
   expect(preview.getByText("DrillMap Monthly")).toBeDefined();
-  expect(preview.getByText("Free until Sun, Nov 22")).toBeDefined();
-  expect(preview.getByText("Then $29.99 a month starting Mon, Nov 23")).toBeDefined();
+  expect(preview.getByText("Then $29.99 a month starting Mon, Dec 21")).toBeDefined();
+});
+
+it("returns a student on the last weekend who closed Stripe Checkout to Plan choice with their plan still picked", () => {
+  renderPlanChoice({ place: "weekly_upload", freeWeekEndsAt: FREE_WEEK_ENDS, realNow: LAST_SATURDAY, cameBackWithoutCard: true, initialPlan: "monthly" });
+
+  expect(within(screen.getByRole("region", { name: "Checkout" })).getByText("You didn’t add a card.")).toBeDefined();
+  expect(screen.getByText(/Your free week ends/).textContent).toMatch(/^Your free week ends Sunday, Nov 22\./);
+  expect((card("Monthly") as HTMLInputElement).checked).toBe(true);
 });
 
 it("says the plan starts today, with today's charge and the renewal date, for an email that already had a free week", async () => {
@@ -137,7 +154,7 @@ it("tells a lapsed student back from Stripe without a card to pick a plan, keepi
 });
 
 it.each([
-  { where: "onboarding with a free week", place: "onboarding" as PlanChoicePlace, freeWeekEndsAt: FREE_WEEK_ENDS },
+  { where: "the free week's last weekend", place: "weekly_upload" as PlanChoicePlace, freeWeekEndsAt: FREE_WEEK_ENDS },
   { where: "onboarding without a free week", place: "onboarding" as PlanChoicePlace, freeWeekEndsAt: null },
   { where: "the lapsed plan choice", place: "weekly_upload" as PlanChoicePlace, freeWeekEndsAt: null },
 ])("says prices are plus sales tax in $where, for Weekly and Monthly", async ({ place, freeWeekEndsAt }) => {

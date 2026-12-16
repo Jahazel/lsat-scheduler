@@ -29,14 +29,15 @@ export function PlanCard({ facts }: { facts: PlanCardFacts }) {
         <dl className="border-t border-vellum-line text-body">
           <Row wrap term="Plan" value={facts.plan ? <>{facts.plan.name} · <span className="whitespace-nowrap">{facts.plan.price} {facts.plan.per}</span></> : "No plan"} />
           {facts.nextDate && <Row term={facts.nextDate.label} value={facts.nextDate.date} warn={facts.tone === "warning"} />}
-          {!facts.plan && <Row term="Weekly schedules" value="Paused" />}
+          {facts.status === "Lapsed" && <Row term="Weekly schedules" value="Paused" />}
         </dl>
         {facts.note && <p className="text-small text-smoke">{facts.note}</p>}
       </div>
       <div className="flex min-w-0 flex-col justify-end md:w-[360px]">
-        {facts.action === "pick" ? (
+        {facts.action === "pick" && (
           <Link href="/dashboard/upload" className={cx(BUTTON, "bg-ink text-chalk pointer-hover:bg-accent")}>Pick a plan</Link>
-        ) : (
+        )}
+        {facts.action === "manage" && (
           <ActionForm action={openCustomerPortal}>
             <ManageButton />
           </ActionForm>

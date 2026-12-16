@@ -293,11 +293,14 @@ describe("OnboardingWizard · Week step", () => {
   });
 });
 
-async function fillGoalAndWeek(onSave = vi.fn(async () => {}), extract: Extract = bySection(), admin = false) {
+async function fillGoalAndWeek(onSave = vi.fn(async () => {}), extract: Extract = bySection(), admin = false, freeWeekLeft = false) {
   if (admin) cleanup();
   const user = userEvent.setup();
   render(
-    <OnboardingWizard {...student} goalTestDateOptions={upcomingTestMonths("2026-10-18")} onSave={onSave} extract={extract} admin={admin} />,
+    <OnboardingWizard
+      {...student} goalTestDateOptions={upcomingTestMonths("2026-10-18")} onSave={onSave} extract={extract} admin={admin}
+      revealOpensThisWeek={admin || freeWeekLeft}
+    />,
     { wrapper: FailureToastProvider },
   );
 
@@ -370,7 +373,7 @@ describe("OnboardingWizard", () => {
   describe("Week reveal", () => {
     const tile = (name: RegExp) => screen.getByRole("listitem", { name });
 
-    it("shows the week saved after Skip for now, with no drills, and Choose your plan opens Plan choice", async () => {
+    it("shows the week saved after Skip for now, with no drills, and Choose your plan opens Plan choice for an email that used its free week", async () => {
       const { user } = await fillGoalAndWeek();
       await user.click(screen.getByRole("button", { name: "Skip for now" }));
 
@@ -393,6 +396,16 @@ describe("OnboardingWizard", () => {
       await user.click(screen.getByRole("button", { name: "Choose your plan" }));
       expect(router.refresh).toHaveBeenCalledTimes(1);
       expect(router.push).not.toHaveBeenCalled();
+    });
+
+    it("ends onboarding at the Week reveal for a student with a free week: Go to This week opens This week", async () => {
+      const { user } = await fillGoalAndWeek(undefined, undefined, false, true);
+      await user.click(screen.getByRole("button", { name: "Skip for now" }));
+
+      await user.click(await screen.findByRole("button", { name: "Go to This week" }));
+      expect(screen.queryByRole("button", { name: "Choose your plan" })).toBeNull();
+      expect(router.push).toHaveBeenCalledWith("/dashboard");
+      expect(router.refresh).toHaveBeenCalledTimes(1);
     });
 
     it("gives an admin Go to This week instead of Plan choice, and refreshes the header there", async () => {

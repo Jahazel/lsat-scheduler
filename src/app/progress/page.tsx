@@ -1,16 +1,12 @@
-import { studentSideNow } from "@/lib/studentClock";
 import { redirect } from "next/navigation";
-import { auth } from "@/auth";
-import { findStudentByAccountId } from "@/lib/studentRepository";
+import { enterStudentPage } from "@/lib/studentEntry";
 import { currentWeekInTimezone } from "@/lib/currentWeeklySchedule";
 import { SCHEDULE_TIMEZONE } from "@/lib/scheduleTimezone";
 import { loadPastWeeks } from "@/lib/pastWeeks";
 import PastWeekView from "./PastWeekView";
 import { ProgressScreen } from "./ProgressMotion";
 import ProgressOverview from "./ProgressOverview";
-import { loadChosenPlan } from "@/lib/billingRepository";
 import { planProblemNote } from "@/lib/planNotes";
-import { isHeldWeek } from "@/lib/planStatus";
 import { PlanNotice } from "@/components/PlanNotes";
 
 export default async function ProgressPage({
@@ -20,17 +16,10 @@ export default async function ProgressPage({
 }) {
   const { week } = await searchParams;
   const requestedWeek = Array.isArray(week) ? week[0] : week;
-  const session = await auth();
-  if (!session?.user) redirect("/login");
+  const { student, plan: { status }, clock } = await enterStudentPage({ noPlan: "onboarding" });
 
-  const student = await findStudentByAccountId(session.user.id);
-  if (!student) redirect("/onboarding");
-
-  const thisWeekStart = currentWeekInTimezone(await studentSideNow(session.user), SCHEDULE_TIMEZONE);
-  const { status, record } = await loadChosenPlan(session.user.id);
-  const { route } = await loadPastWeeks({
-    studentId: student.id, isHeld: (weekStartDate) => isHeldWeek(record, weekStartDate), thisWeekStart, requestedWeek,
-  });
+  const thisWeekStart = currentWeekInTimezone(clock.now, SCHEDULE_TIMEZONE);
+  const { route } = await loadPastWeeks({ studentId: student.id, thisWeekStart, requestedWeek });
 
   const lapsedNote = status.kind === "lapsed" && planProblemNote(status);
 

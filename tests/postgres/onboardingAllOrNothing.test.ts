@@ -17,7 +17,7 @@ beforeEach(async () => {
   request.session = null;
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-11-19T15:00:00Z"));
-  await database.owner.execute(sql`truncate accounts, action_counters cascade`);
+  await database.owner.execute(sql`truncate accounts, action_counters, used_free_weeks cascade`);
 });
 
 async function signedInStudent() {
@@ -48,7 +48,7 @@ async function savedRows() {
   return { students: students.rows.length, snapshots: snapshots.rows.length };
 }
 
-async function withInsertTrigger(table: "students" | "analytics_snapshots", body: string, run: () => Promise<void>) {
+async function withInsertTrigger(table: "students" | "analytics_snapshots" | "free_weeks", body: string, run: () => Promise<void>) {
   const name = sql.identifier(`onboarding_${table}_test`);
   await database.owner.execute(sql`create function ${name}() returns trigger language plpgsql security definer as
     $$ BEGIN ${sql.raw(body)} RETURN NEW; END; $$`);
@@ -94,6 +94,46 @@ it("a failure after the Student insert leaves no Student, no Analytics snapshot,
   expect(await savedRows()).toEqual({ students: 1, snapshots: 1 });
   expect((await database.owner.execute(sql`select score from analytics_snapshots`)).rows).toEqual([{ score: 150 }]);
   expect(await countSnapshotSaves(5, account.id)).toEqual([...Array(4).fill({ allowed: true }), expect.objectContaining({ allowed: false })]);
+});
+
+const freeWeekRows = async () => (await database.owner.execute(sql`select ends_at::text from free_weeks`)).rows;
+const usedFreeWeekRows = async () => (await database.owner.execute(sql`select used_on from used_free_weeks`)).rows;
+
+it("saving the profile starts the free week and writes the used free week row, with no Stripe call", async () => {
+  const fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  await signedInStudent();
+
+  await expect(createStudentProfile(onboardingInput())).resolves.toBeUndefined();
+
+  expect(await freeWeekRows()).toEqual([{ ends_at: "2026-11-30 06:00:00+00" }]);
+  expect(await usedFreeWeekRows()).toHaveLength(1);
+  expect(fetch).not.toHaveBeenCalled();
+  vi.unstubAllGlobals();
+});
+
+it("a failure at the free week start leaves no Student, no Analytics snapshot, and no used free week row", async () => {
+  await signedInStudent();
+  await withInsertTrigger("free_weeks", "RAISE EXCEPTION 'forced free week failure';", async () => {
+    expect(await createStudentProfile(onboardingInput())).toEqual({ unexpectedFailure: expect.stringMatching(/^[0-9a-f]{8}$/) });
+  });
+
+  expect(await savedRows()).toEqual({ students: 0, snapshots: 0 });
+  expect(await usedFreeWeekRows()).toEqual([]);
+  expect(await freeWeekRows()).toEqual([]);
+});
+
+it("saving the profile with an email that already used a free week starts none", async () => {
+  await signedInStudent();
+  await createStudentProfile(onboardingInput());
+  await database.owner.execute(sql`truncate accounts cascade`);
+  await signedInStudent();
+
+  await expect(createStudentProfile(onboardingInput())).resolves.toBeUndefined();
+
+  expect(await savedRows()).toMatchObject({ students: 1 });
+  expect(await freeWeekRows()).toEqual([]);
+  expect(await usedFreeWeekRows()).toHaveLength(1);
 });
 
 it("a refused snapshot save limit leaves no Student and no Analytics snapshot", async () => {

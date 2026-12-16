@@ -1,6 +1,6 @@
 # A card starts the free week
 
-Status: accepted (owner, 2026-11-09). Replaces the "no card needed" free week and the plan choice at the end of the free week from the 2026-11-02 landing page decisions (#519).
+Status: superseded by [The free week needs no card](0009-the-free-week-needs-no-card.md) (owner, 2026-12-01). Was accepted 2026-11-09. Replaced the "no card needed" free week and the plan choice at the end of the free week from the 2026-11-02 landing page decisions (#519).
 
 A new student picks Weekly or Monthly and adds a card on Stripe Checkout as the last onboarding step. The plan starts with the free week as a Stripe free trial, and the first charge comes on the Monday after the free week. The owner chose this over a no-card free week: fewer people may sign up, but the ones who do have already agreed to pay, and a card on file makes repeat free weeks harder.
 

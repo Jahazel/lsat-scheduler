@@ -36,7 +36,6 @@ describe("Student detail This week", () => {
   });
 
   it.each([
-    [{ kind: "held_week" }, "This student's weekly schedule for this week is held. It appears when their first payment goes through."],
     [{ kind: "next_week_preview", weekStartDate: "2026-11-16" }, "This student has saved their plan for next week. It starts Monday, Nov 16."],
     [{ kind: "next_week_upload_confirmed", weekStartDate: "2026-11-16" },
       "This student has confirmed their upload for next week, which starts Monday, Nov 16. Their plan is saved when they open This week."],

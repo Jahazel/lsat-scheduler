@@ -1,15 +1,12 @@
 import { and, eq, inArray, ne } from "drizzle-orm";
-import { redirect } from "next/navigation";
 import { z } from "zod";
 import { isAccountId } from "./accountRepository";
 import { configuredSiteUrl } from "./email";
-import { planStatus, type BillingRecord, type PlanStatus } from "./planStatus";
+import { planStatus, type AccountPlan } from "./planStatus";
 import { getPostgresDatabase, type PostgresTransaction } from "./postgres";
-import { accounts, billingRecords } from "./postgresSchema";
+import { accounts, billingRecords, freeWeeks } from "./postgresSchema";
 import { stripeRequest, stripeSecretKey } from "./stripeApi";
 import { stripeCannotCancel } from "./stripeStatus";
-
-export type AccountPlan = { status: PlanStatus; record: BillingRecord | null };
 
 function selectAccountPlans() {
   return getPostgresDatabase()
@@ -18,42 +15,42 @@ function selectAccountPlans() {
       role: accounts.role,
       plan: billingRecords.plan,
       stripeStatus: billingRecords.stripeStatus,
-      freeWeekEndsAt: billingRecords.freeWeekEndsAt,
       paidPeriodEndsAt: billingRecords.paidPeriodEndsAt,
-      firstChargeSucceeded: billingRecords.firstChargeSucceeded,
       renewalFailedAt: billingRecords.renewalFailedAt,
       cancelAtPeriodEnd: billingRecords.cancelAtPeriodEnd,
       cancellationReason: billingRecords.cancellationReason,
+      freeWeekEnds: freeWeeks.endsAt,
     })
     .from(accounts)
-    .leftJoin(billingRecords, eq(billingRecords.accountId, accounts.id));
+    .leftJoin(billingRecords, eq(billingRecords.accountId, accounts.id))
+    .leftJoin(freeWeeks, eq(freeWeeks.accountId, accounts.id));
 }
 
 type AccountPlanRow = Awaited<ReturnType<typeof selectAccountPlans>>[number];
 
 function accountPlan(row: AccountPlanRow, realNow: Date): AccountPlan {
-  const { plan, stripeStatus, firstChargeSucceeded, cancelAtPeriodEnd } = row;
-  const record = plan && stripeStatus && firstChargeSucceeded !== null && cancelAtPeriodEnd !== null
+  const { plan, stripeStatus, cancelAtPeriodEnd } = row;
+  const record = plan && stripeStatus && cancelAtPeriodEnd !== null
     ? {
-      plan, stripeStatus, firstChargeSucceeded, cancelAtPeriodEnd,
-      freeWeekEndsAt: row.freeWeekEndsAt, paidPeriodEndsAt: row.paidPeriodEndsAt, renewalFailedAt: row.renewalFailedAt,
+      plan, stripeStatus, cancelAtPeriodEnd,
+      paidPeriodEndsAt: row.paidPeriodEndsAt, renewalFailedAt: row.renewalFailedAt,
       cancellationReason: row.cancellationReason,
     }
     : null;
-  return { status: planStatus(row.role, record, realNow), record };
+  const freeWeek = row.freeWeekEnds ? { endsAt: row.freeWeekEnds } : null;
+  return { status: planStatus(row.role, freeWeek, record, realNow), record };
 }
 
-export async function loadAccountPlan(accountId: string): Promise<AccountPlan> {
+export async function loadAccountPlan(accountId: string, realNow: Date): Promise<AccountPlan> {
   if (!isAccountId(accountId)) return { status: { kind: "no_plan" }, record: null };
   const [row] = await selectAccountPlans().where(eq(accounts.id, accountId));
-  return row ? accountPlan(row, new Date()) : { status: { kind: "no_plan" }, record: null };
+  return row ? accountPlan(row, realNow) : { status: { kind: "no_plan" }, record: null };
 }
 
-export async function loadAccountPlans(accountIds: string[]): Promise<Map<string, AccountPlan>> {
+export async function loadAccountPlans(accountIds: string[], realNow: Date): Promise<Map<string, AccountPlan>> {
   const ids = accountIds.filter(isAccountId);
   if (ids.length === 0) return new Map();
   const rows = await selectAccountPlans().where(inArray(accounts.id, ids));
-  const realNow = new Date();
   return new Map(rows.map((row) => [row.accountId, accountPlan(row, realNow)]));
 }
 
@@ -99,10 +96,4 @@ export async function endPlanNow(accountId: string, db: PostgresTransaction) {
     if (stripeCannotCancel(subscription.status)) continue;
     await stripeRequest(`subscriptions/${subscription.id}`, secretKey, undefined, "DELETE");
   }
-}
-
-export async function loadChosenPlan(accountId: string): Promise<AccountPlan> {
-  const plan = await loadAccountPlan(accountId);
-  if (plan.status.kind === "no_plan") redirect("/onboarding");
-  return plan;
 }

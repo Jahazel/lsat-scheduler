@@ -11,7 +11,7 @@ import StudentNotFound from "./not-found";
 
 afterEach(cleanup);
 
-const maya: DetailStudent = { id: "s1", initials: "MT", name: "Maya Thompson", email: "maya@example.test", plan: "paid", needsAnalytics: false };
+const maya: DetailStudent = { id: "s1", initials: "MT", name: "Maya Thompson", email: "maya@example.test", plan: { kind: "paid" }, needsAnalytics: false };
 const facts: Fact[] = [
   { label: "Score", value: "158 → 170" },
   { label: "Test", value: "Jan 2027 · 45 days" },
@@ -49,10 +49,17 @@ describe("Student detail", () => {
   });
 
   it("marks a student who needs analytics and one with no name", () => {
-    show("", { ...maya, name: null, needsAnalytics: true, plan: "no_plan" });
+    show("", { ...maya, name: null, needsAnalytics: true, plan: { kind: "no_plan" } });
     expect(screen.getByRole("heading", { level: 1, name: "No name" })).toBeTruthy();
     expect(screen.getByText("Needs analytics")).toBeTruthy();
     expect(screen.getByText("No plan")).toBeTruthy();
+  });
+
+  it("shows Lapsed with the reason Free week ended for a student whose free week ended", () => {
+    show("", { ...maya, plan: { kind: "lapsed", reason: "free_week_ended" } });
+    const card = screen.getByRole("region", { name: "Student" });
+    expect(within(card).getByText("Lapsed")).toBeTruthy();
+    expect(within(card).getByText("Free week ended")).toBeTruthy();
   });
 
   it("returns ← All students to the list's search, filter, and sort", () => {

@@ -1,33 +1,19 @@
 import { isAdminUser } from "@/lib/accessControl";
-import { redirect } from "next/navigation";
-import { auth } from "@/auth";
-import { findStudentByAccountId } from "@/lib/studentRepository";
+import { enterStudentPage } from "@/lib/studentEntry";
 import { signedInRecently } from "@/lib/accountSession";
 import { findPasswordAccountById, isAccountId } from "@/lib/accountRepository";
 import { ChangePasswordCard } from "./ChangePasswordCard";
 import { DeletionCard } from "./DeletionCard";
 import { SessionsCard } from "./SessionsCard";
 import { PageArrival } from "@/components/PagePlaceholder";
-import { loadAccountPlan } from "@/lib/billingRepository";
-import { deletionEndsPlan } from "@/lib/planStatus";
+import { deletionEndsStripePlan } from "@/lib/planStatus";
 import { planCardFacts } from "@/lib/planCard";
 import { PlanCard } from "./PlanCard";
 
 export default async function AccountPage() {
-  const session = await auth();
-  if (!session?.user) {
-    redirect("/login");
-  }
-
-  const doc = await findStudentByAccountId(session.user.id);
-  if (!doc) {
-    redirect("/onboarding");
-  }
-  const [isPasswordAccount, { status }] = await Promise.all([
-    isAccountId(session.user.id) && findPasswordAccountById(session.user.id).then(Boolean),
-    loadAccountPlan(session.user.id),
-  ]);
-  const planCard = planCardFacts(status);
+  const { session, plan: { status, record } } = await enterStudentPage({ noPlan: "allow" });
+  const isPasswordAccount = isAccountId(session.user.id) && Boolean(await findPasswordAccountById(session.user.id));
+  const planCard = planCardFacts(status, new Date());
 
   return (
     <div className="min-h-screen bg-vellum">
@@ -51,7 +37,7 @@ export default async function AccountPage() {
           mode={isAdminUser(session.user) ? { kind: "admin" }
             : isPasswordAccount ? { kind: "password" }
             : { kind: "google", signedInRecently: signedInRecently(session.signedInAt) }}
-          planEnds={deletionEndsPlan(status)}
+          planEnds={deletionEndsStripePlan(status, record)}
         />
       </div>
     </div>

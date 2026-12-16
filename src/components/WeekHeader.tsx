@@ -130,13 +130,20 @@ function Count({ count, preview }: { count: WeekCount; preview: boolean }) {
   );
 }
 
+export const NEXT_WEEK_LEAD = "Your upload is saved. Check-ins open on Monday.";
+
 const previewStart = new Intl.DateTimeFormat("en-US", { weekday: "long", month: "short", day: "numeric", timeZone: "UTC" });
 
-export function WeekTitle({ weekOf, preview, children }: { weekOf: string; preview: boolean; children?: ReactNode }) {
+export function WeekTitle({ weekOf, preview, heading: Heading = "h1", children }: {
+  weekOf: string;
+  preview: boolean;
+  heading?: "h1" | "h2";
+  children?: ReactNode;
+}) {
   return (
     <div className="flex flex-col gap-1.5">
       <p className="text-small text-smoke">{preview ? `Next week · starts ${previewStart.format(new Date(`${weekOf}T00:00:00.000Z`))}` : `Week of ${formatScheduleWeekOf(weekOf)}`}</p>
-      <h1 className="text-h3 font-semibold text-balance text-ink">{preview ? "Your plan for next week" : "Your plan for this week"}</h1>
+      <Heading className="text-h3 font-semibold text-balance text-ink">{preview ? "Your plan for next week" : "Your plan for this week"}</Heading>
       {children}
     </div>
   );
@@ -154,7 +161,7 @@ export function WeekHeader({ weekOf, preview, notes, count, road, className }: {
     <header className={cx("flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between lg:gap-8", className)}>
       <div className="flex min-w-0 flex-1 flex-col gap-5 lg:pt-2">
         <WeekTitle weekOf={weekOf} preview={preview}>
-          <p className="text-body text-smoke">{preview ? "Your upload is saved. Check-ins open on Monday." : "Your plan is set. Check off as you go."}</p>
+          <p className="text-body text-smoke">{preview ? NEXT_WEEK_LEAD : "Your plan is set. Check off as you go."}</p>
         </WeekTitle>
         <Notes notes={notes} />
       </div>

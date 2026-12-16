@@ -2,8 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { auth } from "@/auth";
-import { studentSideToday } from "@/lib/studentClock";
+import { dateInScheduleTimezone } from "@/lib/adminTestWorkspace";
+import { enterStudentRequest } from "@/lib/studentEntry";
 import { goalScoreError, parseStudySettings, type StudySettingsInput } from "@/lib/studentProfile";
 import { findStudentByAccountId, updateStudySettings } from "@/lib/studentRepository";
 import { listTestMonths } from "@/lib/testMonthRepository";
@@ -15,20 +15,20 @@ export type StudySettingsAnswer = FormState | { refused: "goalScore"; currentSco
 
 export async function saveStudySettings(input: StudySettingsInput): Promise<StudySettingsAnswer> {
   return answerAction("/settings", async () => {
-    const session = await auth();
-    if (!session?.user) throw new Error("Not authenticated");
+    const entry = await enterStudentRequest();
+    if (!entry) throw new Error("Not authenticated");
 
-    const stored = await findStudentByAccountId(session.user.id);
+    const stored = entry.student;
     if (!stored) redirect("/onboarding");
     if (goalScoreError(stored.currentScore, input.goalScore)) {
       return { refused: "goalScore", currentScore: stored.currentScore };
     }
 
     const { settings, officialAttempts } = parseStudySettings(
-      input, stored.currentScore, await studentSideToday(session.user), await listTestMonths(),
+      input, stored.currentScore, dateInScheduleTimezone(entry.clock.now), await listTestMonths(),
     );
-    if (!(await updateStudySettings(session.user.id, settings, officialAttempts))) {
-      const raised = await findStudentByAccountId(session.user.id);
+    if (!(await updateStudySettings(entry.accountId, settings, officialAttempts))) {
+      const raised = await findStudentByAccountId(entry.accountId);
       if (raised && goalScoreError(raised.currentScore, settings.goalScore)) {
         return { refused: "goalScore", currentScore: raised.currentScore };
       }

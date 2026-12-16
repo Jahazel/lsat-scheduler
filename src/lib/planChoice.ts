@@ -18,7 +18,7 @@ export type PlanOption = { name: string; price: string; per: string; every: stri
 
 export type PlanChoiceOffer = {
   plans: Record<PlanName, PlanOption>;
-  freeWeek: { endsLong: string; endsShort: string; firstChargeShort: string } | null;
+  freeWeek: { endsLong: string } | null;
   renews: Record<PlanName, string>;
 };
 
@@ -36,17 +36,13 @@ function oneMonthLater(isoDate: string) {
 export function planChoiceOffer(prices: PlanPrices, freeWeekEndsAt: Date | null, realNow: Date): PlanChoiceOffer {
   const text = planPriceText(prices);
   const today = localDateInTimezone(realNow, SCHEDULE_TIMEZONE);
-  const firstCharge = freeWeekEndsAt ? localDateInTimezone(freeWeekEndsAt, SCHEDULE_TIMEZONE) : null;
+  const freeWeekEnd = freeWeekEndsAt ? localDateInTimezone(freeWeekEndsAt, SCHEDULE_TIMEZONE) : null;
   return {
     plans: {
       weekly: { name: "Weekly", price: text.weekly, per: "a week", every: "each week", saving: null },
       monthly: { name: "Monthly", price: text.monthly, per: "a month", every: "each month", saving: text.monthlySaving },
     },
-    freeWeek: firstCharge ? {
-      endsLong: longDate.format(isoDay(isoDateInWeek(firstCharge, -1))),
-      endsShort: shortDate.format(isoDay(isoDateInWeek(firstCharge, -1))),
-      firstChargeShort: shortDate.format(isoDay(firstCharge)),
-    } : null,
+    freeWeek: freeWeekEnd ? { endsLong: longDate.format(isoDay(isoDateInWeek(freeWeekEnd, -1))) } : null,
     renews: {
       weekly: shortDate.format(isoDay(isoDateInWeek(today, 7))),
       monthly: shortDate.format(isoDay(oneMonthLater(today))),

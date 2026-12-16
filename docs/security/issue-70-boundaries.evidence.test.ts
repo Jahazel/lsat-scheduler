@@ -13,7 +13,9 @@ vi.mock("@/auth", () => ({ auth: mocks.auth }));
 vi.mock("@/lib/db", () => ({ connectDB: mocks.connectDB }));
 vi.mock("@/lib/accountRepository", () => ({ findAccountById: mocks.findAccountById }));
 vi.mock("@/models/Student", () => ({ StudentModel: { findOne: mocks.findStudent } }));
-vi.mock("@/lib/studentRepository", () => ({ listStudentsWithOwners: mocks.listStudents, findStudentWithOwner: mocks.getStudent }));
+vi.mock("@/lib/studentRepository", () => ({
+  listStudentsWithOwners: mocks.listStudents, findStudentWithOwner: mocks.getStudent, findStudentByAccountId: async () => null,
+}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@anthropic-ai/sdk", () => ({
   default: class {
