@@ -146,6 +146,27 @@ const NO_CLOCK_IN_REDUCER = [
   },
 ];
 
+const TEST_DATABASE_BY_HAND_MESSAGE =
+  "Call setUpAppTestDatabase() from tests/postgres/appTestDatabase.ts instead of pointing DATABASE_URL at a test database by hand.";
+const TEST_DATABASE_BY_HAND = [
+  {
+    selector: "AssignmentExpression:matches([left.property.name='DATABASE_URL'], [left.property.value='DATABASE_URL'])[right.property.name='setting']",
+    message: TEST_DATABASE_BY_HAND_MESSAGE,
+  },
+  {
+    selector: "CallExpression[callee.property.name='stubEnv'][arguments.0.value='DATABASE_URL'][arguments.1.property.name='setting']",
+    message: TEST_DATABASE_BY_HAND_MESSAGE,
+  },
+];
+
+const FAKE_STRIPE_MESSAGE =
+  "Answer Stripe with FakeStripe from tests/fakeStripe.ts (install its adapter with setStripeAdapter), not a fetch stub of your own, so the tests and the verify plan helper share one fake Stripe.";
+const FAKE_STRIPE_ONLY = [
+  { selector: "Literal[value=/api\\.stripe\\.com/]", message: FAKE_STRIPE_MESSAGE },
+  { selector: "TemplateElement[value.raw=/api\\.stripe\\.com/]", message: FAKE_STRIPE_MESSAGE },
+];
+const OWN_STRIPE_STUB_FILES = ["billingResync", "planChoice", "planEnd", "stripeMessages"].map((name) => `tests/postgres/${name}.test.ts`);
+
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
@@ -156,17 +177,13 @@ const eslintConfig = defineConfig([
       "tests/postgres/globalSetup.ts",
     ],
     rules: {
-      "no-restricted-syntax": [
-        "error",
-        {
-          selector: "AssignmentExpression:matches([left.property.name='DATABASE_URL'], [left.property.value='DATABASE_URL'])[right.property.name='setting']",
-          message: "Call setUpAppTestDatabase() from tests/postgres/appTestDatabase.ts instead of pointing DATABASE_URL at a test database by hand.",
-        },
-        {
-          selector: "CallExpression[callee.property.name='stubEnv'][arguments.0.value='DATABASE_URL'][arguments.1.property.name='setting']",
-          message: "Call setUpAppTestDatabase() from tests/postgres/appTestDatabase.ts instead of pointing DATABASE_URL at a test database by hand.",
-        },
-      ],
+      "no-restricted-syntax": ["error", ...TEST_DATABASE_BY_HAND, ...FAKE_STRIPE_ONLY],
+    },
+  },
+  {
+    files: ["tests/fakeStripe.ts", ...OWN_STRIPE_STUB_FILES],
+    rules: {
+      "no-restricted-syntax": ["error", ...TEST_DATABASE_BY_HAND],
     },
   },
   {
@@ -230,7 +247,7 @@ const eslintConfig = defineConfig([
           message: "Spy on Object.getPrototypeOf(sessionStorage). From Node 25, the global Storage is Node's own class, not the one behind jsdom's storage, so the spy never fires.",
         },
       ],
-      "no-restricted-syntax": ["error", ...testFileSyntax, DOM_WALK],
+      "no-restricted-syntax": ["error", ...testFileSyntax, DOM_WALK, ...FAKE_STRIPE_ONLY],
     },
   },
   {
