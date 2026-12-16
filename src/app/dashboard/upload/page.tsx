@@ -13,7 +13,7 @@ import { confirmWeeklyUpload } from "./actions";
 import WeeklyUploadFlow from "./WeeklyUploadFlow";
 
 export default async function WeeklyUploadPage({ searchParams }: { searchParams: Promise<PlanChoiceSearchParams> }) {
-  const { student: doc, plan: { status }, clock } = await enterStudentPage({ noPlan: "onboarding" });
+  const { student: doc, plan: status, clock } = await enterStudentPage({ noPlan: "onboarding" });
   if (planChoicePlace(status, clock.now) === "weekly_upload") {
     return (
       <div data-page-fade>

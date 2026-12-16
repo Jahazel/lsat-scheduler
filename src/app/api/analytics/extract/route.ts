@@ -17,7 +17,7 @@ export async function POST(request: NextRequest) {
     const lab = request.nextUrl.searchParams.get("for") === "lab";
     if (lab && !isAdminUser(entry.user)) return refuseLabRead(entry.accountId, "analytics");
     if (!lab) {
-      const stillOnboarding = (await entry.plan()).status.kind === "no_plan" && !entry.student;
+      const stillOnboarding = (await entry.plan()).kind === "no_plan" && !entry.student;
       if (!(await entry.mayStartUpload()) && !stillOnboarding) return NextResponse.json({ error: PLAN_REFUSAL }, { status: 402 });
     }
 

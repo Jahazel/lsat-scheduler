@@ -16,7 +16,7 @@ export default async function ProgressPage({
 }) {
   const { week } = await searchParams;
   const requestedWeek = Array.isArray(week) ? week[0] : week;
-  const { student, plan: { status }, clock } = await enterStudentPage({ noPlan: "onboarding" });
+  const { student, plan: status, clock } = await enterStudentPage({ noPlan: "onboarding" });
 
   const thisWeekStart = currentWeekInTimezone(clock.now, SCHEDULE_TIMEZONE);
   const { route } = await loadPastWeeks({ studentId: student.id, thisWeekStart, requestedWeek });

@@ -26,7 +26,7 @@ vi.mock("@anthropic-ai/sdk", () => ({
   },
 }));
 vi.mock("@/lib/billingRepository", () => ({
-  loadAccountPlan: async () => ({ status: { kind: "paid", plan: "weekly" }, record: null }),
+  loadAccountPlan: async () => ({ kind: "paid", plan: "weekly" }),
 }));
 vi.mock("@/lib/scanPlaces", () => ({
   takeScanPlace: async (subject: string, kind: string, startedAt: Date) => ({ subject, kind, startedAt }),
