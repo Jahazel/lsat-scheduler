@@ -11,7 +11,7 @@ import { planCardFacts } from "@/lib/planCard";
 import { PlanCard } from "./PlanCard";
 
 export default async function AccountPage() {
-  const { session, plan: { status, record } } = await enterStudentPage({ noPlan: "allow" });
+  const { session, plan: status } = await enterStudentPage({ noPlan: "allow" });
   const isPasswordAccount = isAccountId(session.user.id) && Boolean(await findPasswordAccountById(session.user.id));
   const planCard = planCardFacts(status, new Date());
 
@@ -37,7 +37,7 @@ export default async function AccountPage() {
           mode={isAdminUser(session.user) ? { kind: "admin" }
             : isPasswordAccount ? { kind: "password" }
             : { kind: "google", signedInRecently: signedInRecently(session.signedInAt) }}
-          planEnds={deletionEndsStripePlan(status, record)}
+          planEnds={deletionEndsStripePlan(status)}
         />
       </div>
     </div>

@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { loadAccountPlan } from "./billingRepository";
 import { startMissedFreeWeek } from "./freeWeek";
-import { mayStartWeeklyUpload, PLAN_REFUSAL, type AccountPlan } from "./planStatus";
+import { mayStartWeeklyUpload, PLAN_REFUSAL, type PlanStatus } from "./planStatus";
 import { isAdminUser } from "./accessControl";
 import { clockForVerifiedUser } from "./adminTestWorkspace";
 import { postgresAdminClock, studentSideClock } from "./studentClock";
@@ -18,10 +18,10 @@ export async function enterStudentPage({ noPlan }: { noPlan: "onboarding" | "all
     studentSideClock(session.user, real),
   ]);
   if (!student) redirect("/onboarding");
-  const plan = loadedPlan.status.kind === "no_plan" && await startMissedFreeWeek(session.user.id, real)
+  const plan = loadedPlan.kind === "no_plan" && await startMissedFreeWeek(session.user.id, real)
     ? await loadAccountPlan(session.user.id, real)
     : loadedPlan;
-  if (noPlan === "onboarding" && plan.status.kind === "no_plan") redirect("/onboarding");
+  if (noPlan === "onboarding" && plan.kind === "no_plan") redirect("/onboarding");
   return { session, student, plan, clock };
 }
 
@@ -47,12 +47,12 @@ export async function enterStudentRequest() {
     isAdminUser(user) ? postgresAdminClock.findUser(accountId) : null,
   ]);
   const clock = clockForVerifiedUser(account, new Date());
-  let loadedPlan: Promise<AccountPlan> | undefined;
+  let loadedPlan: Promise<PlanStatus> | undefined;
   const plan = () => (loadedPlan ??= loadAccountPlan(accountId, clock.real));
-  const mayStartUpload = async () => mayStartWeeklyUpload((await plan()).status, clock.now);
+  const mayStartUpload = async () => mayStartWeeklyUpload(await plan(), clock.now);
   const uploadRefusal = async (purpose: UploadPurpose) => {
     if (purpose === "lab_read" || (await mayStartUpload())) return null;
-    const stillOnboarding = purpose === "analytics_read" && !student && (await plan()).status.kind === "no_plan";
+    const stillOnboarding = purpose === "analytics_read" && !student && (await plan()).kind === "no_plan";
     return stillOnboarding ? null : PLAN_REFUSAL;
   };
   return {

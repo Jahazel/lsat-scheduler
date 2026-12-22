@@ -37,7 +37,7 @@ export async function loadStudentView(id: string, now: Date, requestedPastWeek?:
   ]);
   return {
     student: { ...record, weeklyMinutes: weeklyMinutes(record.dailyCapacityMinutes) },
-    plan: planTag(plan.status),
+    plan: planTag(plan),
     needsAnalytics: snapshots.length === 0,
     thisWeek,
     pastWeeks,
@@ -62,7 +62,7 @@ export async function listStudentRows(now: Date): Promise<StudentRow[]> {
       id: student.id,
       name: student.name,
       email: student.email,
-      plan: plan ? planTag(plan.status) : { kind: "no_plan" },
+      plan: plan ? planTag(plan) : { kind: "no_plan" },
       needsAnalytics: !analytics.has(student.id),
       thisWeek: thisWeek.has(student.id) ? "ready" : "none",
       weeklyMinutes: weeklyMinutes(student.dailyCapacityMinutes),
