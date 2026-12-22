@@ -1,9 +1,10 @@
 import { eq } from "drizzle-orm";
 import { isAccountId } from "./accountRepository";
+import { loadAccountPlanState } from "./billingRepository";
 import { emailHash } from "./emailHash";
 import { freeWeekEnd } from "./planStatus";
 import { getPostgresDatabase, type PostgresTransaction } from "./postgres";
-import { accounts, billingRecords, freeWeeks, students, usedFreeWeeks } from "./postgresSchema";
+import { accounts, freeWeeks, students, usedFreeWeeks } from "./postgresSchema";
 
 type Database = ReturnType<typeof getPostgresDatabase> | PostgresTransaction;
 
@@ -21,14 +22,10 @@ export async function profileSaveStartsFreeWeek(accountId: string) {
 }
 
 export async function startFreeWeek(db: PostgresTransaction, accountId: string, realNow: Date) {
-  const [account] = await db
-    .select({ role: accounts.role, email: accounts.email, student: students.id, billing: billingRecords.accountId, freeWeek: freeWeeks.accountId })
-    .from(accounts)
-    .leftJoin(students, eq(students.accountId, accounts.id))
-    .leftJoin(billingRecords, eq(billingRecords.accountId, accounts.id))
-    .leftJoin(freeWeeks, eq(freeWeeks.accountId, accounts.id))
-    .where(eq(accounts.id, accountId));
-  if (!account || account.role !== "student" || !account.student || account.billing || account.freeWeek) return false;
+  const account = await loadAccountPlanState(accountId, realNow, db);
+  if (account?.status.kind !== "no_plan") return false;
+  const [student] = await db.select({ id: students.id }).from(students).where(eq(students.accountId, accountId));
+  if (!student) return false;
   const used = await db.insert(usedFreeWeeks).values({ emailHash: emailHash(account.email) })
     .onConflictDoNothing().returning({ emailHash: usedFreeWeeks.emailHash });
   if (used.length === 0) return false;

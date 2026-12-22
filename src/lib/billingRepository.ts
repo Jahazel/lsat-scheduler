@@ -8,11 +8,16 @@ import { accounts, billingRecords, freeWeeks } from "./postgresSchema";
 import { stripeRequest, stripeSecretKey } from "./stripeApi";
 import { stripeCannotCancel } from "./stripeStatus";
 
-function selectAccountPlans() {
-  return getPostgresDatabase()
+type Database = ReturnType<typeof getPostgresDatabase> | PostgresTransaction;
+
+function selectAccountPlans(db: Database = getPostgresDatabase()) {
+  return db
     .select({
       accountId: accounts.id,
       role: accounts.role,
+      email: accounts.email,
+      customerId: billingRecords.stripeCustomerId,
+      subscriptionId: billingRecords.stripeSubscriptionId,
       plan: billingRecords.plan,
       stripeStatus: billingRecords.stripeStatus,
       paidPeriodEndsAt: billingRecords.paidPeriodEndsAt,
@@ -41,10 +46,17 @@ function accountPlan(row: AccountPlanRow, realNow: Date): PlanStatus {
   return planStatus(row.role, freeWeek, record, realNow);
 }
 
+export type AccountPlanState = { status: PlanStatus; email: string; customerId: string | null; subscriptionId: string | null };
+
+export async function loadAccountPlanState(accountId: string, realNow: Date, db?: Database): Promise<AccountPlanState | null> {
+  if (!isAccountId(accountId)) return null;
+  const [row] = await selectAccountPlans(db).where(eq(accounts.id, accountId));
+  if (!row) return null;
+  return { status: accountPlan(row, realNow), email: row.email, customerId: row.customerId, subscriptionId: row.subscriptionId };
+}
+
 export async function loadAccountPlan(accountId: string, realNow: Date): Promise<PlanStatus> {
-  if (!isAccountId(accountId)) return { kind: "no_plan" };
-  const [row] = await selectAccountPlans().where(eq(accounts.id, accountId));
-  return row ? accountPlan(row, realNow) : { kind: "no_plan" };
+  return (await loadAccountPlanState(accountId, realNow))?.status ?? { kind: "no_plan" };
 }
 
 export async function loadAccountPlans(accountIds: string[], realNow: Date): Promise<Map<string, PlanStatus>> {
