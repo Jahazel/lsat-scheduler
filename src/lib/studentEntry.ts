@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { loadAccountPlan } from "./billingRepository";
 import { startMissedFreeWeek } from "./freeWeek";
-import { mayStartWeeklyUpload, type PlanStatus } from "./planStatus";
+import { mayStartWeeklyUpload, PLAN_REFUSAL, type PlanStatus } from "./planStatus";
 import { isAdminUser } from "./accessControl";
 import { clockForVerifiedUser } from "./adminTestWorkspace";
 import { postgresAdminClock, studentSideClock } from "./studentClock";
@@ -35,6 +35,8 @@ export async function enterOnboarding() {
   return { session, student, clock };
 }
 
+export type UploadPurpose = "weekly_upload" | "analytics_read" | "practice_test_read" | "lab_read";
+
 export async function enterStudentRequest() {
   const session = await auth();
   const user = session?.user;
@@ -47,6 +49,12 @@ export async function enterStudentRequest() {
   const clock = clockForVerifiedUser(account, new Date());
   let loadedPlan: Promise<PlanStatus> | undefined;
   const plan = () => (loadedPlan ??= loadAccountPlan(accountId, clock.real));
+  const mayStartUpload = async () => mayStartWeeklyUpload(await plan(), clock.now);
+  const uploadRefusal = async (purpose: UploadPurpose) => {
+    if (purpose === "lab_read" || (await mayStartUpload())) return null;
+    const stillOnboarding = purpose === "analytics_read" && !student && (await plan()).kind === "no_plan";
+    return stillOnboarding ? null : PLAN_REFUSAL;
+  };
   return {
     user,
     accountId,
@@ -54,6 +62,7 @@ export async function enterStudentRequest() {
     clock,
     isVerifiedAdmin: isAdminUser(account),
     plan,
-    mayStartUpload: async () => mayStartWeeklyUpload(await plan(), clock.now),
+    mayStartUpload,
+    uploadRefusal,
   };
 }

@@ -4,7 +4,6 @@ import { refuseLabRead, scanWithLimits } from "@/lib/scanGuard";
 import { extractPracticeTestSection } from "@/lib/screenshotExtractor";
 import { readScreenshotForm } from "@/lib/screenshotRequest";
 import { answerRequest } from "@/lib/securityLog";
-import { PLAN_REFUSAL } from "@/lib/planStatus";
 import { enterStudentRequest } from "@/lib/studentEntry";
 
 export async function POST(request: NextRequest) {
@@ -15,9 +14,8 @@ export async function POST(request: NextRequest) {
     }
     const lab = request.nextUrl.searchParams.get("for") === "lab";
     if (lab && !isAdminUser(entry.user)) return refuseLabRead(entry.accountId, "practice-test-section");
-    if (!lab && !(await entry.mayStartUpload())) {
-      return NextResponse.json({ error: PLAN_REFUSAL }, { status: 402 });
-    }
+    const refusal = await entry.uploadRefusal(lab ? "lab_read" : "practice_test_read");
+    if (refusal) return NextResponse.json({ error: refusal }, { status: 402 });
 
     const read = await readScreenshotForm(request);
     if ("refusal" in read) return read.refusal;
