@@ -1,11 +1,10 @@
-import { eq, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { z } from "zod";
-import { isAccountId } from "./accountRepository";
+import { loadAccountPlanState } from "./billingRepository";
 import { configuredSiteUrl } from "./email";
 import { PLAN_CHOICE_PATHS, type PlanChoicePlace, type PlanName } from "./planChoice";
-import { planChoicePlace, planStatus } from "./planStatus";
+import { planChoicePlace } from "./planStatus";
 import { getPostgresDatabase, type PostgresTransaction } from "./postgres";
-import { accounts, billingRecords, freeWeeks } from "./postgresSchema";
 import { stripeRequest, stripeSecretKey } from "./stripeApi";
 import { mayStillBeStarting, paidByLateRetry, stripeCannotCancel } from "./stripeStatus";
 
@@ -19,28 +18,13 @@ export type PlanChoiceStanding =
     subscriptionId: string | null;
   };
 
-type Database = ReturnType<typeof getPostgresDatabase> | PostgresTransaction;
-
-export async function planChoiceStanding(accountId: string, realNow: Date, db: Database = getPostgresDatabase()): Promise<PlanChoiceStanding> {
-  if (!isAccountId(accountId)) return { kind: "no_account" };
-  const [row] = await db
-    .select({ role: accounts.role, email: accounts.email, record: billingRecords, freeWeek: freeWeeks })
-    .from(accounts)
-    .leftJoin(billingRecords, eq(billingRecords.accountId, accounts.id))
-    .leftJoin(freeWeeks, eq(freeWeeks.accountId, accounts.id))
-    .where(eq(accounts.id, accountId));
-  if (!row) return { kind: "no_account" };
-  const status = planStatus(row.role, row.freeWeek, row.record, realNow);
-  if (status.kind === "admin") return { kind: "admin" };
-  const place = planChoicePlace(status, realNow);
+export async function planChoiceStanding(accountId: string, realNow: Date, db?: PostgresTransaction): Promise<PlanChoiceStanding> {
+  const state = await loadAccountPlanState(accountId, realNow, db);
+  if (!state) return { kind: "no_account" };
+  if (state.status.kind === "admin") return { kind: "admin" };
+  const place = planChoicePlace(state.status, realNow);
   if (!place) return { kind: "has_plan" };
-  return {
-    kind: "choose",
-    place,
-    email: row.email,
-    customerId: row.record?.stripeCustomerId ?? null,
-    subscriptionId: row.record?.stripeSubscriptionId ?? null,
-  };
+  return { kind: "choose", place, email: state.email, customerId: state.customerId, subscriptionId: state.subscriptionId };
 }
 
 const PRICE_SETTING: Record<PlanName, string> = { weekly: "STRIPE_PRICE_WEEKLY", monthly: "STRIPE_PRICE_MONTHLY" };
