@@ -49,7 +49,7 @@ export default async function SiteHeader() {
     );
   }
 
-  if (!state || (await entry.plan()).status.kind === "no_plan") {
+  if (!state || (await entry.plan()).kind === "no_plan") {
     return (
       <header data-site-header="workspace" className={HEADER}>
         <div className={BAR}>

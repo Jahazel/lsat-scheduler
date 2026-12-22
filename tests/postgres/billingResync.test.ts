@@ -215,7 +215,7 @@ it.each([
 
   const [record] = await database.owner.select().from(billingRecords);
   const wednesday = new Date("2026-09-16T17:00:00.000Z");
-  expect(planCoversWeek({ status: planStatus("student", null, record, wednesday), record }, "2026-09-14", "open_built_ahead")).toBe(opens);
+  expect(planCoversWeek(planStatus("student", null, record, wednesday), "2026-09-14", "open_built_ahead")).toBe(opens);
 });
 
 it("counts a billing record whose subscription Stripe does not list, and leaves it as it was", async () => {

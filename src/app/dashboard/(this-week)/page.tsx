@@ -32,7 +32,7 @@ export default async function DashboardPage({
   // Past weeks moved to Progress; keep old deep links working.
   const pastWeek = Array.isArray(historyWeek) ? historyWeek[0] : historyWeek;
   if (pastWeek) redirect(`/progress?week=${encodeURIComponent(pastWeek)}`);
-  const { session: { user }, student: doc, plan: { status: plan, record }, clock } = await enterStudentPage({ noPlan: "onboarding" });
+  const { session: { user }, student: doc, plan, clock } = await enterStudentPage({ noPlan: "onboarding" });
 
   const student: Student = {
     currentScore: doc.currentScore,
@@ -59,7 +59,6 @@ export default async function DashboardPage({
     timezone: SCHEDULE_TIMEZONE,
     now: () => now,
     plan,
-    billingRecord: record,
   });
   if (currentWeek.kind === "analytics_required" || currentWeek.kind === "plan_required") redirect("/dashboard/upload");
   const { schedule } = currentWeek;

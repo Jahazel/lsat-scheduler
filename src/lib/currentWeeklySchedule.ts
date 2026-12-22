@@ -1,7 +1,7 @@
 import { DAY_ORDER, generateWeek, type WeekShapeOptions } from "./engine";
 import type { ApprovedPracticeTestResult } from "./practiceTestResult";
 import { planCoversWeek } from "./planCoverage";
-import type { BillingRecord, PlanStatus } from "./planStatus";
+import type { PlanStatus } from "./planStatus";
 import { newestApprovedSnapshots, nextWeekOptions, performanceTrend } from "./nextWeekInputs";
 import { isoDateInWeek, unscheduledDaySentence } from "./scheduleReasonText";
 import type {
@@ -51,7 +51,6 @@ interface LoadOrGenerateCurrentWeekInput extends CurrentWeekRepositories {
   timezone: string;
   now: () => Date;
   plan: PlanStatus;
-  billingRecord: BillingRecord | null;
 }
 
 function localDateParts(date: Date, timezone: string) {
@@ -164,9 +163,8 @@ export async function loadOrGenerateCurrentWeek(
   const nextWeekStartDate = isoDateInWeek(weekStartDate, 7);
   const existing = await input.weeklySchedules.findByStudentAndWeek(input.studentId, weekStartDate);
   const builtAhead = existing && currentWeekInTimezone(new Date(existing.generatedAt), input.timezone) < weekStartDate;
-  const plan = { status: input.plan, record: input.billingRecord };
   const opens = (existing && !builtAhead)
-    || planCoversWeek(plan, weekStartDate, builtAhead ? "open_built_ahead" : "start_upload");
+    || planCoversWeek(input.plan, weekStartDate, builtAhead ? "open_built_ahead" : "start_upload");
   if (!opens) {
     const saved = isUploadWeekend(now, input.timezone) && await input.weeklySchedules.findByStudentAndWeek(input.studentId, nextWeekStartDate);
     return saved ? { kind: "next_week_preview", schedule: saved } : { kind: "plan_required" };
@@ -179,7 +177,7 @@ export async function loadOrGenerateCurrentWeek(
   if (current) await input.activityCheckIns.ensureForSchedule(current);
 
   const nextWeek = isUploadWeekend(now, input.timezone)
-    && planCoversWeek(plan, nextWeekStartDate, current ? "build_next_week" : "start_upload")
+    && planCoversWeek(input.plan, nextWeekStartDate, current ? "build_next_week" : "start_upload")
     ? await input.weeklySchedules.findByStudentAndWeek(input.studentId, nextWeekStartDate)
       ?? await buildAndSaveWeek(input, await snapshots(), nextWeekStartDate, "MONDAY")
     : null;
