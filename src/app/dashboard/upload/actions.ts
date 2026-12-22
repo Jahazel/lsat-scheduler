@@ -3,7 +3,6 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { SnapshotApprovalError, SnapshotSaveLimitReached } from "@/lib/analyticsSnapshots";
-import { PLAN_REFUSAL } from "@/lib/planStatus";
 import { AdminAccessRequired, requireCurrentAdmin } from "@/lib/requireAdmin";
 import { answerAction, recordSecurityEvent } from "@/lib/securityLog";
 import { readScanningOff } from "@/lib/scanSpending";
@@ -32,7 +31,8 @@ export async function confirmWeeklyUpload(input: unknown): Promise<Answer<Weekly
 
     const { student, clock, accountId } = entry;
     if (!student) redirect("/onboarding");
-    if (!(await entry.mayStartUpload())) return { error: PLAN_REFUSAL };
+    const refusal = await entry.uploadRefusal("weekly_upload");
+    if (refusal) return { error: refusal };
 
     const [schedules, scanningOff] = await Promise.all([listWeeklySchedulesForStudent(student.id), readScanningOff(clock.real)]);
     try {
