@@ -278,8 +278,7 @@ migrations, and deletes that database after the run. It does not reset the
 database named in the setting. The ordinary `npm test` command keeps running
 the existing tests without needing Postgres.
 
-GitHub runs the same Postgres command in its own job on every push and pull
-request. That job starts a throwaway Postgres 17 container.
+GitHub runs the same Postgres command in its own job on every push. That job starts a throwaway Postgres 17 container.
 
 The app-role tests execute the repository SQL in a separate throwaway
 database and open a real connection as that role. They generate its password
