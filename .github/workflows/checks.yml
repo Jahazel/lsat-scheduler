@@ -37,8 +37,7 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-          cache: npm
-      - run: npm ci
+      # npm audit reads package-lock.json, so it needs no installed packages.
       - run: npm audit --omit=dev
 
   checks:
