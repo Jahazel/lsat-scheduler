@@ -9,6 +9,7 @@ const RECORDS = [/^docs\/security\/issue-/, /^docs\/design\/research\//, /^docs\
 
 const ROOT_FOLDERS = "src|scripts|docs|tests|migrations|sql|public|\\.agents|\\.github|\\.githooks|\\.factory";
 const CODE_PATH = new RegExp("`((?:" + ROOT_FOLDERS + ")/[^`\\s]+)`", "g");
+const ROOT_DOC = /`([A-Z]+\.md)`/g;
 const LINK = /\]\(([^)\s]+)\)/g;
 const NPM_RUN = /\bnpm run ([a-z](?:[\w:-]*\w)?)/g;
 const PLACEHOLDER = /[<>*{}…$]|\.\.\./;
@@ -28,6 +29,23 @@ function decoded(target) {
   }
 }
 
+// GitHub's own rule for the anchor of a heading.
+function anchorsOf(text) {
+  const seen = new Map();
+  const anchors = new Set([...text.matchAll(/<a (?:id|name)="([^"]+)"/g)].map((match) => match[1]));
+  let fenced = false;
+  for (const line of text.split("\n")) {
+    if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
+    const heading = fenced ? null : line.match(/^ {0,3}#{1,6}\s+(.+?)\s*#*\s*$/);
+    if (!heading) continue;
+    const slug = heading[1].replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").toLowerCase().replace(/[^\p{L}\p{N}\p{M} _-]/gu, "").replace(/ /g, "-");
+    const times = seen.get(slug) ?? 0;
+    seen.set(slug, times + 1);
+    anchors.add(times === 0 ? slug : `${slug}-${times}`);
+  }
+  return anchors;
+}
+
 const problems = [];
 for (const doc of docs) {
   const lines = readFileSync(path.join(root, doc), "utf8").split("\n");
@@ -43,10 +61,16 @@ for (const doc of docs) {
       const target = withoutPosition(raw);
       if (!PLACEHOLDER.test(target) && !existsSync(path.join(root, target))) report(`\`${target}\` does not exist`);
     }
+    for (const [, name] of line.matchAll(ROOT_DOC)) {
+      if (!existsSync(path.join(root, name)) && !existsSync(path.join(root, path.dirname(doc), name))) report(`\`${name}\` does not exist`);
+    }
     for (const [, raw] of line.matchAll(LINK)) {
-      if (/^([a-z][a-z0-9+.-]*:|#|\/)/i.test(raw) || PLACEHOLDER.test(raw)) continue;
+      if (/^([a-z][a-z0-9+.-]*:|\/)/i.test(raw) || PLACEHOLDER.test(raw)) continue;
       const target = decoded(withoutPosition(raw));
-      if (target && !existsSync(path.join(root, path.dirname(doc), target))) report(`link \`${raw}\` does not resolve`);
+      const linked = target ? path.join(root, path.dirname(doc), target) : path.join(root, doc);
+      const anchor = raw.match(/#(.+)$/)?.[1];
+      if (!existsSync(linked)) report(`link \`${raw}\` does not resolve`);
+      else if (anchor && linked.endsWith(".md") && !anchorsOf(readFileSync(linked, "utf8")).has(decoded(anchor))) report(`link \`${raw}\` names a heading that does not exist`);
     }
   });
 }
@@ -56,4 +80,4 @@ if (problems.length > 0) {
   console.error(problems.join("\n"));
   process.exit(1);
 }
-console.log(`Checked ${docs.length} docs: every file path, link, and npm script exists.`);
+console.log(`Checked ${docs.length} docs: every file path, link, heading, and npm script exists.`);

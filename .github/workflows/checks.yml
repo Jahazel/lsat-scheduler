@@ -65,6 +65,7 @@ jobs:
         with:
           node-version: 24
       - run: npm run check:suppressions -- origin/main
+      - run: npm run check:migrations -- origin/main
 
   postgres:
     name: Postgres tests

@@ -169,4 +169,13 @@ describe("design tokens", () => {
       );
     expect(violations).toEqual([]);
   });
+
+  it("adds no bare hover class, which sticks after a tap; pointer-hover applies only to a mouse", () => {
+    const BARE_HOVERS_LEFT = 43;
+    const bare = sourceFiles(SRC)
+      .filter((file) => !/\.test\.tsx?$/.test(file))
+      .flatMap((file) => readFileSync(file, "utf8").match(/(?<![\w-])(?:[\w-]+:)*hover:/g) ?? [])
+      .filter((variants) => !variants.includes("pointer-hover:"));
+    expect(bare).toHaveLength(BARE_HOVERS_LEFT);
+  });
 });

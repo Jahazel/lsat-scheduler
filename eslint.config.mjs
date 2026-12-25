@@ -85,6 +85,27 @@ const callActionsThroughAdapter = {
   },
 };
 
+const oneDatabaseConnection = {
+  meta: {
+    type: "problem",
+    schema: [],
+    messages: {
+      setting: "Only src/lib/postgres.ts reads DATABASE_URL, so its host and TLS checks cover every connection. Call getPostgresDatabase().",
+      driver: "Only src/lib/postgres.ts opens connections. Call getPostgresDatabase(), or createPostgresConnection for a second database.",
+    },
+  },
+  create(context) {
+    return {
+      "MemberExpression[property.name='DATABASE_URL'], MemberExpression[property.value='DATABASE_URL']"(node) {
+        context.report({ node, messageId: "setting" });
+      },
+      "ImportDeclaration[source.value=/^(pg|drizzle-orm.node-postgres)$/]"(node) {
+        context.report({ node, messageId: "driver" });
+      },
+    };
+  },
+};
+
 const CLASS_SELECTOR = String.raw`/^([^\[]|\[[^\]]*\])*[.][A-Za-z_-]|\[class[~|^$*]?=/`;
 
 const CLASS_NAME_TEST =
@@ -166,6 +187,8 @@ const FAKE_STRIPE_ONLY = [
   { selector: "TemplateElement[value.raw=/api\\.stripe\\.com/]", message: FAKE_STRIPE_MESSAGE },
 ];
 
+const drillmap = { rules: { "call-actions-through-adapter": callActionsThroughAdapter, "one-database-connection": oneDatabaseConnection } };
+
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
@@ -226,10 +249,16 @@ const eslintConfig = defineConfig([
   {
     files: ["src/**/*.{ts,tsx}"],
     ignores: ["src/**/*.test.{ts,tsx}"],
-    plugins: { drillmap: { rules: { "call-actions-through-adapter": callActionsThroughAdapter } } },
+    plugins: { drillmap },
     rules: {
       "drillmap/call-actions-through-adapter": "error",
     },
+  },
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: ["src/**/*.test.{ts,tsx}", "src/lib/postgres.ts"],
+    plugins: { drillmap },
+    rules: { "drillmap/one-database-connection": "error" },
   },
   {
     files: ["src/**/*.test.{ts,tsx}"],
