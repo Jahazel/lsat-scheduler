@@ -4,7 +4,9 @@ set -e
 
 gitleaks protect --staged --redact --exit-code 1
 
-npm run --silent lint
+# ESLint's cache misses a change to a rule written in eslint.config.mjs, so the folder name tracks it.
+lint_setup=$(cat eslint.config.mjs package-lock.json | git hash-object --stdin)
+npm run --silent lint -- --cache --cache-strategy content --cache-location "node_modules/.cache/eslint/$lint_setup/"
 npm run --silent typecheck
 npm run --silent check:docs
 
