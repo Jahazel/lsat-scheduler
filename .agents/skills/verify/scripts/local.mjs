@@ -123,6 +123,7 @@ requirePostgresTestTarget();
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
 const base = resolve(root, ".verification/evidence");
 const run = resolve(root, directory);
+const fakeStripeState = resolve(run, "scratch/fake-stripe.json");
 if (!relative(base, run) || relative(base, run).startsWith("..")) {
   throw new Error("The run directory must be below .verification/evidence/.");
 }
@@ -312,7 +313,7 @@ async function fakeStripe(work) {
   process.env.DATABASE_URL = postgresSettingForDatabase(state.postgresDatabase);
   process.env.EMAIL_HASH_SECRET = readFileSync(resolve(run, "scratch/email-hash-secret"), "utf8");
   const plans = await tsImport("./fakeStripePlan.ts", import.meta.url);
-  return plans.withFakeStripe(resolve(run, "scratch/fake-stripe.json"), (stripe) => work(plans, stripe));
+  return plans.withFakeStripe(fakeStripeState, (stripe) => work(plans, stripe));
 }
 
 if (command === "launch") await launch();
@@ -446,25 +447,9 @@ if (command === "seed" && extra[0] !== "history") {
   const [role, email, onboarding] = extra;
   process.env.DATABASE_URL = postgresSettingForDatabase(loadState().postgresDatabase);
   process.env.EMAIL_HASH_SECRET = readFileSync(resolve(run, "scratch/email-hash-secret"), "utf8");
-  const { createAccount } = await tsImport("../../../../src/lib/accountRepository.ts", import.meta.url);
-  const { getPostgresDatabase } = await tsImport("../../../../src/lib/postgres.ts", import.meta.url);
-  const { createStudent } = await tsImport("../../../../src/lib/studentRepository.ts", import.meta.url);
-  const { studentProfileSchema } = await tsImport("../../../../src/lib/studentProfile.ts", import.meta.url);
-  // The feature map's baseline onboarding answers.
-  const profile = studentProfileSchema.parse({
-    platform: "7Sage", currentScore: 150, goalScore: 165, goalTestDate: "2027-06-01", preferredPracticeTestDay: "SATURDAY",
-    accommodationMultiplier: 1,
-    dailyCapacityMinutes: Object.fromEntries(["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"].map((day) => [day, day === "SATURDAY" ? 150 : 90])),
-  });
-  try {
-    const account = await createAccount({ name: email.split("@")[0], email, googleId: `verify-google-${randomBytes(12).toString("hex")}` });
-    if (!account) throw new Error(`An Account already exists for ${email}. Choose another email.`);
-    if (role === "admin") await getPostgresDatabase().execute(sql`update accounts set role = 'admin' where id = ${account.id}`);
-    const onboarded = onboarding !== "--not-onboarded";
-    if (onboarded && !(await createStudent(account.id, profile))) throw new Error(`No student saved for ${email}.`);
-    if (onboarded && role === "student") await fakeStripe((plans, stripe) => plans.payForPlan(stripe, email, new Date()));
-    console.log(JSON.stringify({ email, role, accountId: account.id, onboarded }, null, 2));
-  } finally { await closePostgresDatabase(); }
+  const { seedAccount } = await tsImport("./seedAccount.ts", import.meta.url);
+  const seeded = await seedAccount(fakeStripeState, { email, role, onboarded: onboarding !== "--not-onboarded" });
+  console.log(JSON.stringify(seeded, null, 2));
 }
 if (command === "session") {
   await doctor();
