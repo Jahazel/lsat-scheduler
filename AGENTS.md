@@ -8,19 +8,6 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
-## Where things are
-
-- Issue, label, and domain conventions: `docs/agents/`.
-- When a change alters a product rule, update the docs that repeat it. `docs/agents/domain.md` lists them.
+- Issue, label, and domain conventions: `docs/agents/`. `docs/agents/domain.md` lists the docs that repeat a product rule; update them in the same change.
 - Build screens from the `docs/design/` files that the ticket links. Open Paper only when the ticket links none.
-- Cross-project memory: `../../wiki/index.md`. Read it only for cross-project context. This repo stays the authority for its own code.
-
-## Owner decisions
-
-- **Tutor rules come first.** When the owner's tutor partner answers a scheduling
-  question, that answer outranks the spec, the ADRs, the behavior of `src/lib/engine.ts`,
-  and earlier owner decisions. Treat it as fixed. State which older rule it replaces.
-  When the tutor's answer is unclear, ask the owner; do not fall back to the older rule.
-- **The live site has no real students yet** (2026-10-07). Do not plan student notices,
-  real-data migrations, or "users will be signed out" steps. Ask the owner again before
-  launch work.
+- **Tutor rules come first.** The tutor partner's answer to a scheduling question outranks the spec, the ADRs, `src/lib/engine.ts`, and earlier owner decisions. State which older rule it replaces. When the answer is unclear, ask the owner.

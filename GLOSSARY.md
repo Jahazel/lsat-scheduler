@@ -11,7 +11,7 @@ A saved Monday–Sunday study plan for one student and one calendar week. It is 
 _Avoid_: schedule generation, plan template
 
 **Schedule activity**:
-One individually trackable item within a weekly schedule, such as an LR drill, RC drill, paired LR drill, full section, practice test, or review session. It shows as one line, labeled with its count, type, and difficulty, without its planned minutes. A student checks it off when it is done.
+One individually trackable item within a weekly schedule, such as an LR drill, RC drill, paired LR drill, full section, practice test, or review session. A student checks it off when it is done.
 _Avoid_: task, to-do
 
 **Activity check-in**:
@@ -19,11 +19,11 @@ A student's latest reported status for one schedule activity: not started or com
 _Avoid_: activity completion record
 
 **Analytics snapshot**:
-An approved, dated extraction of a student's 7Sage analytics. Snapshots are retained so performance can be compared across weeks. A screenshot snapshot needs both the LR and the RC screenshot; a `manual_entry` snapshot needs no screenshot. It holds 0 to 5 RC passage-type accuracies, one for each type that 7Sage shows a percentage for or that the student typed. Its source is `7sage_screenshot`, `admin_sample`, or `manual_entry` (values typed by hand). Every source passes the same save checks. Only the screenshot and sample sources must be read within 24 hours.
+An approved, dated record of a student's 7Sage analytics, read from an LR and an RC screenshot or typed by hand (`manual_entry`). Snapshots are retained so performance can be compared across weeks.
 _Avoid_: current analytics, analytics upload
 
 **Practice-test result**:
-An approved reading of a student's four practice-test review screenshots, one per section: the PrepTest number, each section's 7Sage score, each LR question's result and tags, and the missed question type counts. A weekly upload holds at most one.
+An approved reading of a student's four practice-test review screenshots, one per section. A weekly upload holds at most one.
 _Avoid_: PT score, test upload
 
 **Missed question type**:
@@ -77,11 +77,11 @@ _Avoid_: empty day, missed day
 ### Student app
 
 **This week**:
-The student's current weekly schedule as a checklist of schedule activities, or the weekly upload that creates it when none exists yet. On Saturday and Sunday it reminds the student to plan next week until next week's weekly upload is confirmed. Confirming next week's upload on Saturday or Sunday saves next week's full weekly schedule at once when the current week has no weekly schedule, or when it has one and the student's plan covers next Monday. This week shows it read-only under "Next week" until Monday.
+The student's current weekly schedule as a checklist, or the weekly upload that creates it when none exists yet. On Saturday and Sunday it reminds the student to plan next week.
 _Avoid_: dashboard, current plan
 
 **Weekly upload**:
-The page where a student adds two analytics screenshots, four practice-test section screenshots, and their current score, then confirms what was read. Confirming saves the analytics snapshot, the practice-test result if there is one, and the current score together. An upload confirmed from Saturday onward is "Plan next week" and counts for the next weekly schedule. The weekly upload closes once the week it counts for has a weekly schedule. An upload confirmed Monday to Friday, when the week has no weekly schedule yet, is "Plan this week" and counts for the rest of the current week. When the week before the planned week had no practice test, it asks only for the analytics screenshots.
+The page where a student adds analytics, a practice test if the week had one, and their current score, then confirms what was read. "Plan next week" is an upload confirmed from Saturday onward and counts for next week. "Plan this week" is one confirmed Monday to Friday when the week has no weekly schedule yet.
 _Avoid_: weekly check-in, analytics upload
 
 **Week reveal**:
@@ -101,7 +101,7 @@ The student's study profile: goal score, goal test date, official LSAT attempts,
 _Avoid_: account settings, profile
 
 **Account**:
-The student's email and account deletion. It does not hold study settings.
+The student's sign-in, email, plan, and account deletion. It does not hold study settings.
 _Avoid_: settings
 
 **Disabled Account**:
@@ -113,7 +113,7 @@ An Account whose student asked to delete it, while the deletion is not finished.
 _Avoid_: pending deletion, soft-deleted account
 
 **Inactive Account**:
-An Account with no successful sign-in for 2 years. The daily job emails it a warning, and deletes it with the two-step deletion if there is still no sign-in 30 days later. Any sign-in cancels the warning. Accounts that existed before migration `0018_inactive_accounts` count from the migration day.
+An Account with no successful sign-in for 2 years. It gets a warning email, then deletion 30 days later unless the student signs in.
 _Avoid_: dormant account, stale account
 
 **Deletion list**:
@@ -155,7 +155,7 @@ The week or month that one plan payment covers. A student who cancels keeps the 
 _Avoid_: billing cycle, term
 
 **Plan choice**:
-The page where a student picks a plan and adds a card. A student in the free week sees it on the last weekend, when they press "Plan next week", before the weekly upload. A lapsed student sees it in place of the weekly upload. A new student whose email already used a free week sees it as the last onboarding step. It cannot be opened earlier in the free week.
+The page where a student picks a plan and adds a card. A student in the free week sees it on the last weekend, before the weekly upload. A lapsed student sees it in place of the weekly upload. It cannot be opened earlier in the free week.
 _Avoid_: paywall, upgrade screen, checkout
 
 **First charge**:
@@ -181,7 +181,7 @@ _Avoid_: churn reason, cancellation reason, lapse type
 ### Failures
 
 **Unexpected failure**:
-A server step that broke in a way the app did not plan for. The student is told "Something went wrong. Try again." with an error code. The error code is left out only when no security log entry exists (see Failure toast).
+A server step that broke in a way the app did not plan for. The student is told "Something went wrong. Try again."
 _Avoid_: error, crash
 
 **Planned refusal**:
@@ -193,9 +193,7 @@ The 8-character code shown with an unexpected failure. The security log holds th
 _Avoid_: error ID, reference number
 
 **Failure toast**:
-The floating notice that shows an unexpected failure and its error code over the current screen.
-When the request never reached the server, it shows "No connection. Check your signal and try again." with no error code, because no security log entry exists.
-When the server answered in a way the app cannot read, it shows "Something went wrong. Try again." with no error code, for the same reason.
+The floating notice that shows an unexpected failure over the current screen. It has an error code only when a security log entry exists.
 _Avoid_: error banner, error message, failure notice
 
 ### Capacity
@@ -239,7 +237,7 @@ A schedule activity covering a set number of LR questions of one question type (
 _Avoid_: drill block, practice set
 
 **Paired LR drill**:
-One drill of 10 LR questions across two question types the tutor pairs, such as Necessary and Sufficient assumption. It counts as 5 questions of each of its two types. A weekly schedule holds two when the current score is 160 or higher and one otherwise, never more than one per drilling day. The two in one week share no type.
+One drill of 10 LR questions across two question types the tutor pairs, such as Necessary and Sufficient assumption. It counts as 5 questions of each type.
 _Avoid_: 5+5 unit, combo drill
 
 **Drill setup guide**:
@@ -265,17 +263,17 @@ The fixed "today" an admin sets for their own student side. It moves only forwar
 _Avoid_: test date, fake date, time travel
 
 **Sample analytics snapshot**:
-An analytics snapshot generated for an admin's student side instead of extracted from a 7Sage screenshot. The admin reviewed and approved it in the weekly upload, like an uploaded snapshot. The admin UI no longer makes one: Generate sample left with the Test controls; saved ones keep their source.
+An analytics snapshot generated for an admin's student side instead of read from a 7Sage screenshot. The app no longer makes one; saved ones keep their source.
 _Avoid_: mock analytics, fake analytics
 
 **Schedule lab**:
-The admin tab that shows the week the engine would build for any inputs, without saving it. Every input sits in one column beside the built week: a preset, the goal, test time, analytics, the first week, daily capacity, and the preferred practice-test day. A change rebuilds the week at once, with its schedule reasons. The inputs live in the page link, and Open in lab on a student's page copies that student in. Next week builds the following week as the live weekly upload would, with the earlier lab weeks as history; Earlier week goes back without dropping later weeks. The chain stops at 12 weeks, or at the week that starts on or after the goal test month. Analytics can also come from LR, RC, and practice-test section screenshots, read by the live readers on an admin-only path that skips the plan check, counts in the same spend record as student reads, and stops at the spend warning so scanning never turns off for students. Practice-test missed types apply to week 1 only. The lab saves nothing and never changes a student.
+The admin tab that shows the week the engine would build for any inputs, and the weeks after it. It saves nothing and never changes a student.
 _Avoid_: sandbox, simulator, playground
 
 **Test month**:
-A month in which LSAC gives the LSAT, stored as the first of that month. An admin keeps the list on the Test dates page, reached from the admin avatar menu: they add LSAC's new months and remove old ones. A student picks their goal test date from the test months after their today, in onboarding and Study settings, and the Schedule lab offers the same list. A month stays on the list while any student has it as their goal. The Students page shows a note when fewer than 4 future test months remain.
+A month in which LSAC gives the LSAT, stored as the first of that month. An admin keeps the list; a student picks their goal test date from it.
 _Avoid_: test date list, LSAT date, exam date
 
 **Walkthrough**:
-The card an admin opens from the date in the switch's Student segment on their own student side. It has four controls: the date (simulated or real), named jumps (Next day, Saturday when the weekly upload opens, Monday when a new week starts), a Monday-first calendar under Pick a day, and Start over. A move changes only the Simulated date, forward and up to 56 days ahead, and reloads the real student page; a week with no weekly schedule opens the weekly upload, as for a real student who missed it. Start over deletes the admin's student side and returns to onboarding on the real date. It replaced the Test controls.
+The card where an admin moves the simulated date of their own student side forward, or starts that side over.
 _Avoid_: test controls, time machine, skip ahead
