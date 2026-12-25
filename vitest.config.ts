@@ -3,6 +3,8 @@ import path from "node:path";
 
 export default defineConfig({
   test: {
+    // Several sessions share one Mac. Vitest's default, all cores but one, overloaded it.
+    maxWorkers: process.env.CI ? undefined : "50%",
     server: { deps: { inline: ["next-auth"] } },
     // .claude/ holds agent worktrees and a link to .agents/skills/verify, whose tests already run from there.
     exclude: [...configDefaults.exclude, "tests/postgres/**", ".claude/**"],
