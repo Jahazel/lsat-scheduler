@@ -32,7 +32,7 @@ Find open issues with no ready label, parent issues left out:
 gh api --paginate 'repos/{owner}/{repo}/issues?state=open&per_page=100' --jq '.[] | select(.pull_request | not) | select((.sub_issues_summary.total // 0) == 0) | select([.labels[].name] | (index("ready-for-agent") or index("ready-for-human")) | not) | .number'
 ```
 
-The ready label check (`.github/workflows/ready-label-check.yml`) catches a missed label. Ten minutes after an issue opens, it adds `ready-for-human` and a comment to an open issue that has no ready label and no sub-issues. Its label does not start the factory. The owner changes it to `ready-for-agent` when an agent can do the work.
+The ready label check (`.github/workflows/ready-label-check.yml`) catches a missed label. Once an hour, it adds `ready-for-human` and a comment to each open issue that never had a ready label and has no sub-issues. It leaves issues younger than 10 minutes alone. It never adds a label back after someone removes one. Its label does not start the factory. The owner changes it to `ready-for-agent` when an agent can do the work.
 
 The `/triage` skill is optional. The owner runs it only to sort many issues at once or to examine one issue closely. Labels do not depend on it.
 
