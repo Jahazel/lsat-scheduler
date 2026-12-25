@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { runBackupCheck } from "./backupChecker";
 
 const now = new Date("2026-10-17T12:00:00Z");
@@ -24,6 +24,8 @@ function receiver(pages: unknown[]) {
   };
   return { requests, fetcher };
 }
+
+afterEach(() => vi.restoreAllMocks());
 
 describe("backup checker entry point", () => {
   it("alerts the primary monitor if retention alert delivery fails", async () => {
@@ -244,7 +246,10 @@ describe("backup checker entry point", () => {
     expect(messages).toEqual(['{"ok":false,"status":"checker-failed"}', '{"ok":false,"status":"checker-failed"}']);
   });
 
-  it.each(["provider", "alert"])("fails on a %s timeout", async (boundary) => {
+  it.each(["provider", "alert"])("fails on a %s timeout after 10 seconds", async (boundary) => {
+    const realTimeout = AbortSignal.timeout.bind(AbortSignal);
+    const neverAborts = new AbortController().signal;
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => ms === 10_000 ? realTimeout(10) : neverAborts);
     const fetcher: typeof fetch = async (input, init) => {
       const isAlert = String(input).startsWith("https://hc-ping.com/");
       if ((boundary === "alert") === isAlert) {
@@ -255,7 +260,7 @@ describe("backup checker entry point", () => {
       return isAlert ? new Response("OK") : Response.json({ snapshots: [snapshot()] });
     };
     expect(await runBackupCheck({ env, now: () => now, fetcher })).toEqual({ ok: false, status: boundary === "alert" ? "alert-failed" : "checker-failed" });
-  }, 25_000);
+  }, 2_000);
 
   it("does not mark an undelivered failure alert as success", async () => {
     const fetcher: typeof fetch = async (input) => String(input).startsWith("https://hc-ping.com/")
