@@ -13,7 +13,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - Issue, label, and domain conventions: `docs/agents/`.
 - When a change alters a product rule, update the docs that repeat it. `docs/agents/domain.md` lists them.
 - Build screens from the `docs/design/` files that the ticket links. Open Paper only when the ticket links none.
-- Cross-project memory: `../wiki/index.md`. Read it only for cross-project context. This repo stays the authority for its own code.
+- Cross-project memory: `../../wiki/index.md`. Read it only for cross-project context. This repo stays the authority for its own code.
 
 ## Owner decisions
 
