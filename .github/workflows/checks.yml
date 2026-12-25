@@ -1,8 +1,9 @@
 name: Checks
 
 on:
+  # No pull_request trigger: a branch must be up to date with main to merge, so its last push
+  # already tested the merged code.
   push:
-  pull_request:
 
 permissions:
   contents: read
