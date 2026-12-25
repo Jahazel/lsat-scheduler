@@ -1,43 +1,43 @@
 name: Ready label check
 
 on:
-  issues:
-    types: [opened]
+  schedule:
+    - cron: '23 * * * *'
   workflow_dispatch:
-    inputs:
-      issue:
-        description: Issue number to check now, with no wait
-        type: number
-        required: true
 
 permissions:
   issues: write
 
+concurrency:
+  group: ready-label-check
+  cancel-in-progress: false
+
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      ISSUE: ${{ inputs.issue || github.event.issue.number }}
     steps:
-      - name: Wait 10 minutes for the author to add a label or sub-issues
-        if: github.event_name == 'issues'
-        run: sleep 600
-
-      - name: Add ready-for-human when the issue has no ready label
+      - name: Add ready-for-human to open issues that never had a ready label
         run: |
-          read -r state is_pr subissues has_ready_label < <(gh api "repos/$GH_REPO/issues/$ISSUE" --jq '[
-            .state,
-            (.pull_request != null),
-            (.sub_issues_summary.total // 0),
-            ([.labels[].name] | any(. == "ready-for-agent" or . == "ready-for-human"))
-          ] | @tsv')
-          echo "Issue #$ISSUE: state=$state pull-request=$is_pr sub-issues=$subissues ready-label=$has_ready_label"
-          if [ "$state" != "open" ] || [ "$is_pr" = "true" ] || [ "$subissues" != "0" ] || [ "$has_ready_label" = "true" ]; then
-            echo "No change needed."
-            exit 0
-          fi
-          gh issue edit "$ISSUE" --add-label ready-for-human
-          gh issue comment "$ISSUE" --body "This issue had no ready label, so the ready label check added \`ready-for-human\`. Change it to \`ready-for-agent\` if an agent can do this work. Adding \`ready-for-agent\` starts a factory run. See \`docs/agents/triage-labels.md\`."
+          author_grace_cutoff=$(date -u -d '10 minutes ago' +%Y-%m-%dT%H:%M:%SZ)
+          export author_grace_cutoff
+          issues=$(gh api --paginate "repos/$GH_REPO/issues?state=open&per_page=100" --jq '.[]
+            | select(.pull_request == null)
+            | select(.created_at <= env.author_grace_cutoff)
+            | select((.sub_issues_summary.total // 0) == 0)
+            | select([.labels[].name] | any(. == "ready-for-agent" or . == "ready-for-human") | not)
+            | .number')
+          for issue in $issues; do
+            ever_had_ready_label=$(gh api --paginate "repos/$GH_REPO/issues/$issue/events?per_page=100" \
+              --jq '.[] | select(.event == "labeled") | .label.name | select(. == "ready-for-agent" or . == "ready-for-human")')
+            if [ -n "$ever_had_ready_label" ]; then
+              echo "Issue #$issue had a ready label before. No change."
+              continue
+            fi
+            echo "Issue #$issue has no ready label. Adding ready-for-human."
+            gh issue edit "$issue" --add-label ready-for-human
+            gh issue comment "$issue" --body "This issue had no ready label, so the ready label check added \`ready-for-human\`. Change it to \`ready-for-agent\` if an agent can do this work. Adding \`ready-for-agent\` starts a factory run. See \`docs/agents/triage-labels.md\`."
+          done
