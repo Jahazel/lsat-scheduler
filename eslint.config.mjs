@@ -165,7 +165,6 @@ const FAKE_STRIPE_ONLY = [
   { selector: "Literal[value=/api\\.stripe\\.com/]", message: FAKE_STRIPE_MESSAGE },
   { selector: "TemplateElement[value.raw=/api\\.stripe\\.com/]", message: FAKE_STRIPE_MESSAGE },
 ];
-const OWN_STRIPE_STUB_FILES = ["billingResync", "planChoice", "planEnd", "stripeMessages"].map((name) => `tests/postgres/${name}.test.ts`);
 
 const eslintConfig = defineConfig([
   ...nextVitals,
@@ -181,7 +180,7 @@ const eslintConfig = defineConfig([
     },
   },
   {
-    files: ["tests/fakeStripe.ts", ...OWN_STRIPE_STUB_FILES],
+    files: ["tests/fakeStripe.ts"],
     rules: {
       "no-restricted-syntax": ["error", ...TEST_DATABASE_BY_HAND],
     },
