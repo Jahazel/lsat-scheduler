@@ -4,8 +4,10 @@ import { sql, type SQL } from "drizzle-orm";
 import type { Session } from "next-auth";
 import { afterAll, beforeEach, expect, it, vi } from "vitest";
 import { setUpAppTestDatabase } from "./appTestDatabase";
+import { FakeStripe, paidSubscription } from "../fakeStripe";
 import { expectUnexpectedFailure } from "./plannedAnswer";
 import { finishDeletion } from "../../src/lib/accountDeletion";
+import { setStripeAdapter, type StripeCall } from "../../src/lib/stripeApi";
 import { createStudent } from "../../src/lib/studentRepository";
 import { createApprovedAnalyticsSnapshot } from "../../src/lib/analyticsSnapshotRepository";
 import type { Student } from "../../src/lib/types";
@@ -25,100 +27,45 @@ const EMAIL_HASH_SECRET = randomBytes(32).toString("hex");
 const SITE = "https://copy.drillmap.test";
 const CHECKOUT_URL = "https://checkout.stripe.com/c/pay/";
 
-type FakeSession = { id: string; customer: string; status: "open" | "expired" | "complete"; form: URLSearchParams };
-const stripe = {
-  customers: [] as { id: string; email: string; metadata: Record<string, string> }[],
-  sessions: [] as FakeSession[],
-  subscriptions: [] as { id: string; customer: string; status: string }[],
-  invoices: [] as { id: string; customer: string; subscription: string; status: string }[],
+let stripe: FakeStripe;
+const timing = {
   voidFailsOnce: false,
   endsAfterListing: [] as string[],
   finishesCheckoutBeforeListing: null as string | null,
   finishesCheckoutAfterListingSessions: false,
-  down: false,
 };
 
 function completeOpenSessions() {
   for (const session of stripe.sessions.filter(({ status }) => status === "open")) {
     session.status = "complete";
-    const subscription = `sub_paid${stripe.subscriptions.length + 1}`;
-    stripe.subscriptions.push({ id: subscription, customer: session.customer, status: "incomplete" });
-    stripe.invoices.push({ id: `in_first${stripe.invoices.length + 1}`, customer: session.customer, subscription, status: "open" });
+    const subscription = stripe.putSubscription(paidSubscription(`sub_paid${stripe.subscriptions.length + 1}`, session.form.client_reference_id, {
+      customer: session.customer, status: "incomplete",
+    }));
+    stripe.addInvoice(subscription, "open");
   }
 }
 
-vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
-  const url = new URL(String(input));
-  const headers = new Headers(init?.headers);
-  if (url.origin !== "https://api.stripe.com") throw new Error("Not Stripe");
-  if (headers.get("authorization") !== `Bearer ${KEY}`) return Response.json({ error: { type: "invalid_request_error" } }, { status: 401 });
-  if (stripe.down) return Response.json({ error: { type: "api_error" } }, { status: 500 });
+async function stripeWithTiming(call: StripeCall) {
   // Stripe answers over the network, so two requests at once overlap.
   await new Promise((resolve) => setTimeout(resolve, 5));
-  const post = init?.method === "POST";
-  const form = new URLSearchParams(String(init?.body ?? ""));
-  const query = url.searchParams;
-  if (init?.method === "GET" && url.pathname === stripe.finishesCheckoutBeforeListing) completeOpenSessions();
-  if (url.pathname === "/v1/customers" && !post) {
-    return Response.json({ data: stripe.customers.filter((customer) => customer.email === query.get("email")) });
+  if (call.secretKey !== KEY || stripe.down) return stripe.adapter(call);
+  const path = call.path.split("?")[0];
+  if (call.method === "GET" && path === timing.finishesCheckoutBeforeListing) completeOpenSessions();
+  const voiding = /^invoices\/(in_\w+)\/void$/.exec(path);
+  if (voiding && timing.voidFailsOnce && stripe.invoices.some(({ id, status }) => id === voiding[1] && status === "open")) {
+    timing.voidFailsOnce = false;
+    return { status: 500, body: null };
   }
-  if (url.pathname === "/v1/customers" && post) {
-    const customer = { id: `cus_test${stripe.customers.length + 1}`, email: form.get("email") ?? "", metadata: { account_id: form.get("metadata[account_id]") ?? "" } };
-    stripe.customers.push(customer);
-    return Response.json(customer);
+  if (call.method === "DELETE" && stripe.sessions.some(({ status }) => status === "open")) {
+    throw new Error("Cancelled a subscription after Checkout started");
   }
-  if (url.pathname === "/v1/subscriptions" && !post) {
-    const listed = structuredClone(stripe.subscriptions.filter((subscription) => subscription.customer === query.get("customer")));
-    for (const subscription of stripe.subscriptions) {
-      if (stripe.endsAfterListing.includes(subscription.id)) subscription.status = "canceled";
-    }
-    return Response.json({ data: listed });
+  const answer = await stripe.adapter(call);
+  if (call.method === "GET" && path === "subscriptions") {
+    for (const id of timing.endsAfterListing) stripe.subscription(id).status = "canceled";
   }
-  if (url.pathname === "/v1/invoices" && !post) {
-    return Response.json({ data: stripe.invoices.filter((invoice) => invoice.customer === query.get("customer") && invoice.status === query.get("status")) });
-  }
-  const voidPath = /^\/v1\/invoices\/(in_\w+)\/void$/.exec(url.pathname);
-  const voiding = voidPath && post && stripe.invoices.find((invoice) => invoice.id === voidPath[1] && invoice.status === "open");
-  if (voiding && stripe.voidFailsOnce) {
-    stripe.voidFailsOnce = false;
-    return Response.json({ error: { type: "api_error" } }, { status: 500 });
-  }
-  if (voiding) {
-    voiding.status = "void";
-    return Response.json(voiding);
-  }
-  if (url.pathname === "/v1/checkout/sessions" && !post) {
-    const listed = stripe.sessions.filter((session) => session.customer === query.get("customer") && session.status === query.get("status"))
-      .map(({ id }) => ({ id }));
-    if (stripe.finishesCheckoutAfterListingSessions) completeOpenSessions();
-    return Response.json({ data: listed });
-  }
-  if (url.pathname === "/v1/checkout/sessions" && post) {
-    const session: FakeSession = { id: `cs_test${stripe.sessions.length + 1}`, customer: form.get("customer") ?? "", status: "open", form };
-    stripe.sessions.push(session);
-    return Response.json({ id: session.id, url: `${CHECKOUT_URL}${session.id}` });
-  }
-  const cancel = /^\/v1\/subscriptions\/(sub_\w+)$/.exec(url.pathname);
-  const cancelling = cancel && init?.method === "DELETE" && stripe.subscriptions.find((subscription) => subscription.id === cancel[1]);
-  if (cancelling && cancelling.status !== "canceled") {
-    if (stripe.sessions.some(({ status }) => status === "open")) throw new Error("Cancelled a subscription after Checkout started");
-    cancelling.status = "canceled";
-    return Response.json(cancelling);
-  }
-  const fetched = cancel && init?.method === "GET" && stripe.subscriptions.find((subscription) => subscription.id === cancel[1]);
-  if (fetched) return Response.json(fetched);
-  const expire = /^\/v1\/checkout\/sessions\/(cs_\w+)\/expire$/.exec(url.pathname);
-  const expiring = expire && post && stripe.sessions.find((session) => session.id === expire[1] && session.status === "open");
-  if (expiring) {
-    expiring.status = "expired";
-    return Response.json({ id: expiring.id, status: "expired" });
-  }
-  if (expire && post) return Response.json({ error: { type: "invalid_request_error" } }, { status: 400 });
-  const sessionPath = /^\/v1\/checkout\/sessions\/(cs_\w+)$/.exec(url.pathname);
-  const session = sessionPath && init?.method === "GET" && stripe.sessions.find(({ id }) => id === sessionPath[1]);
-  if (session) return Response.json({ id: session.id, status: session.status });
-  return Response.json({ error: { type: "invalid_request_error" } }, { status: 404 });
-});
+  if (call.method === "GET" && path === "checkout/sessions" && timing.finishesCheckoutAfterListingSessions) completeOpenSessions();
+  return answer;
+}
 
 const database = setUpAppTestDatabase();
 
@@ -139,22 +86,16 @@ beforeEach(async () => {
   vi.stubEnv("AUTH_SECRET", AUTH_SECRET);
   vi.stubEnv("EMAIL_HASH_SECRET", EMAIL_HASH_SECRET);
   vi.stubEnv("SITE_URL", SITE);
-  stripe.customers = [];
-  stripe.sessions = [];
-  stripe.subscriptions = [];
-  stripe.invoices = [];
-  stripe.endsAfterListing = [];
-  stripe.finishesCheckoutBeforeListing = null;
-  stripe.finishesCheckoutAfterListingSessions = false;
-  stripe.voidFailsOnce = false;
-  stripe.down = false;
+  stripe = new FakeStripe(KEY);
+  Object.assign(timing, { voidFailsOnce: false, endsAfterListing: [], finishesCheckoutBeforeListing: null, finishesCheckoutAfterListingSessions: false });
+  setStripeAdapter(stripeWithTiming);
   state.session = null;
   await database.owner.execute(sql`truncate accounts, security_log, used_free_weeks cascade`);
 });
 afterAll(() => {
   vi.useRealTimers();
   vi.unstubAllEnvs();
-  vi.unstubAllGlobals();
+  setStripeAdapter(null);
 });
 
 async function onboardedStudent(email = "maya@example.test", role: "student" | "admin" = "student", emailUsedFreeWeekOn: SQL | null = sql`current_date`) {
@@ -189,7 +130,7 @@ it("starts Checkout that charges at once, with no free trial, on the Account's o
 
   expect(stripe.customers).toEqual([{ id: "cus_test1", email: "maya@example.test", metadata: { account_id: accountId } }]);
   expect(stripe.sessions).toHaveLength(1);
-  expect(Object.fromEntries(stripe.sessions[0].form)).toEqual({
+  expect(stripe.sessions[0].form).toEqual({
     mode: "subscription",
     customer: "cus_test1",
     "line_items[0][price]": "price_monthly_test",
@@ -222,9 +163,9 @@ it("lets two clicks at the same moment leave one open Checkout session", async (
 });
 
 it("starts no second Checkout while Stripe holds a plan whose message has not arrived, and shows Starting your plan", async () => {
-  await onboardedStudent();
+  const { accountId } = await onboardedStudent();
   await openStripeCheckout("weekly");
-  stripe.subscriptions.push({ id: "sub_test1", customer: "cus_test1", status: "trialing" });
+  stripe.putSubscription(paidSubscription("sub_test1", accountId, { customer: "cus_test1", status: "trialing" }));
 
   await expect(openStripeCheckout("monthly")).rejects.toThrow("redirect:/onboarding?checkout=done");
   expect(stripe.sessions).toHaveLength(1);
@@ -233,7 +174,7 @@ it("starts no second Checkout while Stripe holds a plan whose message has not ar
 it("shows Starting your plan when the student finishes an older Checkout just before the open sessions are closed, and voids none of its invoices", async () => {
   await onboardedStudent();
   await openStripeCheckout("weekly");
-  stripe.finishesCheckoutBeforeListing = "/v1/checkout/sessions";
+  timing.finishesCheckoutBeforeListing = "checkout/sessions";
 
   await expect(openStripeCheckout("monthly")).rejects.toThrow("redirect:/onboarding?checkout=done");
 
@@ -245,7 +186,7 @@ it("shows Starting your plan when the student finishes an older Checkout just be
 it("shows Starting your plan when the student finishes an older Checkout between the listing and its closing, and voids none of its invoices", async () => {
   await onboardedStudent();
   await openStripeCheckout("weekly");
-  stripe.finishesCheckoutAfterListingSessions = true;
+  timing.finishesCheckoutAfterListingSessions = true;
 
   await expect(openStripeCheckout("monthly")).rejects.toThrow("redirect:/onboarding?checkout=done");
 
@@ -256,7 +197,7 @@ it("shows Starting your plan when the student finishes an older Checkout between
 it("closes an older Checkout before it reads the student's plans, so finishing it later voids no invoice", async () => {
   await onboardedStudent();
   await openStripeCheckout("weekly");
-  stripe.finishesCheckoutBeforeListing = "/v1/invoices";
+  timing.finishesCheckoutBeforeListing = "invoices";
 
   await expect(openStripeCheckout("monthly")).resolves.toEqual({ checkoutUrl: `${CHECKOUT_URL}cs_test2` });
 
@@ -271,8 +212,8 @@ it("starts no free week for an email in the used free week list, and its Checkou
 
   await openStripeCheckout("weekly");
 
-  expect(stripe.sessions[0].form.has("subscription_data[trial_end]")).toBe(false);
-  expect(stripe.sessions[0].form.get("line_items[0][price]")).toBe("price_weekly_test");
+  expect("subscription_data[trial_end]" in stripe.sessions[0].form).toBe(false);
+  expect(stripe.sessions[0].form["line_items[0][price]"]).toBe("price_weekly_test");
   const page = await onboarding();
   expect(page).toContain("Your plan starts today. This email already had a free week.");
   expect(page).toContain("Wed, Nov 18");
@@ -284,7 +225,7 @@ it("gives no free week while an old used free week row waits for the daily clean
 
   await openStripeCheckout("weekly");
 
-  expect(stripe.sessions[0].form.has("subscription_data[trial_end]")).toBe(false);
+  expect("subscription_data[trial_end]" in stripe.sessions[0].form).toBe(false);
 });
 
 it("deletes a free week Account with no Stripe step, keeps its used free week row, and gives no second free week after AUTH_SECRET changes", async () => {
@@ -302,7 +243,7 @@ it("deletes a free week Account with no Stripe step, keeps its used free week ro
   expect(await freeWeekRows()).toEqual([]);
   await openStripeCheckout("weekly");
 
-  expect(stripe.sessions[0].form.has("subscription_data[trial_end]")).toBe(false);
+  expect("subscription_data[trial_end]" in stripe.sessions[0].form).toBe(false);
 });
 
 it("starts Checkout with no free week for a lapsed student, on their Stripe customer", async () => {
@@ -313,10 +254,10 @@ it("starts Checkout with no free week for a lapsed student, on their Stripe cust
 
   await openStripeCheckout("weekly");
 
-  expect(stripe.sessions[0].form.has("subscription_data[trial_end]")).toBe(false);
-  expect(stripe.sessions[0].form.get("customer")).toBe("cus_maya");
+  expect("subscription_data[trial_end]" in stripe.sessions[0].form).toBe(false);
+  expect(stripe.sessions[0].form["customer"]).toBe("cus_maya");
   expect(stripe.customers).toEqual([]);
-  expect(Object.fromEntries(["success_url", "cancel_url"].map((key) => [key, stripe.sessions[0].form.get(key)]))).toEqual({
+  expect(Object.fromEntries(["success_url", "cancel_url"].map((key) => [key, stripe.sessions[0].form[key]]))).toEqual({
     success_url: `${SITE}/dashboard/upload?checkout=done`,
     cancel_url: `${SITE}/dashboard/upload?checkout=closed&plan=weekly`,
   });
@@ -328,21 +269,19 @@ it("sends a lapsed student whose new plan Stripe holds back to Starting your pla
   await database.writeBillingRecordAsOwner(accountId, {
     stripeCustomerId: "cus_maya", stripeStatus: "canceled", paidPeriodEndsAt: new Date("2026-11-01T06:00:00Z"),
   });
-  stripe.subscriptions.push({ id: "sub_restart", customer: "cus_maya", status: "active" });
+  stripe.putSubscription(paidSubscription("sub_restart", accountId, { customer: "cus_maya", status: "active" }));
 
   await expect(openStripeCheckout("weekly")).rejects.toThrow("redirect:/dashboard/upload?checkout=done");
   expect(stripe.sessions).toEqual([]);
 });
 
-it.each(["past_due", "unpaid", "paused"])("cancels a lapsed student's old %s plan before a restart's Checkout starts", async (status) => {
+it.each(["past_due", "unpaid", "paused"] as const)("cancels a lapsed student's old %s plan before a restart's Checkout starts", async (status) => {
   const { accountId } = await onboardedStudent();
   await database.writeBillingRecordAsOwner(accountId, {
     stripeCustomerId: "cus_maya", stripeSubscriptionId: "sub_old", stripeStatus: "past_due", renewalFailedAt: new Date("2026-11-01T15:00:00Z"),
   });
-  stripe.subscriptions.push(
-    { id: "sub_old", customer: "cus_maya", status },
-    { id: "sub_older", customer: "cus_maya", status: "canceled" },
-  );
+  stripe.putSubscription(paidSubscription("sub_old", accountId, { customer: "cus_maya", status }));
+  stripe.putSubscription(paidSubscription("sub_older", accountId, { customer: "cus_maya", status: "canceled" }));
 
   await expect(openStripeCheckout("weekly")).resolves.toEqual({ checkoutUrl: `${CHECKOUT_URL}cs_test1` });
 
@@ -355,10 +294,10 @@ it("voids the open invoice of a lapsed student's old plan when a restart cancels
   await database.writeBillingRecordAsOwner(accountId, {
     stripeCustomerId: "cus_maya", stripeSubscriptionId: "sub_old", stripeStatus: "past_due", renewalFailedAt: new Date("2026-11-01T15:00:00Z"),
   });
-  stripe.subscriptions.push({ id: "sub_old", customer: "cus_maya", status: "past_due" });
+  stripe.putSubscription(paidSubscription("sub_old", accountId, { customer: "cus_maya", status: "past_due" }));
   stripe.invoices.push(
-    { id: "in_failed", customer: "cus_maya", subscription: "sub_old", status: "open" },
-    { id: "in_paid", customer: "cus_maya", subscription: "sub_old", status: "paid" },
+    { id: "in_failed", customer: "cus_maya", subscription: "sub_old", status: "open", amount_paid: 0 },
+    { id: "in_paid", customer: "cus_maya", subscription: "sub_old", status: "paid", amount_paid: 2999 },
   );
 
   await expect(openStripeCheckout("weekly")).resolves.toEqual({ checkoutUrl: `${CHECKOUT_URL}cs_test1` });
@@ -371,9 +310,9 @@ it("voids the old plan's open invoice on the next try when voiding failed after 
   await database.writeBillingRecordAsOwner(accountId, {
     stripeCustomerId: "cus_maya", stripeSubscriptionId: "sub_old", stripeStatus: "past_due", renewalFailedAt: new Date("2026-11-01T15:00:00Z"),
   });
-  stripe.subscriptions.push({ id: "sub_old", customer: "cus_maya", status: "past_due" });
-  stripe.invoices.push({ id: "in_failed", customer: "cus_maya", subscription: "sub_old", status: "open" });
-  stripe.voidFailsOnce = true;
+  stripe.putSubscription(paidSubscription("sub_old", accountId, { customer: "cus_maya", status: "past_due" }));
+  stripe.invoices.push({ id: "in_failed", customer: "cus_maya", subscription: "sub_old", status: "open", amount_paid: 0 });
+  timing.voidFailsOnce = true;
 
   await expectUnexpectedFailure(database, openStripeCheckout("weekly"), "StripeRequestFailed");
   expect(stripe.subscriptions.map(({ status }) => status)).toEqual(["canceled"]);
@@ -387,9 +326,9 @@ it("starts Checkout without the failure notice when Stripe ends the old plan jus
   await database.writeBillingRecordAsOwner(accountId, {
     stripeCustomerId: "cus_maya", stripeSubscriptionId: "sub_old", stripeStatus: "past_due", renewalFailedAt: new Date("2026-11-01T15:00:00Z"),
   });
-  stripe.subscriptions.push({ id: "sub_old", customer: "cus_maya", status: "past_due" });
-  stripe.invoices.push({ id: "in_failed", customer: "cus_maya", subscription: "sub_old", status: "open" });
-  stripe.endsAfterListing = ["sub_old"];
+  stripe.putSubscription(paidSubscription("sub_old", accountId, { customer: "cus_maya", status: "past_due" }));
+  stripe.invoices.push({ id: "in_failed", customer: "cus_maya", subscription: "sub_old", status: "open", amount_paid: 0 });
+  timing.endsAfterListing = ["sub_old"];
 
   await expect(openStripeCheckout("weekly")).resolves.toEqual({ checkoutUrl: `${CHECKOUT_URL}cs_test1` });
 
@@ -401,10 +340,10 @@ it("keeps a lapsed student's old plan that a late retry paid, and shows Starting
   await database.writeBillingRecordAsOwner(accountId, {
     stripeCustomerId: "cus_maya", stripeSubscriptionId: "sub_old", stripeStatus: "past_due", renewalFailedAt: new Date("2026-11-01T15:00:00Z"),
   });
-  stripe.subscriptions.push({ id: "sub_old", customer: "cus_maya", status: "active" });
+  stripe.putSubscription(paidSubscription("sub_old", accountId, { customer: "cus_maya", status: "active" }));
 
   await expect(openStripeCheckout("weekly")).rejects.toThrow("redirect:/dashboard/upload?checkout=done");
-  expect(stripe.subscriptions).toEqual([{ id: "sub_old", customer: "cus_maya", status: "active" }]);
+  expect(stripe.subscriptions.map(({ id, customer, status }) => ({ id, customer, status }))).toEqual([{ id: "sub_old", customer: "cus_maya", status: "active" }]);
   expect(stripe.sessions).toEqual([]);
 });
 
@@ -442,8 +381,8 @@ it("opens Plan choice in a free week with no card only from its last weekend, wh
   await expect(onboarding()).rejects.toThrow("redirect:/dashboard/upload");
   await expect(hasPlanStarted()).resolves.toBe(false);
   await expect(openStripeCheckout("monthly")).resolves.toEqual({ checkoutUrl: `${CHECKOUT_URL}cs_test1` });
-  expect(stripe.sessions[0].form.has("subscription_data[trial_end]")).toBe(false);
-  expect(Object.fromEntries(["success_url", "cancel_url"].map((key) => [key, stripe.sessions[0].form.get(key)]))).toEqual({
+  expect("subscription_data[trial_end]" in stripe.sessions[0].form).toBe(false);
+  expect(Object.fromEntries(["success_url", "cancel_url"].map((key) => [key, stripe.sessions[0].form[key]]))).toEqual({
     success_url: `${SITE}/dashboard/upload?checkout=done`,
     cancel_url: `${SITE}/dashboard/upload?checkout=closed&plan=monthly`,
   });
