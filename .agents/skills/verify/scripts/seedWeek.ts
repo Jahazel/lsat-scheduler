@@ -9,8 +9,7 @@ import { SCHEDULE_TIMEZONE } from "../../../../src/lib/scheduleTimezone";
 import { findStudentByAccountId } from "../../../../src/lib/studentRepository";
 import { postgresCurrentWeekRepositories } from "../../../../src/lib/weeklyScheduleRepository";
 
-/** Saves typed analytics and builds this week's schedule as if the student had done both on Monday, so every day has its work. */
-export async function seedWeek(email: string) {
+export async function seedWeekAsOfMonday(email: string) {
   try {
     const account = await findAccountByEmail(email);
     const student = account && await findStudentByAccountId(account.id);

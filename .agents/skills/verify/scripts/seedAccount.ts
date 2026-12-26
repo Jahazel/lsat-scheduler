@@ -6,14 +6,13 @@ import { studentProfileSchema } from "../../../../src/lib/studentProfile";
 import { createStudent } from "../../../../src/lib/studentRepository";
 import { payForPlan, withFakeStripe } from "./fakeStripePlan";
 
-// The feature map's baseline onboarding answers.
 const BASELINE_PROFILE = {
   platform: "7Sage", currentScore: 150, goalScore: 165, goalTestDate: "2027-06-01", preferredPracticeTestDay: "SATURDAY",
   accommodationMultiplier: 1,
   dailyCapacityMinutes: { MONDAY: 90, TUESDAY: 90, WEDNESDAY: 90, THURSDAY: 90, FRIDAY: 90, SATURDAY: 150, SUNDAY: 90 },
 };
 
-/** Loads the app and its fake Stripe in one import. A second import gets its own Stripe module, which calls the real Stripe. */
+/** Each tsImport loads separate modules, so a fake Stripe set in one import does not reach another. */
 export function seedAccount(fakeStripeState: string, { email, role, onboarded }: { email: string; role: "student" | "admin"; onboarded: boolean }) {
   return withFakeStripe(fakeStripeState, async (stripe) => {
     const account = await createAccount({ name: email.split("@")[0], email, googleId: `verify-google-${randomBytes(12).toString("hex")}` });

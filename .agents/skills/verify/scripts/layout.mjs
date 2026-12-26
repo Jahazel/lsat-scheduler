@@ -32,11 +32,10 @@ const wideElements = () => {
 const focusRing = () => {
   const element = document.activeElement;
   if (!element || element === document.body || element.localName === "nextjs-portal") return null;
-  // Some controls draw the ring on the box around them or on the icon inside them.
-  const rings = [getComputedStyle(element, "::after"), ...[element.parentElement, element, ...element.querySelectorAll("*")].map((part) => getComputedStyle(part))];
+  const controlParentAndChildStyles = [getComputedStyle(element, "::after"), ...[element.parentElement, element, ...element.querySelectorAll("*")].map((part) => getComputedStyle(part))];
   return {
     name: `${element.tagName.toLowerCase()} "${(element.getAttribute("aria-label") ?? element.textContent ?? "").trim().slice(0, 40)}"`,
-    shown: rings.some((style) => style.outlineStyle === "solid" && Number.parseFloat(style.outlineWidth) >= 2),
+    shown: controlParentAndChildStyles.some((style) => style.outlineStyle === "solid" && Number.parseFloat(style.outlineWidth) >= 2),
   };
 };
 

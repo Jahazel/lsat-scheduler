@@ -446,8 +446,8 @@ if (command === "seed" && extra[0] === "history") {
 if (command === "seed" && extra[0] === "week") {
   await doctor();
   process.env.DATABASE_URL = postgresSettingForDatabase(loadState().postgresDatabase);
-  const { seedWeek } = await tsImport("./seedWeek.ts", import.meta.url);
-  console.log(JSON.stringify(await seedWeek(extra[1]), null, 2));
+  const { seedWeekAsOfMonday } = await tsImport("./seedWeek.ts", import.meta.url);
+  console.log(JSON.stringify(await seedWeekAsOfMonday(extra[1]), null, 2));
 }
 if (command === "seed" && ["student", "admin"].includes(extra[0])) {
   await doctor();

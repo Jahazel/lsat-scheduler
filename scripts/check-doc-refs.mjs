@@ -29,7 +29,7 @@ function decoded(target) {
   }
 }
 
-// GitHub's own rule for the anchor of a heading.
+// https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax#section-links
 function anchorsOf(text) {
   const seen = new Map();
   const anchors = new Set([...text.matchAll(/<a (?:id|name)="([^"]+)"/g)].map((match) => match[1]));

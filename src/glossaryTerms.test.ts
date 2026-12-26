@@ -6,12 +6,10 @@ import { describe, expect, it } from "vitest";
 const SRC = __dirname;
 const GLOSSARY = readFileSync(path.join(SRC, "../GLOSSARY.md"), "utf8");
 
-// Each of these words also has a plain meaning that the app uses, so only a reader can judge it.
 const MORE_THAN_ONE_MEANING = new Set([
   "checkout", "error", "expired", "history", "inactive", "locked", "preview", "PT score", "settings", "subscription", "task", "test date", "test day", "tier",
 ]);
 
-// Old wording that still ships. Delete a line when its text is fixed; add none.
 const STILL_TO_FIX = [
   "app/account/DeletionCard.tsx: profile",
   "app/account/loading.tsx: profile",
@@ -19,8 +17,7 @@ const STILL_TO_FIX = [
   "lib/adminScheduleState.ts: dashboard",
 ];
 
-// Its strings are instructions to the model that reads 7Sage pages, and 7Sage calls its page a dashboard.
-const NOT_SHOWN = new Set(["lib/claudeExtract.ts"]);
+const MODEL_PROMPT_FILES = new Set(["lib/claudeExtract.ts"]);
 
 const avoided = [...new Set([...GLOSSARY.matchAll(/^_Avoid_: (.+)$/gm)].flatMap(([, terms]) => terms.split(", ")))]
   .filter((term) => !MORE_THAN_ONE_MEANING.has(term));
@@ -63,7 +60,7 @@ describe("glossary terms", () => {
   it("are the only names the app shows for the glossary's ideas", () => {
     const offenders = sourceFiles(SRC).flatMap((file) => {
       const name = path.relative(SRC, file);
-      return NOT_SHOWN.has(name) ? [] : avoidedTermsIn(readFileSync(file, "utf8"), name).map((term) => `${name}: ${term}`);
+      return MODEL_PROMPT_FILES.has(name) ? [] : avoidedTermsIn(readFileSync(file, "utf8"), name).map((term) => `${name}: ${term}`);
     });
     expect(offenders.toSorted()).toEqual(STILL_TO_FIX);
   });
