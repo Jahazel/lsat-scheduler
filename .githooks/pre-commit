@@ -37,9 +37,6 @@ for file in $staged; do
     *.sh) set -- "$@" $(code_that_reads '\.sh\b' $code) ;;
     # No unit test loads a stylesheet, so only a test that reads it from disk can fail.
     *.css) set -- "$@" $(code_that_reads "$(name_pattern "$file")" '*.test.*') ;;
-    docs/* | *.sql | *.yml | *.yaml | *.html | *.example | *.png | *.jpg | *.webp | *.svg | *.ico | *.mp4)
-      set -- "$@" $(code_that_reads "$(name_pattern "$file")" $code)
-      ;;
     vitest.config.ts) full_suite=yes ;;
     *.ts | *.tsx | *.mts | *.cts | *.js | *.mjs | *.cjs)
       if [ -e "$file" ]; then
@@ -47,6 +44,9 @@ for file in $staged; do
       else
         full_suite=yes
       fi
+      ;;
+    docs/* | *.sql | *.yml | *.yaml | *.html | *.example | *.png | *.jpg | *.webp | *.svg | *.ico | *.mp4)
+      set -- "$@" $(code_that_reads "$(name_pattern "$file")" $code)
       ;;
     *) full_suite=yes ;;
   esac
