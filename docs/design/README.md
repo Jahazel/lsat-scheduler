@@ -7,7 +7,7 @@ Approved boards, one folder per area. Build screens from these files, not from P
 - A screen board wins over a `design-system/` board. A newer folder wins over an older one, as the table shows.
 - Names, dates, prices, and numbers on a board are sample data. Files named `worst`, `long-data`, or `data-*` hold test
   data. The code and the approved legal text decide what the app shows.
-- Each area's `research/<area>/` folder holds its brief and its motion rows.
+- `research/<area>/`, where an area has one, holds its brief and its motion rows.
 - The briefs, motion rows, and boards are dated records. The shipped code may have moved on.
 
 | Folder | Replaced by |

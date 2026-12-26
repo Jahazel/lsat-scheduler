@@ -20,5 +20,5 @@ it("names every table in the app role's grants file, so a new table's rights are
   const created = [...sql.matchAll(/^\s*CREATE TABLE (?:IF NOT EXISTS )?(?:public\.)?"?(\w+)/gim)].map((match) => match[1]);
   expect(created.length).toBeGreaterThan(15);
   const grants = readFileSync("sql/app-role-grants.sql", "utf8");
-  expect(created.filter((table) => !dropped.has(table) && !grants.includes(`public.${table}`))).toEqual([]);
+  expect(created.filter((table) => !dropped.has(table) && !new RegExp(`public\\.${table}\\b`).test(grants))).toEqual([]);
 });

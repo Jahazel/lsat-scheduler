@@ -27,7 +27,7 @@ function shownText(source: string, fileName: string): string[] {
   const found: string[] = [];
   const visit = (node: ts.Node) => {
     if (ts.isJsxText(node)) found.push(node.text);
-    if ((ts.isStringLiteralLike(node) || ts.isTemplateHead(node) || ts.isTemplateMiddleOrTemplateTail(node)) && /\s/.test(node.text.trim())) found.push(node.text);
+    if ((ts.isStringLiteralLike(node) || ts.isTemplateHead(node) || ts.isTemplateMiddleOrTemplateTail(node)) && (/\s/.test(node.text.trim()) || /^[A-Z][a-z]+$/.test(node.text))) found.push(node.text);
     ts.forEachChild(node, visit);
   };
   visit(file);
@@ -54,6 +54,7 @@ describe("glossary terms", () => {
   it("finds an avoided term in page text, but not in code names or in part of a word", () => {
     expect(avoidedTermsIn(`const node = <p>Start your free trial</p>;`)).toEqual(["trial", "free trial"]);
     expect(avoidedTermsIn("const message = `Your ${plan} paywall is up`;")).toEqual(["paywall"]);
+    expect(avoidedTermsIn(`const tab = { label: "Dashboard" };`)).toEqual(["dashboard"]);
     expect(avoidedTermsIn(`import x from "@/app/dashboard/page"; const profile = <p>Industrial profiles</p>;`)).toEqual([]);
   });
 

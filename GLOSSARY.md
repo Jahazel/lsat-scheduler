@@ -1,7 +1,7 @@
 # DrillMap
 
 The names DrillMap uses, one sentence each. The code and its tests hold the rules and the numbers.
-`src/glossaryTerms.test.ts` reads each `_Avoid_` line and fails when the app shows one of those words.
+`src/glossaryTerms.test.ts` reads each `_Avoid_` line and fails when the app shows one, except the words it lists as having another meaning.
 
 ## Language
 

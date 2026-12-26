@@ -122,12 +122,13 @@ jobs:
           cache: npm
       - run: npm ci
       - run: |
-          npm install --prefix ../playwright --no-save --no-package-lock playwright
+          npm install --prefix ../playwright --no-save --no-package-lock playwright@1.66.1
           node ../playwright/node_modules/playwright/cli.js install --with-deps chromium
       - run: |
           run=.verification/evidence/ci
           ./.agents/skills/verify/scripts/local.mjs launch "$run" > "$RUNNER_TEMP/launch.log" 2>&1 &
           for _ in $(seq 1 120); do grep -q "^Ready" "$RUNNER_TEMP/launch.log" && break; sleep 1; done
           cat "$RUNNER_TEMP/launch.log"
+          grep -q "^Ready" "$RUNNER_TEMP/launch.log"
           ./.agents/skills/verify/scripts/smoke.mjs "$run"
           ./.agents/skills/verify/scripts/layout.mjs "$run"

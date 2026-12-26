@@ -96,7 +96,7 @@ const oneDatabaseConnection = {
   },
   create(context) {
     return {
-      "MemberExpression[property.name='DATABASE_URL'], MemberExpression[property.value='DATABASE_URL']"(node) {
+      "MemberExpression[property.name='DATABASE_URL'], MemberExpression[property.value='DATABASE_URL'], ObjectPattern > Property[key.name='DATABASE_URL']"(node) {
         context.report({ node, messageId: "setting" });
       },
       "ImportDeclaration[source.value=/^(pg|drizzle-orm.node-postgres)$/]"(node) {

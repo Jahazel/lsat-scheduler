@@ -13,6 +13,7 @@ brew services start postgresql@17
 "$(brew --prefix postgresql@17)/bin/psql" -d postgres --set ON_ERROR_STOP=1 \
   -c "ALTER SYSTEM SET listen_addresses = '127.0.0.1'"
 brew services restart postgresql@17
+until "$(brew --prefix postgresql@17)/bin/pg_isready" -h 127.0.0.1; do sleep 1; done
 "$(brew --prefix postgresql@17)/bin/createdb" -h 127.0.0.1 -p 5432 drillmap
 ```
 

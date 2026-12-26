@@ -55,6 +55,7 @@ const result = await drive(directory, "layout", async ({ page, goto, signInAs, l
       assert.equal(new URL(page.url()).pathname, path, `${path} opened another page.`);
       for (const width of WIDTHS) {
         await page.setViewportSize({ width, height: 900 });
+        await page.evaluate(() => new Promise((painted) => requestAnimationFrame(() => requestAnimationFrame(painted))));
         const wide = await page.evaluate(wideElements);
         if (wide.length > 0) problems.push(`${path} scrolls sideways at ${width} px: ${wide.join(", ")}`);
       }

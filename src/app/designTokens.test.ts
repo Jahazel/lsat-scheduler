@@ -170,7 +170,7 @@ describe("design tokens", () => {
     expect(violations).toEqual([]);
   });
 
-  it("adds no bare hover class, which sticks after a tap; pointer-hover applies only to a mouse", () => {
+  it("adds no bare hover class; pointer-hover is the app's own, for a mouse only", () => {
     const BARE_HOVERS_LEFT = 43;
     const bare = sourceFiles(SRC)
       .filter((file) => !/\.test\.tsx?$/.test(file))

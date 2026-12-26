@@ -1,7 +1,8 @@
 # Adaptive weekly schedules, policy v3
 
-The rules are code: `src/lib/engine.ts` with its numbers and lists in `src/lib/mockData.ts`, and one named test for each
-rule in `src/lib/engine.test.ts` and `src/lib/weekShape.test.ts`. This page holds what the code cannot say.
+The rules are code: `src/lib/engine.ts`, its numbers and lists in `src/lib/mockData.ts`, the analytics weights in
+`src/lib/nextWeekInputs.ts`, and which week an upload counts for in `src/lib/currentWeeklySchedule.ts`. Named tests sit
+beside each file, and `src/lib/weekShape.test.ts` holds the order of the days. This page holds what the code cannot say.
 
 ## Who decided the rules
 
@@ -18,6 +19,7 @@ The tutor or the owner decides a scheduling rule. Do not change one without thei
 
 ## Out of scope
 
+- A schedule gives question type, count, and difficulty. It never names licensed LSAT question numbers.
 - No LLM creates, changes, or explains a weekly schedule. The app uses Claude only to read screenshots, and the student
   checks each reading.
 - Official LSAT attempts, RC question-type tags, and logic-type tags do not affect scheduling.

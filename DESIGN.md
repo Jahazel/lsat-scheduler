@@ -8,6 +8,7 @@ value outside them. The approved boards are in `docs/design/`; start at its `REA
 - **Text.** `text-ink` for headings, body, and button labels. `text-smoke` for secondary text under 18 px. `text-fog`
   only for placeholders, disabled labels, icons, and text of 18 px or more.
 - **Accent** marks links, focus, progress, and dark button hovers. It is never decoration or a solid card fill.
+  One button rests in Accent: the drill setup guide's Next step and Done.
 - **Status text** uses the `*-ink` tokens; the base colors are for dots and icons. Every status pairs its color with an
   icon or a word.
 - **Hierarchy** comes from size and weight in one family.

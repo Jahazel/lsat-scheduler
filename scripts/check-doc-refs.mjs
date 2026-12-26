@@ -9,7 +9,7 @@ const RECORDS = [/^docs\/security\/issue-/, /^docs\/design\/research\//, /^docs\
 
 const ROOT_FOLDERS = "src|scripts|docs|tests|migrations|sql|public|\\.agents|\\.github|\\.githooks|\\.factory";
 const CODE_PATH = new RegExp("`((?:" + ROOT_FOLDERS + ")/[^`\\s]+)`", "g");
-const ROOT_DOC = /`([A-Z]+\.md)`/g;
+const ROOT_DOC = /`([A-Z_]+\.md)`/g;
 const LINK = /\]\(([^)\s]+)\)/g;
 const NPM_RUN = /\bnpm run ([a-z](?:[\w:-]*\w)?)/g;
 const PLACEHOLDER = /[<>*{}…$]|\.\.\./;
