@@ -116,6 +116,8 @@ describe("daily capacity filler", () => {
     const lowScore = generateWeek({ ...mockStudent, currentScore: 149 }, mockAnalytics, mockRules, mockStudentName);
     expect(drills(lowScore).some((activity) => isFullSection(activity))).toBe(false);
     expect(drills(generated(45)).some((activity) => isFullSection(activity))).toBe(false);
+    const atCutoff = generateWeek({ ...mockStudent, currentScore: 150 }, mockAnalytics, mockRules, mockStudentName);
+    expect(drills(atCutoff).some((activity) => isFullSection(activity))).toBe(true);
   });
 
   it("rotates scarce starred drills by oldest saved appearance and excludes non-starred types", () => {
@@ -210,6 +212,31 @@ describe("daily capacity filler", () => {
       expect([rc[index].type, rc[index].difficultyLevel])
         .not.toEqual([rc[index - 1].type, rc[index - 1].difficultyLevel]);
     }
+  });
+
+  it("steps RC levels L2 to L5 by place in the week, and pairs levels as L2 and L4, L3 and L5, L3 and L4", () => {
+    const singleLevels = new Set<number>();
+    for (const minutes of [30, 60, 105, 285]) {
+      const schedule = generateWeek({ ...mockStudent, currentScore: 149, preferredPracticeTestDay: "SUNDAY",
+        dailyCapacityMinutes: everyDay(minutes) }, mockAnalytics, mockRules, mockStudentName);
+      let place = 0;
+      let pairs = 0;
+      for (const { passages } of DAY_ORDER.flatMap((day) => schedule.days[day].activities).filter(isRC)) {
+        const levels = passages.map((passage) => passage.difficultyLevel);
+        expect(levels).toEqual(levels.length === 1 ? [2 + (place % 4)] : [[2, 4], [3, 5], [3, 4]][pairs++ % 3]);
+        if (levels.length === 1) singleLevels.add(levels[0]);
+        place += levels.length;
+      }
+    }
+    expect([...singleLevels].toSorted()).toEqual([2, 3, 4, 5]);
+  });
+
+  it("holds the drilling ratio of 10 LR questions for each RC passage", () => {
+    const week = drills(generated(480));
+    const questions = week.filter(isLR).reduce((total, activity) => total + activity.questionCount, 0);
+    const passages = week.filter(isRC).reduce((total, activity) => total + activity.passages.length, 0);
+    expect(passages).toBeGreaterThan(20);
+    expect(Math.abs(questions - passages * 10)).toBeLessThanOrEqual(20);
   });
 
   it("groups subjects and alternates the leading subject across drilling days", () => {
@@ -516,7 +543,7 @@ describe("adaptive weekly schedule v3", () => {
     const unpaired = generated(90, { missedStemTypeCounts: { Evaluate: 4 } });
     expect(lrDrillsInDayOrder(unpaired)[0].types).toEqual(["Evaluate"]);
 
-    const tie = generated(90, { missedStemTypeCounts: { Inference: 2, Evaluate: 2 } });
+    const tie = generated(90, { missedStemTypeCounts: { "Argument part": 2, Evaluate: 2 } });
     expect(firstSingleType(tie)).toEqual(["Evaluate"]);
 
     const plain = generated(90);
