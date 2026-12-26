@@ -8,6 +8,7 @@ if (!directory || process.argv.length !== 3) throw new Error("Usage: layout.mjs 
 const WIDTHS = [320, 390, 768, 1024, 1440];
 const STUDENT = "layout-student@example.test";
 const NEW_STUDENT = "layout-new@example.test";
+const WEEK_STUDENT = "layout-week@example.test";
 const ADMIN = "layout-admin@example.test";
 const LONG_NAME_STUDENT = "layout-student-with-a-very-long-address-that-cannot-break@long-subdomain.example.test";
 
@@ -15,6 +16,7 @@ const PAGES = [
   [null, ["/", "/login", "/signup", "/forgot-password", "/legal/terms", "/legal/privacy", "/legal/ai-disclosure"]],
   [NEW_STUDENT, ["/onboarding"]],
   [STUDENT, ["/dashboard/upload", "/progress", "/settings", "/account"]],
+  [WEEK_STUDENT, ["/dashboard"]],
   [ADMIN, ["/admin", "/admin/test-dates", "/admin/lab"]],
 ];
 
@@ -30,7 +32,8 @@ const wideElements = () => {
 const focusRing = () => {
   const element = document.activeElement;
   if (!element || element === document.body || element.localName === "nextjs-portal") return null;
-  const rings = [getComputedStyle(element), getComputedStyle(element, "::after"), ...(element.parentElement ? [getComputedStyle(element.parentElement)] : [])];
+  // Some controls draw the ring on the box around them or on the icon inside them.
+  const rings = [getComputedStyle(element, "::after"), ...[element.parentElement, element, ...element.querySelectorAll("*")].map((part) => getComputedStyle(part))];
   return {
     name: `${element.tagName.toLowerCase()} "${(element.getAttribute("aria-label") ?? element.textContent ?? "").trim().slice(0, 40)}"`,
     shown: rings.some((style) => style.outlineStyle === "solid" && Number.parseFloat(style.outlineWidth) >= 2),
@@ -40,7 +43,8 @@ const focusRing = () => {
 const problems = [];
 const result = await drive(directory, "layout", async ({ page, goto, signInAs, local, capture }) => {
   local("seed", "student", NEW_STUDENT, "--not-onboarded");
-  for (const email of [STUDENT, LONG_NAME_STUDENT]) local("seed", "student", email);
+  for (const email of [STUDENT, WEEK_STUDENT, LONG_NAME_STUDENT]) local("seed", "student", email);
+  local("seed", "week", WEEK_STUDENT);
   local("seed", "admin", ADMIN);
 
   for (const [account, paths] of PAGES) {
@@ -65,6 +69,21 @@ const result = await drive(directory, "layout", async ({ page, goto, signInAs, l
     }
   }
   await capture("last-page");
-  assert.deepEqual([...new Set(problems)], []);
 });
+
+const headerEdges = () => { const { left, right } = document.querySelector("header").getBoundingClientRect(); return [left, right]; };
+
+await drive(directory, "layout-dialog", async ({ page, goto, signInAs }) => {
+  await signInAs(WEEK_STUDENT);
+  await page.setViewportSize({ width: 1280, height: 700 });
+  await goto("/dashboard");
+  await page.waitForLoadState("networkidle");
+  const before = await page.evaluate(headerEdges);
+  await page.locator('button[aria-haspopup="dialog"][aria-label^="Set up"]').first().click();
+  await page.locator("dialog[open]").waitFor();
+  const during = await page.evaluate(headerEdges);
+  if (String(during) !== String(before)) problems.push(`/dashboard moves sideways from ${before} to ${during} when a dialog opens`);
+}, { showScrollbars: true });
+
+assert.deepEqual([...new Set(problems)], []);
 console.log(`Passed: no sideways scroll at ${WIDTHS.join(", ")} px and a focus ring on the first controls of ${PAGES.flatMap(([, paths]) => paths).length} pages. Evidence: ${result.out}`);

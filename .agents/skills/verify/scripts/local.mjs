@@ -27,10 +27,11 @@ const commands = {
     example: "doctor \"$VERIFY_RUN_DIR\" > \"$VERIFY_RUN_DIR/doctor.json\"",
   },
   seed: {
-    args: " student|admin <email> [--not-onboarded]\n       local.mjs seed <run-dir> history <email> --past-weeks <1-12>",
+    args: " student|admin <email> [--not-onboarded]\n       local.mjs seed <run-dir> week <email>\n       local.mjs seed <run-dir> history <email> --past-weeks <1-12>",
     valid: (extra) => ["student", "admin"].includes(extra[0]) && (extra.length === 2 || extra.length === 3 && extra[2] === "--not-onboarded")
+      || extra[0] === "week" && extra.length === 2 && /@/.test(extra[1])
       || extra[0] === "history" && /@/.test(extra[1] ?? "") && historyOptions(extra.slice(2)) !== null,
-    does: "Create a fixture Account, onboarded with the feature map's baseline answers unless --not-onboarded. history gives a student who confirmed a weekly upload past weeks: --past-weeks copies their newest weekly schedule that has started to each earlier Monday, with the first third of its activities done. Prints JSON.",
+    does: "Create a fixture Account, onboarded with the feature map's baseline answers unless --not-onboarded. week gives an onboarded student typed analytics and this week's full weekly schedule, with no upload. history gives a student with a weekly schedule past weeks: --past-weeks copies their newest weekly schedule that has started to each earlier Monday, with the first third of its activities done. Prints JSON.",
     example: "seed \"$VERIFY_RUN_DIR\" history amy@example.test --past-weeks 2",
   },
   session: {
@@ -442,7 +443,13 @@ if (command === "seed" && extra[0] === "history") {
   }));
   console.log(JSON.stringify(result, null, 2));
 }
-if (command === "seed" && extra[0] !== "history") {
+if (command === "seed" && extra[0] === "week") {
+  await doctor();
+  process.env.DATABASE_URL = postgresSettingForDatabase(loadState().postgresDatabase);
+  const { seedWeek } = await tsImport("./seedWeek.ts", import.meta.url);
+  console.log(JSON.stringify(await seedWeek(extra[1]), null, 2));
+}
+if (command === "seed" && ["student", "admin"].includes(extra[0])) {
   await doctor();
   const [role, email, onboarding] = extra;
   process.env.DATABASE_URL = postgresSettingForDatabase(loadState().postgresDatabase);

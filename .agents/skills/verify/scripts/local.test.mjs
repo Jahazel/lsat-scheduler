@@ -64,7 +64,7 @@ describe("local.mjs help", { timeout: 30_000 }, () => {
     const run = ".verification/evidence/run";
     for (const args of [
       ["launch", run, "extra"], ["doctor", run, "extra"], ["inspect", run, "extra"], ["reset-signup-limit", run, "extra"], ["restart", run, "--production"], ["cleanup", run, "extra"],
-      ["seed", run, "student"], ["seed", run, "admin", "a@example.test", "--onboarded"],
+      ["seed", run, "student"], ["seed", run, "week"], ["seed", run, "week", "a@example.test", "extra"], ["seed", run, "admin", "a@example.test", "--onboarded"],
       ["session", run], ["plan", run, "a@example.test"], ["plan", run, "a@example.test", "renew"], ["plan", run, "a@example.test", "cancel", "--days-ago", "3"],
       ["plan", run, "a@example.test", "unpaid", "--days-ago", "3"], ["plan", run, "a@example.test", "renewal-failed", "--days-ago", "six"], ["plan", run, "a@example.test", "renewal-failed", "--days-ago"], ["session", run, "a@example.test", "--signed-in-minutes-ago", "ten"],
       ["logs", run, "--from"], ["logs", run, "--from", "abc"],
