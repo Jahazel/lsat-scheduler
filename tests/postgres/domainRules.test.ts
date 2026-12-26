@@ -1,10 +1,17 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
-import { beforeEach, expect, it } from "vitest";
+import { afterAll, beforeEach, expect, it } from "vitest";
 import { z } from "zod";
-import { getPostgresDatabase } from "../../src/lib/postgres";
+import { createPostgresConnection } from "../../src/lib/postgres";
+import { createPostgresTestDatabase } from "./testDatabase";
 
-const db = getPostgresDatabase();
+const database = await createPostgresTestDatabase();
+const connection = createPostgresConnection({ database: database.name });
+const { db } = connection;
+afterAll(async () => {
+  await connection.close();
+  await database.cleanup();
+});
 const accountIdSchema = z.uuid().brand<"AccountId">();
 const studentIdSchema = z.uuid().brand<"StudentId">();
 const snapshotIdSchema = z.uuid().brand<"AnalyticsSnapshotId">();
