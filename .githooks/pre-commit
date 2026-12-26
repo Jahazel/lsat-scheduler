@@ -10,17 +10,35 @@ npm run --silent lint -- --cache --cache-strategy content --cache-location "node
 npm run --silent typecheck
 npm run --silent check:docs
 
+# Code that lists a folder never names the files in it, so it counts for every name.
+code_that_reads() {
+  name=$1
+  shift
+  git grep -l -e readdir -e "$name" -- "$@" ':!tests/postgres'
+}
+name_pattern() {
+  basename "$1" | sed 's/[.[*^$]/\\&/g'
+}
+
 staged=$(git diff --cached --name-only)
 full_suite=no
+code='*.ts *.tsx *.mts *.mjs'
+set -f
 set --
 # vitest related finds tests only through import lines. Tests that read a file from
 # disk or through config never import it, so related alone would skip them.
 for file in $staged; do
   case "$file" in
     *.md)
-      for test in $(git grep -l -F "$(basename "$file")" -- '*.test.*'); do
-        set -- "$@" "$test"
-      done
+      set -- "$@" $(git grep -l -F "$(basename "$file")" -- '*.test.*')
+      ;;
+    migrations/*) set -- "$@" $(code_that_reads migrations $code) ;;
+    # One script can load another, so a changed script counts for every script.
+    *.sh) set -- "$@" $(code_that_reads '\.sh\b' $code) ;;
+    # No unit test loads a stylesheet, so only a test that reads it from disk can fail.
+    *.css) set -- "$@" $(code_that_reads "$(name_pattern "$file")" '*.test.*') ;;
+    docs/* | *.sql | *.yml | *.yaml | *.html | *.example | *.png | *.jpg | *.webp | *.svg | *.ico | *.mp4)
+      set -- "$@" $(code_that_reads "$(name_pattern "$file")" $code)
       ;;
     vitest.config.ts) full_suite=yes ;;
     *.ts | *.tsx | *.mts | *.cts | *.js | *.mjs | *.cjs)
