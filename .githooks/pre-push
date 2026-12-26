@@ -3,4 +3,5 @@
 set -e
 
 npm run --silent check:suppressions
+npm run --silent check:migrations
 npm run --silent check:docs

@@ -65,6 +65,7 @@ jobs:
         with:
           node-version: 24
       - run: npm run check:suppressions -- origin/main
+      - run: npm run check:migrations -- origin/main
 
   postgres:
     name: Postgres tests
@@ -94,3 +95,40 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run test:postgres
+
+  browser:
+    name: Browser checks
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: mirror.gcr.io/library/postgres:17
+        env:
+          POSTGRES_PASSWORD: local-only
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 15
+    env:
+      DATABASE_URL: postgresql://postgres:local-only@127.0.0.1:5432/postgres
+      VERIFY_PLAYWRIGHT_MODULE: ${{ github.workspace }}/../playwright/node_modules/playwright/index.mjs
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: |
+          npm install --prefix ../playwright --no-save --no-package-lock playwright@1.66.1
+          node ../playwright/node_modules/playwright/cli.js install --with-deps chromium
+      - run: |
+          run=.verification/evidence/ci
+          ./.agents/skills/verify/scripts/local.mjs launch "$run" > "$RUNNER_TEMP/launch.log" 2>&1 &
+          for _ in $(seq 1 120); do grep -q "^Ready" "$RUNNER_TEMP/launch.log" && break; sleep 1; done
+          cat "$RUNNER_TEMP/launch.log"
+          grep -q "^Ready" "$RUNNER_TEMP/launch.log"
+          ./.agents/skills/verify/scripts/smoke.mjs "$run"
+          ./.agents/skills/verify/scripts/layout.mjs "$run"

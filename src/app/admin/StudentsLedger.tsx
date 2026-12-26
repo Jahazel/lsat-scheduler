@@ -24,9 +24,9 @@ const joinedDay = new Intl.DateTimeFormat("en-US", { month: "short", day: "numer
 const studentHref = (row: StudentRow, list: ListState) => `/admin/students/${row.id}${listQuery(list)}`;
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 
-export function Badge({ children, tone = "plain" }: { children: string; tone?: "plain" | "accent" }) {
+export function Badge({ children, tone = "plain" }: { children: string; tone?: "plain" | "action" }) {
   return (
-    <span className={cx("inline-flex shrink-0 items-center rounded-pill px-2 py-0.5 text-caption font-medium whitespace-nowrap", tone === "accent" ? "bg-accent/tint text-accent" : "bg-vellum text-smoke")}>
+    <span className={cx("inline-flex shrink-0 items-center rounded-pill px-2 py-0.5 text-caption font-medium whitespace-nowrap", tone === "action" ? "bg-accent/tint text-accent" : "bg-vellum text-smoke")}>
       {children}
     </span>
   );
@@ -186,7 +186,7 @@ function TableRow({ row, list }: { row: StudentRow; list: ListState }) {
         </Link>
       </td>
       <td className="px-4"><PlanBadge plan={row.plan} /></td>
-      <td className="px-4">{row.needsAnalytics ? <Badge tone="accent">Needed</Badge> : <span className="text-small text-smoke">Done</span>}</td>
+      <td className="px-4">{row.needsAnalytics ? <Badge tone="action">Needed</Badge> : <span className="text-small text-smoke">Done</span>}</td>
       <td className={cx("px-4 text-small whitespace-nowrap", row.thisWeek === "ready" ? "text-ink" : "text-smoke")}>{THIS_WEEK_LABELS[row.thisWeek]}</td>
       <td className="px-4 text-right text-small whitespace-nowrap text-ink tabular-nums">{formatDuration(row.weeklyMinutes)}</td>
       <td className="px-4 text-small whitespace-nowrap text-ink tabular-nums">{testMonth.format(new Date(`${row.goalTestDate}T00:00:00Z`))}</td>
@@ -201,7 +201,7 @@ function ListRow({ row, list }: { row: StudentRow; list: ListState }) {
       <Link href={studentHref(row, list)} className={cx("flex w-full min-w-0 flex-col gap-1 px-5 py-4 transition-colors duration-(--duration-fast) ease-out pointer-hover:hover:bg-vellum", FOCUS_INSET)}>
         <span className="flex min-w-0 flex-wrap items-center gap-2">
           <Name row={row} />
-          {row.needsAnalytics && <Badge tone="accent">Needs analytics</Badge>}
+          {row.needsAnalytics && <Badge tone="action">Needs analytics</Badge>}
           <PlanBadge plan={row.plan} />
         </span>
         <span className="min-w-0 text-small [overflow-wrap:anywhere] text-smoke">{row.email} · {formatDuration(row.weeklyMinutes)} per week</span>

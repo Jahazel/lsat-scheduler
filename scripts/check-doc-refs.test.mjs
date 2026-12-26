@@ -31,7 +31,7 @@ it("passes docs whose paths, links, and npm scripts all exist", () => {
   const result = check({
     "src/lib/engine.ts": "",
     "docs/setup.md": "First npm run lint: it must pass. Run `npm run lint`. See [the guide](../GUIDE.md#start) and `src/lib/engine.ts:12`, or https://example.com.",
-    "GUIDE.md": "The engine lives in `src/lib/`. Name a branch `docs/<topic>`.",
+    "GUIDE.md": "# Start\n\nSee [above](#start). The engine lives in `src/lib/`. Name a branch `docs/<topic>`.",
   });
   expect(result).toEqual({ code: 0, output: expect.stringContaining("Checked 2 docs") });
 });
@@ -40,6 +40,8 @@ it.each([
   ["a file path that is gone", "Edit `src/lib/gone.ts`.", "README.md:1: `src/lib/gone.ts` does not exist"],
   ["a link that is gone", "\n[plan](docs/plan.md)", "README.md:2: link `docs/plan.md` does not resolve"],
   ["a link with a bare percent sign", "[half](50%.md)", "README.md:1: link `50%.md` does not resolve"],
+  ["a heading that is gone", "# Setup\n[later](#set-up)", "README.md:2: link `#set-up` names a heading that does not exist"],
+  ["a root doc that is gone", "Read `CONTEXT.md`.", "README.md:1: `CONTEXT.md` does not exist"],
   ["an npm script that is gone", "```sh\nnpm run create-test-user\n```", "README.md:2: `npm run create-test-user` is not a script"],
 ])("fails a doc that names %s", (_name, text, problem) => {
   const result = check({ "README.md": text });

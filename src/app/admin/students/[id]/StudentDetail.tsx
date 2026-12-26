@@ -56,7 +56,7 @@ function FactsCard({ student, facts }: { student: DetailStudent; facts: Fact[] }
             <h1 className={cx("text-h4 font-semibold [overflow-wrap:anywhere]", student.name ? "text-ink" : "text-smoke italic")}>{student.name ?? "No name"}</h1>
             <p className="text-small [overflow-wrap:anywhere] text-smoke">{student.email}</p>
             <div className="flex flex-wrap items-center gap-2">
-              {student.needsAnalytics && <Badge tone="accent">Needs analytics</Badge>}
+              {student.needsAnalytics && <Badge tone="action">Needs analytics</Badge>}
               <PlanBadge plan={student.plan} />
               <span className="inline-flex shrink-0 items-center rounded-pill border border-vellum-line px-2 py-0.5 text-caption whitespace-nowrap text-smoke">Read only</span>
             </div>
