@@ -47,6 +47,7 @@ describe("page motion", () => {
     const durationFrom = (opacity: string, to: number) => {
       const el = document.createElement("div");
       el.style.opacity = opacity;
+      document.body.append(el);
       fadeOut(el, { to, shorten: true });
       return (animate.mock.calls.at(-1) as unknown as [Keyframe[], KeyframeAnimationOptions])[1].duration;
     };

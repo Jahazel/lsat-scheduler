@@ -3,6 +3,8 @@ import path from "node:path";
 
 export default defineConfig({
   test: {
+    // Threads start faster than Vitest's default, one process for each file.
+    pool: "threads",
     // Several sessions share one Mac. Vitest's default, all cores but one, overloaded it.
     maxWorkers: process.env.CI ? undefined : "50%",
     server: { deps: { inline: ["next-auth"] } },

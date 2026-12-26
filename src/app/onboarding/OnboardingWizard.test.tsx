@@ -293,7 +293,7 @@ describe("OnboardingWizard · Week step", () => {
   });
 });
 
-async function fillGoalAndWeek(onSave = vi.fn(async () => {}), extract: Extract = bySection(), admin = false, freeWeekLeft = false) {
+function openWizard(onSave = vi.fn(async () => {}), extract: Extract = bySection(), admin = false, freeWeekLeft = false) {
   if (admin) cleanup();
   const user = userEvent.setup();
   render(
@@ -303,6 +303,32 @@ async function fillGoalAndWeek(onSave = vi.fn(async () => {}), extract: Extract 
     />,
     { wrapper: FailureToastProvider },
   );
+  return { user, onSave, extract };
+}
+
+const enter = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const pick = (label: string, text: string) =>
+  enter(label, within(screen.getByLabelText(label)).getByText<HTMLOptionElement>(text).value);
+
+async function fillGoalAndWeek(...args: Parameters<typeof openWizard>) {
+  const steps = openWizard(...args);
+  enter("Current PT score", "150");
+  enter("Goal score", "165");
+  pick("Goal test date", "November 2026");
+  fireEvent.click(screen.getByLabelText("1.5× time"));
+  fireEvent.click(screen.getByText("Continue"));
+  pick("All days study time", "2 h 30");
+  fireEvent.click(screen.getByText("Apply"));
+  pick("Friday study time", "3 h 15");
+  fireEvent.click(screen.getByLabelText("Practice test on Friday"));
+  await steps.user.click(screen.getByText("Continue"));
+
+  expect(stepCount("Step 3 of 4 · Analytics")).toBeDefined();
+  return steps;
+}
+
+async function walkGoalAndWeek() {
+  const { user, onSave } = openWizard();
 
   expect(stepCount("Step 1 of 4 · Goal")).toBeDefined();
   expect(continueButton().disabled).toBe(true);
@@ -332,7 +358,7 @@ async function fillGoalAndWeek(onSave = vi.fn(async () => {}), extract: Extract 
   await user.click(continueButton());
 
   expect(stepCount("Step 3 of 4 · Analytics")).toBeDefined();
-  return { user, onSave, extract };
+  return { user, onSave };
 }
 
 async function enabledContinue() {
@@ -352,7 +378,7 @@ async function upload(user: ReturnType<typeof userEvent.setup>, file = screensho
 
 describe("OnboardingWizard", () => {
   it("walks Goal → Week → Skip for now and saves the profile without analytics", async () => {
-    const { user, onSave } = await fillGoalAndWeek();
+    const { user, onSave } = await walkGoalAndWeek();
 
     await user.click(screen.getByRole("button", { name: "Skip for now" }));
 
