@@ -13,7 +13,7 @@ export default defineConfig({
     include: ["tests/postgres/**/*.test.ts"],
     globalSetup: ["./tests/postgres/globalSetup.ts"],
     setupFiles: ["./tests/postgres/setup.ts"],
-    fileParallelism: false,
-    testTimeout: 10000,
+    maxWorkers: process.env.CI ? undefined : "50%",
+    testTimeout: 30000,
   },
 });
