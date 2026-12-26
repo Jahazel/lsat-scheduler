@@ -53,6 +53,8 @@ function runFrames(count: number) {
 
 const mondayCard = () => screen.getByText("Sufficient assumption").closest("[data-face]") as HTMLElement;
 
+const AT_REST = "translate(0px) rotate(0deg) scale(1)";
+
 function pointNearMonday(pointerType = "mouse") {
   fireEvent.pointerMove(screen.getByRole("region", { name: "Hero" }), { clientX: 330, clientY: 150, pointerType });
   runFrames(20);
@@ -95,18 +97,18 @@ describe("HeroCards", () => {
     pointNearMonday();
     const pulled = mondayCard().style.transform;
     expect(pulled).toMatch(/^translate\(/);
-    expect(pulled).not.toBe("translate(0.00px, 0.00px) rotate(0.00deg) scale(1.0000)");
+    expect(pulled).not.toBe(AT_REST);
 
     fireEvent.pointerLeave(screen.getByRole("region", { name: "Hero" }));
     runFrames(200);
-    expect(mondayCard().style.transform).toBe("translate(0.00px, 0.00px) rotate(0.00deg) scale(1.0000)");
+    expect(mondayCard().style.transform).toBe(AT_REST);
   });
 
   it("leaves cards far from the pointer alone", () => {
     render(<Hero />);
     pointNearMonday();
     const flaw = screen.getByText("Flaw").closest("[data-face]") as HTMLElement;
-    expect(flaw.style.transform).toBe("translate(0.00px, 0.00px) rotate(0.00deg) scale(1.0000)");
+    expect(flaw.style.transform).toBe(AT_REST);
   });
 
   it("has no cursor pull on touch screens", () => {

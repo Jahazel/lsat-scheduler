@@ -10,6 +10,7 @@ export const MIGRATION_COUNT = (JSON.parse(readFileSync(path.resolve("migrations
 export async function createPostgresTestDatabase() {
   // The copy-site allowlist must never authorize destructive test setup.
   requirePostgresTestTarget();
+  const migratedTemplate = process.env.POSTGRES_TEST_TEMPLATE;
   const name = `drillmap_test_${randomUUID().replaceAll("-", "")}`;
   const admin = createPostgresConnection({ database: "postgres" });
   let created = false;
@@ -21,13 +22,18 @@ export async function createPostgresTestDatabase() {
     }
   }
   try {
-    await admin.db.execute(sql`create database ${sql.identifier(name)} template template0`);
+    await admin.db.execute(sql`create database ${sql.identifier(name)} template ${sql.identifier(migratedTemplate ?? "template0")}`);
     created = true;
-    const connection = createPostgresConnection({ database: name });
-    try {
-      await applyPostgresMigrations({ db: connection.db });
-    } finally {
-      await connection.close();
+    // A disposable database can lose its last commits in a crash, so it does not wait for the disk.
+    await admin.db.execute(sql`alter database ${sql.identifier(name)} set synchronous_commit = off`);
+    await admin.db.execute(sql`alter database ${sql.identifier(name)} set timezone = 'UTC'`);
+    if (!migratedTemplate) {
+      const connection = createPostgresConnection({ database: name });
+      try {
+        await applyPostgresMigrations({ db: connection.db });
+      } finally {
+        await connection.close();
+      }
     }
     return { name, setting: postgresSettingForDatabase(name), cleanup };
   } catch (error) {
