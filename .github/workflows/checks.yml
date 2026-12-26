@@ -97,8 +97,12 @@ jobs:
       - run: npm run test:postgres
 
   browser:
-    name: Browser checks
+    name: Browser checks (${{ matrix.script }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        script: [smoke, layout]
     services:
       postgres:
         image: mirror.gcr.io/library/postgres:17
@@ -130,5 +134,4 @@ jobs:
           for _ in $(seq 1 120); do grep -q "^Ready" "$RUNNER_TEMP/launch.log" && break; sleep 1; done
           cat "$RUNNER_TEMP/launch.log"
           grep -q "^Ready" "$RUNNER_TEMP/launch.log"
-          ./.agents/skills/verify/scripts/smoke.mjs "$run"
-          ./.agents/skills/verify/scripts/layout.mjs "$run"
+          "./.agents/skills/verify/scripts/${{ matrix.script }}.mjs" "$run"
