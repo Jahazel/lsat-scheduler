@@ -4,7 +4,7 @@ DrillMap is a self-serve LSAT study-planning app. It turns a student's approved 
 Monday–Sunday weekly schedule. Deterministic rules build the schedule. Claude only reads the student's screenshots.
 
 - [GLOSSARY.md](GLOSSARY.md): the words the app and its code use
-- [Schedule specification](docs/specs/adaptive-weekly-schedules.md): the scheduling rules
+- [Schedule specification](docs/specs/adaptive-weekly-schedules.md): who decided the scheduling rules, and what is out of scope
 - [PRODUCT.md](PRODUCT.md) and [DESIGN.md](DESIGN.md): audience and design judgment
 - [Decisions](docs/adr): why the app works this way
 - Background: [The LSAT Rulebook](https://claude.ai/code/artifact/fb4b1da9-115a-43bc-90e4-3fef792cef03) and
