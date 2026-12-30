@@ -46,9 +46,9 @@ export async function createAppTestDatabase() {
     setting.searchParams.delete("user");
     setting.searchParams.delete("password");
     async function createAccountAsOwner(values: typeof accounts.$inferInsert) {
-      const [account] = await owner.db.insert(accounts).values({ googleId: `google-${values.email}`, ...values }).onConflictDoNothing()
+      const [account] = await owner.db.insert(accounts).values({ googleId: `google-${values.email}`, ...values })
         .returning({ id: accounts.id, role: accounts.role });
-      return account ?? null;
+      return account;
     }
     async function writeBillingRecordAsOwner(accountId: string, values: Partial<typeof billingRecords.$inferInsert> = {}) {
       await owner.db.insert(billingRecords).values({
