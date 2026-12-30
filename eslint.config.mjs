@@ -187,6 +187,18 @@ const FAKE_STRIPE_ONLY = [
   { selector: "TemplateElement[value.raw=/api\\.stripe\\.com/]", message: FAKE_STRIPE_MESSAGE },
 ];
 
+const TEST_ACCOUNT_GUARD = {
+  selector: "VariableDeclaration:has(CallExpression[callee.property.name='createAccountAsOwner']) + IfStatement:matches([test.operator='!'][test.argument.type='Identifier'], [test.left.operator='!']):has(ThrowStatement)",
+  message: "Drop this check. createAccountAsOwner from tests/postgres/appTestDatabase.ts fails on its own when the Account already exists.",
+};
+
+const TEST_ACCOUNT_GUARD_FILES = [
+  "accountDeletion", "accountSessions", "accountsStudents", "actionLimits", "admin", "analyticsSnapshots",
+  "billingResync", "customerPortal", "dailyCleanup", "fakeStripe", "inactiveAccounts", "onboardingAllOrNothing",
+  "planChoice", "planEnd", "practiceTestResults", "scanLimits", "signInGate", "snapshotSources", "stripeMessages",
+  "studentEntry", "studentView", "testMonths", "weeklySchedules", "weeklyUpload",
+].map((name) => `tests/postgres/${name}.test.ts`);
+
 const drillmap = { rules: { "call-actions-through-adapter": callActionsThroughAdapter, "one-database-connection": oneDatabaseConnection } };
 
 const eslintConfig = defineConfig([
@@ -198,6 +210,12 @@ const eslintConfig = defineConfig([
       "tests/postgres/appTestDatabase.ts",
       "tests/postgres/globalSetup.ts",
     ],
+    rules: {
+      "no-restricted-syntax": ["error", ...TEST_DATABASE_BY_HAND, ...FAKE_STRIPE_ONLY, TEST_ACCOUNT_GUARD],
+    },
+  },
+  {
+    files: TEST_ACCOUNT_GUARD_FILES,
     rules: {
       "no-restricted-syntax": ["error", ...TEST_DATABASE_BY_HAND, ...FAKE_STRIPE_ONLY],
     },

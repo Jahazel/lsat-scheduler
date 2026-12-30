@@ -1,9 +1,9 @@
 import { redirect } from "next/navigation";
 import { listApprovedAnalyticsSnapshots } from "@/lib/analyticsSnapshotRepository";
+import { studySettings } from "@/lib/openThisWeek";
 import { planChoicePlace } from "@/lib/planStatus";
 import { readScanningOff } from "@/lib/scanSpending";
 import { enterStudentPage } from "@/lib/studentEntry";
-import type { Student } from "@/lib/types";
 import { listWeeklySchedulesForStudent } from "@/lib/weeklyScheduleRepository";
 import { openWeeklyUpload } from "@/lib/weeklyUpload";
 import { PageCue } from "@/components/SiteMotion";
@@ -25,19 +25,11 @@ export default async function WeeklyUploadPage({ searchParams }: { searchParams:
     );
   }
 
-  const student: Student = {
-    currentScore: doc.currentScore,
-    goalScore: doc.goalScore,
-    dailyCapacityMinutes: doc.dailyCapacityMinutes,
-    preferredPracticeTestDay: doc.preferredPracticeTestDay,
-    accommodationMultiplier: doc.accommodationMultiplier,
-    goalTestDate: doc.goalTestDate,
-  };
   const [schedules, snapshots] = await Promise.all([
     listWeeklySchedulesForStudent(doc.id),
     listApprovedAnalyticsSnapshots(doc.id),
   ]);
-  const basis = openWeeklyUpload({ clock, student, schedules, snapshots });
+  const basis = openWeeklyUpload({ clock, student: studySettings(doc), schedules, snapshots });
   if (!basis) redirect("/dashboard");
 
   return (

@@ -2,12 +2,11 @@ import { findAccountByEmail } from "../../../../src/lib/accountRepository";
 import { createApprovedAnalyticsSnapshot } from "../../../../src/lib/analyticsSnapshotRepository";
 import { prepareApprovedSnapshot } from "../../../../src/lib/analyticsSnapshots";
 import { loadAccountPlans } from "../../../../src/lib/billingRepository";
-import { currentWeekInTimezone, loadOrGenerateCurrentWeek } from "../../../../src/lib/currentWeeklySchedule";
-import { mockRules } from "../../../../src/lib/mockData";
+import { currentWeekInTimezone } from "../../../../src/lib/currentWeeklySchedule";
+import { openThisWeek } from "../../../../src/lib/openThisWeek";
 import { closePostgresDatabase } from "../../../../src/lib/postgres";
 import { SCHEDULE_TIMEZONE } from "../../../../src/lib/scheduleTimezone";
 import { findStudentByAccountId } from "../../../../src/lib/studentRepository";
-import { postgresCurrentWeekRepositories } from "../../../../src/lib/weeklyScheduleRepository";
 
 export async function seedWeekAsOfMonday(email: string) {
   try {
@@ -24,9 +23,8 @@ export async function seedWeekAsOfMonday(email: string) {
     }, monday), student.currentScore);
     const plan = (await loadAccountPlans([account.id], new Date())).get(account.id);
     if (!plan) throw new Error(`${email} has no plan, so the app builds no week.`);
-    const { kind } = await loadOrGenerateCurrentWeek({
-      ...postgresCurrentWeekRepositories, studentId: student.id, student, studentName: account.name ?? email,
-      rules: mockRules, timezone: SCHEDULE_TIMEZONE, now: () => monday, plan,
+    const { kind } = await openThisWeek({
+      student, studentName: account.name ?? email, plan, clock: { now: monday, real: new Date(), simulated: true },
     });
     if (kind !== "schedule") throw new Error(`The app built no week for ${email}: ${kind}.`);
     return { email, weekStartDate };
