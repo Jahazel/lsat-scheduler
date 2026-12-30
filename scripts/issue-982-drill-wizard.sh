@@ -88,7 +88,7 @@ probe_google() {
 http_probe() {
   local code
   code=$(printf '%s\n' "$1" | curl -sS --max-time 20 -o "$RUN_DIR/probe.body" -w '%{http_code}' -H @- "${@:2}" || printf '000')
-  printf '%s %s' "$code" "$(sed -n 's/.*"\(name\|type\)": *"\([a-z_]*\)".*/\2/p' "$RUN_DIR/probe.body" 2>/dev/null | head -n1)"
+  printf '%s %s' "$code" "$(sed -nE 's/.*"(name|type)": *"([a-z_]*)".*/\2/p' "$RUN_DIR/probe.body" 2>/dev/null | head -n1)"
   rm -f "$RUN_DIR/probe.body"
 }
 
@@ -232,7 +232,7 @@ s_rot_google() {
 }
 
 s_rot_anthropic() {
-  rotate_start 1.5 "Anthropic key (ANTHROPIC_API_KEY)" "Anthropic key" probe_anthropic yes \
+  rotate_start 1.5 "Anthropic key (ANTHROPIC_API_KEY)" "Rotate the Anthropic key" probe_anthropic yes \
     "The copy workspace's old key, if you saved it."
   ask_cookie r
   record "1.5 works" "practice-test scan as R: $(scan r anthropic-rotated)"
@@ -817,10 +817,10 @@ run_wizard() {
     RESTORE_STARTED_EPOCH=$(date -u +%s) FORMER_BRANCH_ID=br-dry-former RESTORED_BRANCH_ID=br-dry-restored RESTORED_HOST=ep-dry-run.neon.tech
   fi
   [[ "$FROM" == *.* ]] || FROM="$FROM.1"
+  if ! [[ " $STEP_IDS " == *" $FROM "* ]]; then warn "No step $FROM. Steps run from 1.1 to 4.8."; exit 2; fi
   if [[ "$FROM" == 1.1 ]]; then banner "DrillMap Stage 7 drills (issue 982)"; fi
   s_values
   trap hosts_back EXIT
-  if ! [[ " $STEP_IDS " == *" $FROM "* ]]; then warn "No step $FROM. Steps run from 1.1 to 4.8."; exit 2; fi
   reached 1.1 && s_rot_setup
   reached 1.2 && s_rot_database
   reached 1.3 && s_rot_migration

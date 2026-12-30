@@ -1,9 +1,10 @@
 import { execFile, execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { runStage7Wizard } from "./stage7WizardRun.mjs";
 
 const wizard = fileURLToPath(new URL("./issue-983-checklist-wizard.sh", import.meta.url));
 const library = fileURLToPath(new URL("./stage7-wizard-lib.sh", import.meta.url));
@@ -40,6 +41,89 @@ const runSheet = tableRows(section(evidenceText, "Owner run sheet")).filter(([st
 const rowMap = tableRows(section(evidenceText, "Row map")).filter(([row]) => /^[A-J]\d+$/.test(row))
   .map(([row, kind, steps]) => ({ row, kind, steps: steps.split(", ") }));
 const fullRunKind = (kind) => /Auto|Copy|Settings/.test(kind);
+
+const students = { BASE_EMAIL: "owner@example.com", RUN_TAG: "test", CANDIDATE: "0".repeat(40) };
+
+/** A real site whose /account opens only for RB's new cookie, and shows the given text. */
+const accountCurl = (body) => `args="$*"
+while (( $# )); do
+  case "$1" in -o) out="$2" ;; -H) [[ "$2" == @* ]] && cookie=$(cat "\${2#@}") ;; esac
+  shift
+done
+code=307; text=/login
+if [[ "$cookie" == *new-rb-cookie* && "$args" == */account ]]; then code=200; text='${body}'; fi
+[[ "$out" == /dev/null ]] || printf '%s' "$text" > "$out"
+printf '%s' "$code"`;
+
+function git(cwd, ...args) {
+  return execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], {
+    cwd, encoding: "utf8", env: { HOME: cwd, PATH: process.env.PATH, GIT_CONFIG_NOSYSTEM: "1" },
+  }).trim();
+}
+
+function commitFile(repo, file) {
+  writeFileSync(path.join(repo, file), "x");
+  git(repo, "add", file);
+  git(repo, "commit", "-qm", file);
+  return git(repo, "rev-parse", "HEAD");
+}
+
+describe("Stage 7 wizard steps that run for real", () => {
+  const readsRbAccount = (body) => runStage7Wizard({
+    wizard, issue: 983, from: "4.5", values: students, commands: { curl: accountCurl(body) },
+    answers: ["RA saw nothing", "RB saw only RB", "new-rb-cookie", "pass"],
+  });
+
+  it("reads RB's account with a cookie that still works after the password reset", () => {
+    const run = readsRbAccount("owner+ttest-rb@example.com");
+    expect(run.output).toContain("Session cookie for rb");
+    expect(run.output).toContain("recorded 4.5d RB's account: HTTP 200, RB's email, no trace of RA's email");
+  });
+
+  it("fails the RB check when the page holds RA's email or does not show RB", () => {
+    expect(readsRbAccount("owner+ttest-rb@example.com owner+ttest-ra@example.com").output).toContain("4.5d RB's account: FAIL: holds RA's email");
+    expect(readsRbAccount("Something went wrong").output).toContain("4.5d RB's account: FAIL: HTTP 200 without RB's email");
+  });
+
+  function readCommitsAfterCandidate({ offline }) {
+    const root = mkdtempSync(path.join(tmpdir(), "commits-983-"));
+    try {
+      const origin = path.join(root, "origin");
+      const checkout = path.join(root, "checkout");
+      mkdirSync(origin);
+      git(origin, "init", "-q", "-b", "main");
+      const candidate = commitFile(origin, "first.ts");
+      git(root, "clone", "-q", origin, checkout);
+      commitFile(origin, "code.ts");
+      if (offline) rmSync(origin, { recursive: true });
+      return runStage7Wizard({ wizard, issue: 983, from: "5.2", values: { ...students, CANDIDATE: candidate }, answers: ["pass"], cwd: checkout });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+
+  it("finds a commit that reached GitHub after the last fetch", () => {
+    expect(readCommitsAfterCandidate({ offline: false }).output).toContain("NOT docs-only (code.ts)");
+  });
+
+  it("stops when it cannot fetch from GitHub", () => {
+    const run = readCommitsAfterCandidate({ offline: true });
+    expect(run.code).toBe(1);
+    expect(run.output).toContain("Could not fetch origin/main");
+    expect(run.output).not.toContain("recorded 5.2");
+  });
+
+  it("says no run was found when GitHub lists none", () => {
+    const run = runStage7Wizard({
+      wizard, issue: 983, from: "1.2", values: students, answers: ["pass"],
+      commands: { gh: `[[ "$1 $2" == "run list" ]] || exit 1
+while (( $# )); do [[ "$1" == -q ]] && filter="$2"; shift; done
+printf '[]' | jq -r "$filter"` },
+    });
+    expect(run.output).toContain("recorded 1.2 Checks run: no run found");
+    expect(run.output).not.toContain("null");
+  });
+});
 
 describe("Stage 7 full-checklist wizard", () => {
   let home;
