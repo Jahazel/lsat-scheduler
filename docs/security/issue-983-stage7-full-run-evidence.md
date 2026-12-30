@@ -57,7 +57,7 @@ starts again at step 1.1.
   **Release migrations** run; its production job waits for the owner's approval.
 - **The real site, after the owner's approval in step 3.1**: the release (stage 3), the read-only grant check (step 3.4),
   pages and headers with the test students RA and RB and the Admin, one scanning switch on and off (step 4.7), the price
-  check with the restricted read-only price key (step 4.8), and the cleanup of the test Accounts and their subscriptions (step 4.10).
+  check with the restricted read-only price key (step 4.8), one live Weekly payment with the owner's card (step 4.6), and the refund and cleanup of the test Accounts and their subscriptions (step 4.10).
 - No step touches a real student's data. The SQL on production selects or deletes only rows of this run's test addresses,
   or flips the scanning switch for a few minutes.
 
@@ -162,15 +162,15 @@ result from another version does not count; it runs again on the candidate. A Se
 | 2.4 | A4 | Auto: the Checks run (1.2). | Checks passed. |
 | 2.5 | B1 | Auto: the Checks run (1.2). Copy: the [Stage 4 run sheet](issue-229-stage4-evidence.md#owner-run-sheet) steps B1-1 to B1-5, with a Google test user. | Checks passed. The other browser goes to Login each time. The disabled Account cannot sign in. Nothing is recreated. |
 | 2.6 | B2 | Auto: the Checks run (1.2). Copy: Stage 4 run sheet steps B2-1 to B2-3, with the Google test user. | Checks passed. A new Google ID with a known email is refused. The known Google ID opens its Account after the email change, and the DrillMap email stays. |
-| 2.7 | B3 | Copy: the [issue 289 run sheet](issue-289-copy-run-evidence.md#owner-run-sheet) steps 5 and 6. | The same "Check your email" screen in all four cases. The pending signup cannot sign in. The older link stops working. An 8-day-old pending signup is gone after the daily job. |
+| 2.7 | B3 | Copy: run the [password wizard](#the-password-wizard) once, whole: `git show 6ae9f10:scripts/issue-289-copy-run-wizard.sh > ~/password-wizard.sh && bash ~/password-wizard.sh`. Then read its results 5a to 6e. | The same "Check your email" screen in all four cases. The pending signup cannot sign in. The older link stops working. An 8-day-old pending signup is gone after the daily job. |
 | 2.8 | B4 | Auto: the Checks run (1.2). Copy: Stage 4 run sheet steps B4-1 to B4-3, with the Google test user. | Checks passed. The Google sign-in is refused and starts no session. No Account has both a password and a Google ID. |
 | 2.9 | B5 | Auto: the Checks run (1.2). | Checks passed. |
 | 2.10 | B6 | Auto: the Checks run (1.2). | Checks passed. |
-| 2.11 | B7 | Copy: issue 289 run sheet steps 9 and 10. | The same reset screen for all three emails. A link works once, expires after 30 minutes, and stops after a newer one. The database holds only hashes. A reset signs out the other browser. Login gives one message, at similar times. |
+| 2.11 | B7 | Copy: the password wizard of step 2.7, results 9 to 10i. | The same reset screen for all three emails. A link works once, expires after 30 minutes, and stops after a newer one. The database holds only hashes. A reset signs out the other browser. Login gives one message, at similar times. |
 | 2.12 | B8 | Copy: make a Neon branch of the copy from before the candidate's copy migration, add synthetic Accounts shaped like the real data, and run the candidate's bundle on it as in the [manual fallback](../runbooks/release-migrations.md#manual-fallback). Compare each Account's role, verified email, and `session_version` before and after. Delete the branch. | No role changes. No email becomes verified. Every `session_version` is raised, so every older session is refused. The branch is deleted. |
 | 2.13 | B9 | Copy: Stage 4 run sheet steps B9-1 and B9-2. Settings: the dated row in [Settings record](#settings-record). | Login shows only "Continue with Google" for an Admin, and `0` Admins with a password. Both Admins' 2-Step Verification is dated. |
-| 2.14 | B10 | Auto: the Checks run (1.2). Copy: issue 289 run sheet step 11, and Stage 4 run sheet steps B10-1 to B10-3. | Checks passed. A stale sign-in cannot delete or change the password. A new sign-in can. |
-| 2.15 | C1 | Auto: the Checks run (1.2). Copy: issue 289 run sheet steps 13 and 14. | Checks passed. Each limit refuses request N+1 before any hash work, email, or write. Form actions show the message on the form. |
+| 2.14 | B10 | Auto: the Checks run (1.2). Copy: the password wizard of step 2.7, results 11a to 11g, and Stage 4 run sheet steps B10-1 to B10-3. | Checks passed. A stale sign-in cannot delete or change the password. A new sign-in can. |
+| 2.15 | C1 | Auto: the Checks run (1.2). Copy: the password wizard of step 2.7, results 13a to 14e. | Checks passed. Each limit refuses request N+1 before any hash work, email, or write. Form actions show the message on the form. |
 | 2.16 | C2 | Copy: the [Stage 5 run sheet](issue-255-stage5-evidence.md#c2-bursts-across-two-server-instances) bursts. | Exactly N succeed for each limit. The second scan at once and the 6th on the site are refused. A stopped scan's place is free after 2 minutes. |
 | 2.17 | C3 | Auto: the Checks run (1.2). Copy: SQL sets A's scan count to 10 today, then 40 this month. A scans each time. | Checks passed. Both scans are refused with no Anthropic request in the copy workspace. |
 | 2.18 | C4 | Copy, real calls in the $5 workspace: the Stage 5 run sheet C4 parts 1 and 2. | $0.02 and $0.03 counted before each call, then the real cost. At the limit minus $0.01 the next scan is refused. One 80% warning this month. |
@@ -209,7 +209,7 @@ result from another version does not count; it runs again on the candidate. A Se
 | 2.51 | J6 | Auto: the Checks run (1.2). | Checks passed. |
 | 2.52 | J7 | Copy: the drill's steps 1.7 and 1.8 (#984). Settings: the dated row in Settings record (#987). | Both old Stripe values refused. Each site uses only its own mode and price IDs. |
 | 2.53 | J8 | Auto: the Checks run (1.2). Settings: `npm run check-stripe-prices` with the copy's sandbox settings here; the real site's run is step 4.8. | Checks passed. `{"ok":true,"status":"match","mode":"test"}`. |
-| 2.54 | J9 | Auto: the Checks run (1.2). Copy: the test-clock walk of [#695](https://github.com/Jahazel/lsat-scheduler/issues/695), only if it ran on the candidate; otherwise again with a new test clock. | Checks passed. The held schedule stays hidden until the first charge, then shows. |
+| 2.54 | J9 | Auto: the Checks run (1.2). Copy: checks 2, 3, and 4 of [#1107](https://github.com/Jahazel/lsat-scheduler/issues/1107), only if they ran on the candidate; otherwise again. | Checks passed. Checkout charges today. A refused card opens no weekly upload. The weekly upload opens after the payment. |
 | 2.55 | J10 | Auto: the Checks run (1.2). Copy: a student with no plan opens the weekly upload; a lapsed student opens This week. | Checks passed. Back to onboarding, and the lapsed state. |
 | 2.56 | J11 | Auto: the Checks run (1.2). Copy: the drill's steps 1.11 and 3.9 (#984, #985), and a new email that gets a free week. | Checks passed. A used email gets no free week after the rotation and the restore. A new email does. |
 | 2.57 | J12 | Copy: a test Account with a plan deletes itself. A test clock moves past the next charge. | The subscription is cancelled first, and no later charge. |
@@ -221,16 +221,16 @@ result from another version does not count; it runs again on the candidate. A Se
 | 3.3 | Release, H7 | Release migrations steps 2 to 5: start the run on `main`, approve the production job, read both last lines. | Copy: `Target: copy.` with `New migrations: 0`. Production: `Target: production.` and the same journal count as the copy. |
 | 3.4 | #79 grant check | In the SQL Editor on production, as the Neon owner, run [`sql/production-grant-check.sql`](../../sql/production-grant-check.sql). It only reads. | 7 rows, each `refused` true: the app login cannot give the Admin role or change the disabled time or Google ID. |
 | 3.5 | Release | Release migrations step 6: assign the real domain to the candidate's deployment. Both Admins sign in with Google. | The real domain serves the deployment from step 3.1. Both Admins reach the Admin pages. |
-| 4.1 | Setup | RA and RB sign up with a password on the real site and click the verify links. The Admin signs in with Google. | Both verify links work. RA and RB reach onboarding. |
+| 4.1 | Setup | RA and RB sign up with a password on the real site, click the verify links, and finish onboarding. The Admin signs in with Google. | Both verify links work. RA and RB are on This week, in a free week with no card. |
 | 4.2 | E2 | Read the session cookie's flags in DevTools. RB asks for a reset, uses the link, and signs in with the new password. | Secure, HttpOnly, SameSite Lax. The verify link, the reset link, and Google sign-in work. |
 | 4.3 | E3 | The wizard reads every student and Admin page with RA's and the Admin's cookies, an RSC request, and a signed-out redirect. RA saves Study settings with DevTools open and reads the Server Action reply. | Every reply that reads a session sends `Cache-Control` with `private` and `no-store`, the Server Action reply too ([#972](https://github.com/Jahazel/lsat-scheduler/issues/972)). |
 | 4.4 | E4 | The wizard reads the security headers and the CSP of every page, and loads `/login` twice. Walk the pages with the console filtered to CSP errors. | Every header and CSP part, two different nonces, no CSP error. |
 | 4.5 | A5 | The Stage 6 back-button walk with RA and RB on one browser. The wizard reads RA's pages with no cookie and with RB's cookie. | No page shows RA's data, from the browser or the CDN. Signed out, every page goes to Login. |
-| 4.6 | J16 | RA finishes onboarding, opens Checkout, starts the free week with the owner's card, returns, and opens the Customer Portal. Console filtered to CSP errors. | Checkout and the Portal open from DrillMap with no CSP error. The return lands on `drillmap.xyz`. |
+| 4.6 | J16 | RA deletes the Account, signs up again with the same email, and finishes onboarding with a screenshot. It ends at Plan choice. RA pays for Weekly with the owner's card, returns, and opens the Customer Portal. Console filtered to CSP errors. | The screenshot preview, Checkout, and the Portal open with no CSP error. Each return lands on `drillmap.xyz`. |
 | 4.7 | C5 | [Emergency guide, scanning switch](../runbooks/emergency.md#turn-scanning-off): turn scanning off on production. The wizard sends one practice-test scan as RA. RA opens the weekly upload and types analytics by hand. Turn scanning on. | HTTP 429 with reason `scanning-off`, the scanning-off text, no new spend in `scan_spending`. Hand entry works. Scanning is on again. |
 | 4.8 | J8 | `npm run check-stripe-prices` with the real site's restricted price key and price IDs at hidden prompts. | `{"ok":true,"status":"match","mode":"live"}`. |
 | 4.9 | F3, F6 | [#937](https://github.com/Jahazel/lsat-scheduler/issues/937): after 09:00 UTC on the day after the release, find the daily cleanup in the real project's Vercel logs. | `GET /api/cron/daily-cleanup` answered 200. #937 can close. |
-| 4.10 | Cleanup | RA and RB delete their Accounts. SQL counts this run's test Accounts on production. Check Stripe live for their subscriptions. | 0 test Accounts. RA's subscription is cancelled with nothing charged. Scanning is on. |
+| 4.10 | Cleanup | RA and RB delete their Accounts. SQL counts this run's test Accounts on production. Check Stripe live for RA's subscription, and refund its payment. | 0 test Accounts. RA's subscription is cancelled, and its one payment is refunded in full. Scanning is on. |
 | 5.1 | Cleanup | Delete the copy's test Accounts of this run and the Google test user's Account, and cancel their sandbox subscriptions. | 0 test Accounts on the copy. No open sandbox subscription of this run. |
 | 5.2 | Readiness | The wizard lists the commits from the candidate to `main` again. | Every one is docs-only, or the readiness record names a new candidate. |
 | 5.3 | Readiness | Fill the [readiness record](#readiness-record) from the results. The wizard keeps the results file and deletes its folder. | Every row has a result and an evidence link. |
@@ -246,9 +246,24 @@ result from another version does not count; it runs again on the candidate. A Se
   not refused, because Postgres counts it for every column.
 - **The scan in step 4.7.** The route checks the plan before the scanning switch, so RA needs the plan from step 4.6. With
   scanning off, the scan stops before any Anthropic call, so it costs nothing.
-- **The live free week (step 4.6).** Checkout on the real site is live mode, so it needs a real card. The free week charges
-  nothing. RA's Account deletion in step 4.10 cancels the subscription at once (J12), before any charge. RA's address stays on
-  the used free week list as a hash, which is harmless.
+- **The live payment (step 4.6).** A free week needs no card, and Checkout charges at once
+  ([ADR 0009](../adr/0009-the-free-week-needs-no-card.md)). A new email reaches Plan choice only on its free week's last
+  weekend. An email that already used its free week reaches it at the end of onboarding, so RA deletes the Account and signs
+  up again. The Customer Portal opens only for a student with a plan, so the step needs one real Weekly payment. RA's Account
+  deletion in step 4.10 cancels the subscription at once (J12). It refunds nothing, so the owner refunds the payment in
+  Stripe. The addresses of RA and RB stay on the used free week list as hashes, which is harmless.
+
+### The password wizard
+
+Steps 2.7, 2.11, 2.14, and 2.15 use the wizard of [#289](https://github.com/Jahazel/lsat-scheduler/issues/289). It was
+removed after its run on 2026-10-27, so step 2.7 reads it from commit `6ae9f10`. On 2026-12-29 its page texts, tables, and
+limits still matched the app.
+
+- Start it from this repository's folder. It waits for a new UTC hour before the limit bursts.
+- Its stage 3 offers to start the migration of the copy. Answer no: the candidate's migrations already ran (step 1.2).
+- Its stage 4 asks for a deployment of `main`. Deploy nothing. Enter the deployment ID from step 1.3.
+- Finish onboarding for each test Account before its result 11a and 11e, because Account opens only after onboarding.
+- Record its results here and in #988, not on #289. Then delete `~/password-wizard.sh` and `~/drillmap-issue-289-results.md`.
 
 ## Settings record
 
@@ -289,7 +304,7 @@ Each item in the launch checklist's [Unknown items](release-gate.md#unknown-item
 | External backups and restore history | I1, I2 | | |
 | Recovery codes for each provider account | H1 | | |
 | GitHub branch protection (blocked by plan) | G3 | 2026-12-02 | Not blocked. `main` has branch protection. It requires `Secret scan`, `Dependency security check`, `checks`, and `Postgres tests`, with up-to-date branches. Force pushes and deletion are off. Admins can skip it. |
-| Whether the Stripe account can turn on Managed Payments with free trials | J15 | | |
+| Whether the Stripe account can turn on Managed Payments | J15 | | |
 
 ## Results
 

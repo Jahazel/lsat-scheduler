@@ -161,6 +161,17 @@ s_values() {
   done
 }
 
+end_free_week() {
+  local who emails="" names
+  for who in "$@"; do emails+="${emails:+, }'$(addr "$who")'"; done
+  names=$(printf '%s' "$*" | tr '[:lower:]' '[:upper:]')
+  say "Plan choice opens on the free week's last weekend, or once it is over. This SQL ends the free week of $names now."
+  show_sql "UPDATE free_weeks SET ends_at = now() WHERE account_id IN (SELECT id FROM accounts WHERE email IN ($emails));
+SELECT count(*) AS ended FROM free_weeks f JOIN accounts a ON a.id = f.account_id WHERE f.ends_at <= now() AND a.email IN ($emails);"
+  expect "$#."
+  pause "When the SQL has run, press Enter"
+}
+
 s_rot_setup() {
   begin_step 1.1 "Version, test students, and the free-week fixture"
   cite "$GUIDE" "Rotate the Stripe credentials" "the rotation drill"
@@ -171,13 +182,17 @@ s_rot_setup() {
   ask_id DEPLOYMENT "Copy Production deployment ID (dpl_…):"
   real_deployment REAL_BEFORE "Real site live Production deployment ID:"
   record "1.1a version" "candidate $(printf '%.7s' "$CANDIDATE"), copy $DEPLOYMENT, real site $REAL_BEFORE, run t$RUN_TAG from $RUN_STARTED"
-  say "Sign up each student at $COPY/signup and click the verify link in the inbox. Pay with test card 4242 4242 4242 4242."
-  student r
+  say "Sign up each student at $COPY/signup and click the verify link in the inbox."
   student f
-  step "R: finish onboarding with 'Type your analytics' and choose a plan. Checkout shows a free week. Pay."
-  step "F: the same. Then Account > Delete Account. F's email is now on the used free week list."
-  step "Sign R in again. Sign the Admin in with Google in a private window."
-  pause "When R is on This week and the Admin is on /admin, press Enter"
+  student r
+  step "F: finish onboarding with 'Type your analytics'. The free week starts with no card. Then Account > Delete Account."
+  note "F's email is now on the used free week list."
+  step "R: finish onboarding the same way, and stay signed in."
+  pause "When F is deleted and R is on This week, press Enter"
+  end_free_week r
+  step "R: open $COPY/dashboard/upload. Plan choice opens. Press 'Add card on Stripe' and pay with 4242 4242 4242 4242."
+  step "Sign the Admin in with Google in a private window."
+  pause "When R's Account page shows a paid plan and the Admin is on /admin, press Enter"
   ask_cookie r
   ask_cookie admin
   show_sql "SELECT count(*) FILTER (WHERE email LIKE '$(prefix)%') AS test_accounts,
@@ -313,18 +328,21 @@ s_rot_auth_secret() {
   rm -f "$RUN_DIR/cookie-r-old"
   say "Now walk the site once with every new value."
   student w
-  step "Sign up W, open the verify email, finish onboarding with 'Type your analytics', and pay with 4242 4242 4242 4242."
+  step "Sign up W, open the verify email, and finish onboarding with 'Type your analytics'."
+  pause "When W is on This week, press Enter"
+  end_free_week w
+  step "W: open $COPY/dashboard/upload, pick a plan, and pay with 4242 4242 4242 4242."
   step "Stripe sandbox > Developers > Webhooks > the copy's endpoint: the messages after the rotation."
   step "Sign R in with the password. Open This week, the weekly upload with a screenshot, and Progress."
   step "Private window: sign the Admin in with Google and open /admin."
   ask_result "1.11c walk" "Sign-in, onboarding, weekly upload, payment, and email: did each work? Were the Stripe messages delivered with 200?"
   student f
-  step "Sign up F again with the same email. Finish onboarding to the plan step and choose a plan. Read the Checkout page. Do not pay."
-  ask_result "1.11d J11" "Did Checkout offer F a free week?"
-  warn "If it offered a free week, J11 fails after the AUTH_SECRET rotation. That is a defect: stop and file a ticket (#978 says it blocks the candidate)."
+  step "Sign up F again with the same email and finish onboarding. It must end at Plan choice: 'This email already had a free week.' Do not pay."
+  ask_result "1.11d J11" "Did onboarding end at Plan choice, or did F get a free week?"
+  warn "If F got a free week, J11 fails after the AUTH_SECRET rotation. That is a defect: stop and file a ticket (#978 says it blocks the candidate)."
   write_env DRILL_ENDED "$(now_utc)" > /dev/null
   record "1.11e dates" "rotation drill $DRILL_STARTED to $DRILL_ENDED"
-  expect "The old cookie goes to /login. Everything works. Checkout offers F no free week."
+  expect "The old cookie goes to /login. Everything works. F gets no free week."
   pause
 }
 
@@ -466,9 +484,11 @@ s_restore_accounts() {
   student n
   student d
   student m
-  step "K and D: finish onboarding with 'Type your analytics' and pay with 4242 4242 4242 4242 (free week)."
-  step "N and M: finish onboarding and stop at the plan step."
+  step "All four: finish onboarding with 'Type your analytics'. Each free week starts with no card."
   pause "When all four are done, press Enter"
+  end_free_week k d
+  step "K and D: open $COPY/dashboard/upload, pick a plan, and pay with 4242 4242 4242 4242."
+  pause "When the Account pages of K and D show a paid plan, press Enter"
   show_sql "SELECT a.id FROM accounts a WHERE a.email = '$(addr m)';"
   ask_uuid M_ACCOUNT_ID "M's Account ID (kept in the run folder only):"
   show_sql "SELECT count(*) AS accounts, count(b.account_id) AS plans FROM accounts a LEFT JOIN billing_records b ON b.account_id = a.id
@@ -609,14 +629,14 @@ s_restore_walk() {
   begin_step 3.9 "Walk the restored copy and stop the clock"
   needs RESTORE_STARTED RESTORE_STARTED_EPOCH
   cite_restore 7 "checking the site after the switch"
-  step "Sign in as K with the password: This week, Progress, Study settings, Account. Sign in as N: the plan step."
-  step "Try to sign in as D and as M. Then sign up D again with the same email and reach Checkout. Do not pay."
+  step "Sign in as K with the password: This week, Progress, Study settings, Account. Sign in as N: This week, and Account shows the free week."
+  step "Try to sign in as D and as M. Then sign up D again with the same email and finish onboarding. It must end at Plan choice. Do not pay."
   step "Private window: sign the Admin in with Google. Open /admin; K and N are listed, D and M are not."
-  ask_result "3.9a walk" "Did K and N work? Were D and M refused? Did Checkout offer D a free week?"
+  ask_result "3.9a walk" "Did K and N work? Were D and M refused? Did D get a second free week?"
   local ended
   ended=$(date -u +%s)
   record "3.9b time" "restore started $RESTORE_STARTED, site working $(now_utc): $(( (ended - RESTORE_STARTED_EPOCH) / 60 )) minutes (limit 48 hours)"
-  expect "K's pages work, D and M cannot sign in, Checkout offers D no free week, the time is under 48 hours."
+  expect "K's pages work, D and M cannot sign in, D gets no second free week, the time is under 48 hours."
   pause
 }
 
