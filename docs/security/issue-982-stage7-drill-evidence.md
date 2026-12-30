@@ -26,7 +26,8 @@ bash scripts/issue-982-drill-wizard.sh --dry-run   # print every step; call no p
 ```
 
 `scripts/issue-982-drill-wizard.test.mjs` checks the wizard with `bash -n`, with `shellcheck -x --severity=warning` when
-shellcheck is installed, and with a dry run whose provider commands fail if called. Its shared helpers live in
+shellcheck is installed, and with a dry run whose provider commands fail if called. It runs a few steps for real with
+stand-in provider commands. Its shared helpers live in
 `scripts/stage7-wizard-lib.sh`, which the full-checklist wizard of #983 also uses.
 
 The wizard sends the copy's `Origin` header on every request to a copy page, form, or scan. It calls the daily job and the Stripe message route without it, as Vercel and Stripe do. It keeps cookies, emails, and test

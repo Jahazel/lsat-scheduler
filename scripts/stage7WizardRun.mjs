@@ -6,7 +6,7 @@ import path from "node:path";
 const silent = ["curl", "gh", "vercel", "pbcopy", "pbpaste", "open", "xdg-open", "sleep"];
 
 /** Runs a Stage 7 wizard for real from one step, with stand-in provider commands and typed answers. */
-export function runStage7Wizard({ wizard, issue, from, values, commands = {}, answers = [], cwd }) {
+export function runStage7Wizard({ wizard, issue, from, values, files = {}, commands = {}, answers = [], cwd }) {
   const home = mkdtempSync(path.join(tmpdir(), "stage7-run-"));
   const bin = path.join(home, "bin");
   const runDir = path.join(home, `.drillmap-issue-${issue}-run`);
@@ -18,6 +18,7 @@ export function runStage7Wizard({ wizard, issue, from, values, commands = {}, an
     chmodSync(file, 0o755);
   }
   writeFileSync(path.join(runDir, "values.env"), Object.entries(values).map(([key, value]) => `${key}='${value}'\n`).join(""));
+  for (const [name, text] of Object.entries(files)) writeFileSync(path.join(runDir, name), text);
   try {
     const run = spawnSync("bash", [wizard, "--from", from], {
       cwd,

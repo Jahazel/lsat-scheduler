@@ -365,8 +365,9 @@ s_a5() {
   out="$RUN_DIR/a5-rb"
   code=$(get rb "$out" "$SITE/account")
   if grep -qF "$(addr ra)" "$out.body" 2>/dev/null; then record "4.5d RB's account" "FAIL: holds RA's email"
-  elif [[ "$code" == 200 ]] && grep -qF "$(addr rb)" "$out.body" 2>/dev/null; then record "4.5d RB's account" "HTTP 200, RB's email, no trace of RA's email"
-  else record "4.5d RB's account" "FAIL: HTTP $code without RB's email"; fi
+  elif [[ "$code" != 200 ]]; then record "4.5d RB's account" "FAIL: HTTP $code"
+  elif ! grep -qF "$(addr rb)" "$out.body"; then record "4.5d RB's account" "FAIL: HTTP 200 without RB's email"
+  else record "4.5d RB's account" "HTTP 200, RB's email, no trace of RA's email"; fi
   expect "No page shows RA's data, from the browser or the CDN. Signed out, every page goes to Login, and none is a cache HIT."
   ask_verdict 4.5
 }
