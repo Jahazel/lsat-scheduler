@@ -21,7 +21,6 @@ const profile: Student = {
 
 async function account(name: string, role: "student" | "admin" = "student") {
   const created = await database.createAccountAsOwner({ email: `${name}@example.test`, name, role });
-  if (!created) throw new Error("Account fixture already exists");
   return created.id;
 }
 
