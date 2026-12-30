@@ -48,7 +48,7 @@ ask_verdict() {
   done
   record "$1 verdict" "FAIL, ticket #$ticket"
   warn "A failed row stops the run. Fix it under #$ticket, then run the wizard again with --from $CURRENT_STEP."
-  warn "If the fix changes anything outside docs/, it makes a new candidate: start again at step 1.1."
+  warn "If the fix changes anything outside docs/, it makes a new candidate. Clean up first with --from 4.10 (it refunds step 4.6's payment) and --from 5.1, delete $RUN_DIR, then start again at step 1.1."
   exit 1
 }
 
@@ -282,13 +282,14 @@ s_live_accounts() {
   student ra
   student rb
   step "Sign up RA and RB at $REAL/signup with these emails and passwords. Click each verify link in your inbox."
-  step "RA and RB sign in. The Admin signs in with Google."
-  pause "When RA and RB are on onboarding and the Admin is on /admin, press Enter"
+  step "RA and RB sign in and finish onboarding with 'Skip for now'. The Admin signs in with Google."
+  note "The cookie check opens /account, which sends a student back to onboarding until it is finished."
+  pause "When RA and RB are on This week and the Admin is on /admin, press Enter"
   ask_cookie ra
   ask_cookie rb
   ask_cookie admin
-  ask_result "4.1 accounts" "Did both verify links work, and did RA and RB reach onboarding?"
-  expect "Both verify links work. RA and RB reach onboarding."
+  ask_result "4.1 accounts" "Did both verify links work, and did RA and RB finish onboarding with a free week and no card?"
+  expect "Both verify links work. RA and RB are on This week, in a free week."
   ask_verdict 4.1
 }
 
@@ -340,7 +341,8 @@ s_e4() {
   if [[ -n "$n1" && "$n1" != "$n2" ]]; then record "4.4d nonce" "two loads of /login got different nonces"; else record "4.4d nonce" "FAIL: the nonces were '$n1' and '$n2'"; fi
   say "Walk the pages with DevTools > Console filtered to 'Content Security Policy'. An error says 'Refused to …'."
   step "Admin: sign out and in with Google; Admin, one student's page, the test lab."
-  step "RA: sign out and in with the password; onboarding up to the plan step, with a screenshot preview."
+  step "RA: sign out and in with the password; This week, Progress, Study settings, Account."
+  step "RA: open the weekly upload and choose a screenshot, so its preview shows. Leave without confirming: step 4.7 needs the upload open."
   ask_result "4.4e walk" "How many CSP errors, on which pages? Did every page work?"
   expect "Every header and CSP part (problems: none), two different nonces, no CSP error."
   ask_verdict 4.4
@@ -375,12 +377,14 @@ s_a5() {
 s_j16() {
   begin_step 4.6 "J16: Checkout and the Customer Portal"
   cite "$GATE" "J. Payments" "J16"
-  warn "This is live Stripe. The free week charges nothing; step 4.10 cancels the subscription before any charge."
-  step "RA's window, Console filtered to 'Content Security Policy': finish onboarding with 'Type your analytics' and choose a plan."
-  step "On Stripe Checkout, start the free week with your card. Check the return lands on $REAL."
-  step "Account > Manage plan: the Customer Portal opens. Come back to DrillMap."
-  ask_result "4.6 J16" "Did Checkout and the Portal open with no CSP error, and did each return land on $REAL_DOMAIN?"
-  expect "Checkout and the Portal open from DrillMap with no CSP error. Each return lands on $REAL_DOMAIN."
+  warn "This is live Stripe. It charges your card for one Weekly plan, plus any sales tax. Step 4.10 refunds it."
+  step "Sign RA in, then Account > Delete account. Sign up RA again with the same email and password, and click the new verify link."
+  note "RA's email has used its free week, so onboarding now ends at Plan choice."
+  step "RA's window, Console filtered to 'Content Security Policy': finish onboarding with 'Skip for now'."
+  step "Plan choice: pick Weekly and press 'Add card on Stripe'. Pay with your card. Check the return lands on $REAL."
+  step "Account > 'Manage plan on Stripe': the Customer Portal opens. Come back to DrillMap."
+  ask_result "4.6 J16" "Did onboarding, Checkout, and the Portal open with no CSP error, and did each return land on $REAL_DOMAIN?"
+  expect "Onboarding, Checkout, and the Portal open with no CSP error. Each return lands on $REAL_DOMAIN."
   ask_verdict 4.6
 }
 
@@ -433,18 +437,19 @@ s_cron() {
 s_live_cleanup() {
   begin_step 4.10 "Clean up the real site"
   cite "$EVIDENCE" "What the wizard may touch" "the real-site cleanup"
-  step "RA, then RB: Account > Delete Account. Deleting RA's Account cancels its Stripe subscription first."
+  step "RA, then RB: Account > Delete account. Deleting RA's Account cancels its Stripe subscription first."
   show_sql "SELECT count(*) AS test_accounts_left FROM accounts WHERE email LIKE '$(prefix)r%';
 SELECT count(*) AS test_signups_left FROM pending_signups WHERE email LIKE '$(prefix)r%';
 SELECT scanning_off FROM scan_settings;" "main branch of the PRODUCTION project"
   note "If a count is not 0, sign in as that student and delete again. Do not delete by SQL on production: it skips Stripe."
   paste_result "4.10a accounts"
   open_url "https://dashboard.stripe.com/subscriptions"
-  step "Stripe, live mode > Subscriptions: RA's subscription is cancelled, and its invoice shows nothing paid or due."
-  ask_result "4.10b Stripe" "Is RA's subscription cancelled with nothing charged?"
+  step "Stripe, live mode > Subscriptions: RA's subscription is cancelled."
+  step "Stripe, live mode > Payments: refund RA's payment from step 4.6 in full. DrillMap refunds nothing by itself."
+  ask_result "4.10b Stripe" "Is RA's subscription cancelled and its one payment refunded in full?"
   real_deployment REAL_END "Real site live Production deployment ID now:"
   record "4.10c real site" "$REAL_END (released: ${REAL_CANDIDATE:-not recorded})"
-  expect "0, 0, false. Nothing charged. The real site still serves the candidate."
+  expect "0, 0, false. RA's subscription is cancelled and its one payment is refunded. The real site still serves the candidate."
   ask_verdict 4.10
 }
 
