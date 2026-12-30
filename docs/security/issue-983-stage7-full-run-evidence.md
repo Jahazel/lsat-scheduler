@@ -35,7 +35,8 @@ bash scripts/issue-983-checklist-wizard.sh --dry-run   # print every step; call 
 ```
 
 `scripts/issue-983-checklist-wizard.test.mjs` checks the wizard with `bash -n`, with `shellcheck -x --severity=warning`
-when shellcheck is installed, and with a dry run whose provider commands fail if called. It also checks that the
+when shellcheck is installed, and with a dry run whose provider commands fail if called. It runs a few steps for real
+with stand-in provider commands. It also checks that the
 [row map](#row-map) names every launch checklist row exactly once, and that a stage 2 step exists for exactly the rows
 whose Kind includes Auto, Copy, or Settings.
 
@@ -52,7 +53,7 @@ starts again at step 1.1.
 ## What the wizard may touch
 
 - **The copy**: its pages, its Neon project in the SQL Editor, its Stripe sandbox, and its Vercel project.
-- **GitHub, read only**: the issue states in step 1.1, the candidate's runs in step 1.2. Step 3.3 starts one
+- **GitHub, read only**: the issue states in step 1.1, `main` in steps 1.1 and 5.2 (`git fetch`), the candidate's runs in step 1.2. Step 3.3 starts one
   **Release migrations** run; its production job waits for the owner's approval.
 - **The real site, after the owner's approval in step 3.1**: the release (stage 3), the read-only grant check (step 3.4),
   pages and headers with the test students RA and RB and the Admin, one scanning switch on and off (step 4.7), the price
