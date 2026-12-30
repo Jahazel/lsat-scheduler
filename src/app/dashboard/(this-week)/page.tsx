@@ -1,16 +1,12 @@
 import { isAdminUser } from "@/lib/accessControl";
 import { redirect } from "next/navigation";
 import { enterStudentPage } from "@/lib/studentEntry";
-import {
-  currentWeekInTimezone, loadOrGenerateCurrentWeek, localDateInTimezone,
-} from "@/lib/currentWeeklySchedule";
+import { currentWeekInTimezone, localDateInTimezone } from "@/lib/currentWeeklySchedule";
+import { openThisWeek } from "@/lib/openThisWeek";
 import { roadToTestDay } from "@/lib/roadToTestDay";
 import { listApprovedAnalyticsSnapshots } from "@/lib/analyticsSnapshotRepository";
-import { mockRules } from "@/lib/mockData";
-import { postgresCurrentWeekRepositories } from "@/lib/weeklyScheduleRepository";
 import { postgresActivityCheckIns } from "@/lib/activityCheckInRepository";
 import { SCHEDULE_TIMEZONE } from "@/lib/scheduleTimezone";
-import type { Student } from "@/lib/types";
 import ScheduleCheckInView from "@/components/ScheduleCheckInView";
 import { DRILL_LINK_PARAMETER } from "@/lib/drillSetupGuide";
 import { PageCue } from "@/components/SiteMotion";
@@ -34,32 +30,8 @@ export default async function DashboardPage({
   if (pastWeek) redirect(`/progress?week=${encodeURIComponent(pastWeek)}`);
   const { session: { user }, student: doc, plan, clock } = await enterStudentPage({ noPlan: "onboarding" });
 
-  const student: Student = {
-    currentScore: doc.currentScore,
-    goalScore: doc.goalScore,
-    dailyCapacityMinutes: doc.dailyCapacityMinutes,
-    preferredPracticeTestDay: doc.preferredPracticeTestDay,
-    accommodationMultiplier: doc.accommodationMultiplier,
-    goalTestDate: doc.goalTestDate,
-  };
-
   const now = clock.now;
-  const currentWeek = await loadOrGenerateCurrentWeek({
-    ...postgresCurrentWeekRepositories,
-    activityCheckIns: {
-      ...postgresActivityCheckIns,
-      ensureForSchedule: (schedule) => postgresActivityCheckIns.ensureForSchedule(
-        schedule, clock.simulated ? new Date(schedule.generatedAt) : undefined,
-      ),
-    },
-    studentId: doc.id,
-    student,
-    studentName: user.name ?? "Your",
-    rules: mockRules,
-    timezone: SCHEDULE_TIMEZONE,
-    now: () => now,
-    plan,
-  });
+  const currentWeek = await openThisWeek({ student: doc, studentName: user.name ?? "Your", plan, clock });
   if (currentWeek.kind === "analytics_required" || currentWeek.kind === "plan_required") redirect("/dashboard/upload");
   const { schedule } = currentWeek;
   const preview = currentWeek.kind === "next_week_preview";

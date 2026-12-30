@@ -10,6 +10,8 @@ import { listWeeklySchedulesForStudent, postgresCurrentWeekRepositories } from "
 import { saveActivityCheckIn } from "../../src/app/dashboard/actions";
 import { postgresActivityCheckIns } from "../../src/lib/activityCheckInRepository";
 import { SCHEDULING_POLICY_VERSION } from "../../src/lib/currentWeeklySchedule";
+import { loadAccountPlan } from "../../src/lib/billingRepository";
+import { openThisWeek } from "../../src/lib/openThisWeek";
 import ProgressPage from "../../src/app/progress/page";
 import { expectUnexpectedFailure } from "./plannedAnswer";
 import DashboardPage from "../../src/app/dashboard/(this-week)/page";
@@ -62,6 +64,38 @@ it("two parallel This week visits save one identical Weekly schedule as the app 
   expect((await getPostgresDatabase().execute(sql`select current_user`)).rows).toEqual([{ current_user: database.role }]);
   await dashboard();
   expect(await listWeeklySchedulesForStudent(saved.id)).toEqual(schedules);
+});
+
+it("saves only the six study settings with the Weekly schedule that This week builds", async () => {
+  const { saved } = await student();
+  await approve(saved.id);
+  await dashboard();
+  const [schedule] = await listWeeklySchedulesForStudent(saved.id);
+  expect(schedule.generationInputs.student).toEqual({
+    currentScore: 150, goalScore: 165, goalTestDate: "2027-06-01",
+    preferredPracticeTestDay: "SATURDAY", accommodationMultiplier: 1,
+    dailyCapacityMinutes: { MONDAY: 90, TUESDAY: 90, WEDNESDAY: 90, THURSDAY: 90, FRIDAY: 90, SATURDAY: 90, SUNDAY: 90 },
+  });
+});
+
+it("opens the week of a simulated clock with the wiring that This week uses", async () => {
+  const { saved, account } = await student();
+  await approve(saved.id);
+  const real = new Date("2026-10-14T16:00:00Z");
+  const now = new Date("2026-10-12T18:00:00Z");
+  vi.setSystemTime(real);
+  const open = async () => openThisWeek({
+    student: saved, studentName: "Student", plan: await loadAccountPlan(account.id, real), clock: { now, real, simulated: true },
+  });
+  const opened = await open();
+  if (opened.kind !== "schedule") throw new Error(`Expected a weekly schedule, got ${opened.kind}`);
+  const { id, ...settings } = saved;
+  expect(opened.schedule).toMatchObject({ studentId: id, weekStartDate: "2026-10-12", generatedAt: now.toISOString() });
+  expect(opened.schedule.generationInputs.student).toEqual(settings);
+  expect(await listWeeklySchedulesForStudent(id)).toEqual([opened.schedule]);
+  const { rows } = await getPostgresDatabase().execute(sql`select distinct extract(epoch from created_at)::double precision as seconds from activity_check_ins where schedule_id = ${opened.schedule.id}::uuid`);
+  expect(rows).toEqual([{ seconds: now.getTime() / 1000 }]);
+  expect(await open()).toEqual(opened);
 });
 
 it("checks off and clears a line across reloads without changing the planned schedule", async () => {
