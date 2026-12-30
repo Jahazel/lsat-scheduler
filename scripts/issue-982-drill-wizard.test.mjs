@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { runStage7Wizard } from "./stage7WizardRun.mjs";
 
 const wizard = fileURLToPath(new URL("./issue-982-drill-wizard.sh", import.meta.url));
 const evidence = fileURLToPath(new URL("../docs/security/issue-982-stage7-drill-evidence.md", import.meta.url));
@@ -72,6 +73,23 @@ describe("Stage 7 drill wizard", () => {
     expect(withoutGuide).toEqual([]);
   });
 
+  it("points the Anthropic key rotation at the rotation section, not the emergency one", () => {
+    const step = dryRun.output.split(/^ {2}Step (?=\d+\.\d+ · )/m).find((text) => text.startsWith("1.5 "));
+    expect(step).toContain("emergency.md › Rotate the Anthropic key");
+  });
+
+  it("accepts a sending-only Resend key that Resend calls restricted", () => {
+    const run = runStage7Wizard({
+      wizard, issue: 982, from: "1.6",
+      values: { BASE_EMAIL: "owner@example.com", RUN_TAG: "test", CANDIDATE: "0".repeat(40) },
+      commands: { curl: `while (( $# )); do [[ "$1" == -o ]] && out="$2"; shift; done
+printf '{"statusCode":401,"name":"restricted_api_key","message":"Sending only"}' > "$out"
+printf 401` },
+      answers: ["old-key"],
+    });
+    expect(run.output).toContain("The old value now: accepted (HTTP 401 restricted_api_key)");
+  });
+
   it("refuses a step that does not exist", () => {
     const result = (() => {
       try {
@@ -83,6 +101,12 @@ describe("Stage 7 drill wizard", () => {
     })();
     expect(result.code).toBe(2);
     expect(result.output).toContain("No step 5.1.");
+  });
+
+  it("refuses a step that does not exist before it asks for a value", () => {
+    const run = runStage7Wizard({ wizard, issue: 982, from: "5.1", values: {}, answers: ["owner@example.com"] });
+    expect(run.code).toBe(2);
+    expect(run.output).toContain("No step 5.1.");
   });
 
   it("keeps private values out of the evidence file", () => {

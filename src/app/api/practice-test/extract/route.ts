@@ -1,27 +1,11 @@
-import { NextRequest, NextResponse } from "next/server";
-import { isAdminUser } from "@/lib/accessControl";
-import { refuseLabRead, scanWithLimits } from "@/lib/scanGuard";
+import { NextRequest } from "next/server";
 import { extractPracticeTestSection } from "@/lib/screenshotExtractor";
-import { readScreenshotForm } from "@/lib/screenshotRequest";
+import { answerScreenshotRead } from "@/lib/screenshotRead";
 import { answerRequest } from "@/lib/securityLog";
-import { enterStudentRequest } from "@/lib/studentEntry";
 
 export async function POST(request: NextRequest) {
-  return answerRequest("/api/practice-test/extract", async () => {
-    const entry = await enterStudentRequest();
-    if (!entry) {
-      return NextResponse.json({ error: "Not signed in" }, { status: 401 });
-    }
-    const lab = request.nextUrl.searchParams.get("for") === "lab";
-    if (lab && !isAdminUser(entry.user)) return refuseLabRead(entry.accountId, "practice-test-section");
-    const refusal = await entry.uploadRefusal(lab ? "lab_read" : "practice_test_read");
-    if (refusal) return NextResponse.json({ error: refusal }, { status: 402 });
-
-    const read = await readScreenshotForm(request);
-    if ("refusal" in read) return read.refusal;
-
-    return scanWithLimits(entry.accountId, "practice-test-section", async (recordCost) => ({
-      reading: await extractPracticeTestSection(read.screenshot.bytes, read.screenshot.mediaType, recordCost),
-    }), lab ? "lab" : "student");
-  });
+  return answerRequest("/api/practice-test/extract", () =>
+    answerScreenshotRead(request, "practice-test-section", () => async ({ bytes, mediaType }, recordCost) => ({
+      reading: await extractPracticeTestSection(bytes, mediaType, recordCost),
+    })));
 }
