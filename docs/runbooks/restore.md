@@ -122,7 +122,7 @@ Do every step in order. Do not change the site's `DATABASE_URL` before step 7.
    someone did, give the owner that student's subscription ID.
 6. **Check the result.** In Neon's SQL Editor on the restored branch, compare the table counts with
    the counts at the backup time minus the deleted Accounts' records. The `used_free_weeks` table is
-   the exception: the replay and the billing resync add rows to it, so it holds at least `F` rows.
+   the exception: the replay adds rows to it, so it holds at least `F` rows.
    Check that each deleted test Account is gone. Record counts only.
 7. **Switch the site to the restored branch.** With the owner's approval:
 
