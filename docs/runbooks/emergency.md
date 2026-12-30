@@ -183,9 +183,10 @@ that branch:
    name the restored branch. If it names only other copies, go on and remove them afterwards.
 2. Run `npm run replay-deletions` on the restored branch, with the current branch's deletion list. Run it
    twice. The second run must print `Restored Accounts deleted: 0.`
-3. Then run `npm run resync-billing` on the restored branch with a Stripe key. The copy uses its sandbox key. The real site uses a one-run restricted key that you create
-   for the restore and delete after it; the [restore runbook](restore.md) says how. Run it twice. Both
-   runs must print the same counts and end with `Billing records Stripe does not list: 0.`
+3. Then run `npm run resync-billing` on the restored branch with a Stripe key. The copy uses its
+   sandbox key. The real site uses a one-run restricted key that you create for the restore and delete after
+   it; the [restore runbook](restore.md) says how. Run it twice. Both runs must
+   print the same counts and end with `Billing records Stripe does not list: 0.`
 
 Only then change the site's `DATABASE_URL`, as [restore runbook step 7](restore.md#steps) says. It records
 how long the restore took against the 48-hour limit. The replay refuses production hosts. On the real site, do not

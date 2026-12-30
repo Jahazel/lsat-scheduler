@@ -48,7 +48,8 @@ with an `@`, a key prefix, or a link. Step 5.3 copies the results to `~/drillmap
 
 A failed row stops the run. The wizard asks for the failure's ticket number, records the row as failed, and exits.
 Resume at that step after the fix. If the fix changes anything outside `docs/`, it makes a new candidate, and the run
-starts again at step 1.1.
+starts again at step 1.1. It needs new test emails, because each email gets one free week. First run the cleanup steps 4.10
+(it refunds the payment of step 4.6) and 5.1, and delete `~/.drillmap-issue-983-run`.
 
 ## What the wizard may touch
 
@@ -205,16 +206,16 @@ result from another version does not count; it runs again on the candidate. A Se
 | 2.47 | J2 | Auto: the Checks run (1.2). Copy: after this stage's payment walks, search every table and the Vercel logs for the test card number, the Stripe key and message secret prefixes, and `stripe-signature`. | Checks passed. No match. |
 | 2.48 | J3 | Auto: the Checks run (1.2). Copy: a student opens the Checkout return address with a made-up session ID and with another student's session ID. | Checks passed. No plan changes. |
 | 2.49 | J4 | Auto: the Checks run (1.2). Copy: resend one `checkout.session.completed` message twice with the Stripe CLI and fingerprint the billing record. | Checks passed. The fingerprint is the same. |
-| 2.50 | J5 | Auto: the Checks run (1.2). Copy: a student double-clicks "Add card on Stripe" and pays with test card 4242. | Checks passed. One customer and one subscription in Stripe. |
+| 2.50 | J5 | Auto: the Checks run (1.2). Copy: a student whose [free week is over](#ending-a-free-week-on-the-copy) opens `/dashboard/upload`, double-clicks "Add card on Stripe", and pays with test card 4242. | Checks passed. One customer and one subscription in Stripe. |
 | 2.51 | J6 | Auto: the Checks run (1.2). | Checks passed. |
 | 2.52 | J7 | Copy: the drill's steps 1.7 and 1.8 (#984). Settings: the dated row in Settings record (#987). | Both old Stripe values refused. Each site uses only its own mode and price IDs. |
 | 2.53 | J8 | Auto: the Checks run (1.2). Settings: `npm run check-stripe-prices` with the copy's sandbox settings here; the real site's run is step 4.8. | Checks passed. `{"ok":true,"status":"match","mode":"test"}`. |
-| 2.54 | J9 | Auto: the Checks run (1.2). Copy: checks 2, 3, and 4 of [#1107](https://github.com/Jahazel/lsat-scheduler/issues/1107), only if they ran on the candidate; otherwise again. | Checks passed. Checkout charges today. A refused card opens no weekly upload. The weekly upload opens after the payment. |
+| 2.54 | J9 | Auto: the Checks run (1.2). Copy: checks 2, 3, and 4 of [#1107](https://github.com/Jahazel/lsat-scheduler/issues/1107), only if they ran on the candidate; otherwise again. | Checks passed. Checkout charges today. A refused card and a failed bank check open no weekly upload and give no new weekly schedule. The weekly upload opens after a payment. A student who never pays is lapsed with "Free week ended". |
 | 2.55 | J10 | Auto: the Checks run (1.2). Copy: a student with no plan opens the weekly upload; a lapsed student opens This week. | Checks passed. Back to onboarding, and the lapsed state. |
 | 2.56 | J11 | Auto: the Checks run (1.2). Copy: the drill's steps 1.11 and 3.9 (#984, #985), and a new email that gets a free week. | Checks passed. A used email gets no free week after the rotation and the restore. A new email does. |
 | 2.57 | J12 | Copy: a test Account with a plan deletes itself. A test clock moves past the next charge. | The subscription is cancelled first, and no later charge. |
 | 2.58 | J13 | Copy: the drill's step 3.7 (#985). | Every billing record matches Stripe. A deleted Account's plan does not come back. |
-| 2.59 | J14 | Copy: search the security log and the Vercel logs after this stage's payment walks, including the failed-charge and cancel paths of #695. | No key, secret, signature, full body, card data, or full email. A receiver failure has a log row with the same code. |
+| 2.59 | J14 | Copy: search the security log and the Vercel logs after this stage's payment walks, including a failed first payment (check 4 of #1107) and the cancel path of #695. | No key, secret, signature, full body, card data, or full email. A receiver failure has a log row with the same code. |
 | 2.60 | J15 | Settings: the dated row in Settings record (#987), and the cancellation email of #695. | Every setting in the row is recorded with its date. |
 | 3.1 | Release | [Release migrations](../runbooks/release-migrations.md#release-order-production-by-hand) step 1 and the [controlled move gate](../runbooks/controlled-neon-move.md#release-gate-and-manual-domain-assignment): record the real project's deployment of the candidate, and where the owner's written approval of that commit and deployment is. | Approval names the same commit and deployment. |
 | 3.2 | Release | [Restore runbook](../runbooks/restore.md): read the newest production snapshot and the history window. Record the restore point. | The newest snapshot is under 24 hours old. The restore point is inside the history window. |
@@ -226,7 +227,7 @@ result from another version does not count; it runs again on the candidate. A Se
 | 4.3 | E3 | The wizard reads every student and Admin page with RA's and the Admin's cookies, an RSC request, and a signed-out redirect. RA saves Study settings with DevTools open and reads the Server Action reply. | Every reply that reads a session sends `Cache-Control` with `private` and `no-store`, the Server Action reply too ([#972](https://github.com/Jahazel/lsat-scheduler/issues/972)). |
 | 4.4 | E4 | The wizard reads the security headers and the CSP of every page, and loads `/login` twice. Walk the pages with the console filtered to CSP errors. | Every header and CSP part, two different nonces, no CSP error. |
 | 4.5 | A5 | The Stage 6 back-button walk with RA and RB on one browser. The wizard reads RA's pages with no cookie and with RB's cookie. | No page shows RA's data, from the browser or the CDN. Signed out, every page goes to Login. |
-| 4.6 | J16 | RA deletes the Account, signs up again with the same email, and finishes onboarding with a screenshot. It ends at Plan choice. RA pays for Weekly with the owner's card, returns, and opens the Customer Portal. Console filtered to CSP errors. | The screenshot preview, Checkout, and the Portal open with no CSP error. Each return lands on `drillmap.xyz`. |
+| 4.6 | J16 | RA deletes the Account, signs up again with the same email, and finishes onboarding. It ends at Plan choice. RA pays for Weekly with the owner's card, returns, and opens the Customer Portal. Console filtered to CSP errors. | Onboarding, Checkout, and the Portal open with no CSP error. Each return lands on `drillmap.xyz`. |
 | 4.7 | C5 | [Emergency guide, scanning switch](../runbooks/emergency.md#turn-scanning-off): turn scanning off on production. The wizard sends one practice-test scan as RA. RA opens the weekly upload and types analytics by hand. Turn scanning on. | HTTP 429 with reason `scanning-off`, the scanning-off text, no new spend in `scan_spending`. Hand entry works. Scanning is on again. |
 | 4.8 | J8 | `npm run check-stripe-prices` with the real site's restricted price key and price IDs at hidden prompts. | `{"ok":true,"status":"match","mode":"live"}`. |
 | 4.9 | F3, F6 | [#937](https://github.com/Jahazel/lsat-scheduler/issues/937): after 09:00 UTC on the day after the release, find the daily cleanup in the real project's Vercel logs. | `GET /api/cron/daily-cleanup` answered 200. #937 can close. |
@@ -253,13 +254,25 @@ result from another version does not count; it runs again on the candidate. A Se
   deletion in step 4.10 cancels the subscription at once (J12). It refunds nothing, so the owner refunds the payment in
   Stripe. The addresses of RA and RB stay on the used free week list as hashes, which is harmless.
 
+- **RA skips analytics (steps 4.1 and 4.6).** A weekly upload opens only when the week has no approved analytics and no
+  weekly schedule. RA chooses "Skip for now" in onboarding, so steps 4.4 and 4.7 can open it on any day.
+
+### Ending a free week on the copy
+
+Plan choice opens on the free week's last weekend, or once the free week is over. To test a payment on any day, run this in
+Neon's SQL Editor on the copy, with the test student's email. Never run it on the real site.
+
+```sql
+UPDATE free_weeks SET ends_at = now() WHERE account_id = (SELECT id FROM accounts WHERE email = 'STUDENT_EMAIL');
+```
+
 ### The password wizard
 
 Steps 2.7, 2.11, 2.14, and 2.15 use the wizard of [#289](https://github.com/Jahazel/lsat-scheduler/issues/289). It was
 removed after its run on 2026-10-27, so step 2.7 reads it from commit `6ae9f10`. On 2026-12-29 its page texts, tables, and
 limits still matched the app.
 
-- Start it from this repository's folder. It waits for a new UTC hour before the limit bursts.
+- Start it from this repository's folder. To resume, use `bash ~/password-wizard.sh --from N`; the path it prints is gone. It waits for a new UTC hour before the limit bursts.
 - Its stage 3 offers to start the migration of the copy. Answer no: the candidate's migrations already ran (step 1.2).
 - Its stage 4 asks for a deployment of `main`. Deploy nothing. Enter the deployment ID from step 1.3.
 - Finish onboarding for each test Account before its result 11a and 11e, because Account opens only after onboarding.

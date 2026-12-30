@@ -35,6 +35,9 @@ passwords in `~/.drillmap-issue-982-run` (mode 700). It never prints a secret: a
 clipboard only, and old values are typed at a hidden prompt. A result prompt refuses an answer with an `@`, a key
 prefix, or a link. Step 4.8 copies the results to `~/drillmap-issue-982-results.md` and deletes the folder.
 
+A new candidate starts again at step 1.1 with new test emails, because each email gets one free week. First run step 4.8,
+which cleans up and deletes the folder.
+
 Each step names the section of the [emergency guide](../runbooks/emergency.md), the
 [restore runbook](../runbooks/restore.md), or the [backup checker guide](backup-checker.md) that it follows. It reads
 the heading from the checked-out file. When a section is missing, the step says so and the owner stops.
@@ -99,6 +102,7 @@ the heading from the checked-out file. When a section is missing, the step says 
 - **Old values (stage 1).** A provider shows most secrets once, and Vercel keeps them Sensitive. When the owner has the old value in the password manager, the wizard tries it before and after. Otherwise the step records the guide's console proof, such as a key listed as revoked.
 - **Signing out every session (step 2.5).** Sessions are signed cookies, not database rows. Each cookie carries the Account's `session_version`, and the site refuses a cookie whose version is not the Account's current one. Raising every version signs everyone out. A new `AUTH_SECRET` also refuses every old cookie (step 1.11).
 - **Ending a free week by SQL (steps 1.1, 1.11, and 3.1).** A free week needs no card, and Plan choice opens on its last weekend or once it is over ([ADR 0009](../adr/0009-the-free-week-needs-no-card.md)). On the copy, the SQL ends the free week at once, so the student can pay on any day.
+- **R skips analytics (step 1.1).** A weekly upload opens only when the week has no approved analytics and no weekly schedule. R chooses "Skip for now" in onboarding and never confirms an upload, so steps 1.11, 2.2, and 2.4 can open it on any day.
 - **J11 after the rotation (step 1.11).** The used free week list holds email hashes keyed with `EMAIL_HASH_SECRET`, which the rotation leaves unchanged. F's row was made before the rotation. If F gets a second free week, J11 fails after the rotation. #978 calls that a defect that blocks the candidate.
 - **Email-hash matching (step 3.3).** The app makes M's deletion list row with the copy's real `EMAIL_HASH_SECRET`. The SQL then replaces only the row's Account ID. M's Account is still on the restored branch, under its old ID. So the replay can delete it only if the saved `EMAIL_HASH_SECRET` makes the same hash.
 - **The spend alerts (steps 4.2 and 4.3).** A scan counts $0.03 before its call. Step 4.2 sets the limit to this month's total plus $0.03, rounded up to a cent, so the next scan reaches 80% and stays under the limit. Step 4.3 sets the limit to the total, so the next scan is refused. Both steps clear this month's alert times first, because each alert goes out once a month.

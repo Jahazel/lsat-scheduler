@@ -165,7 +165,7 @@ end_free_week() {
   local who emails="" names
   for who in "$@"; do emails+="${emails:+, }'$(addr "$who")'"; done
   names=$(printf '%s' "$*" | tr '[:lower:]' '[:upper:]')
-  say "Plan choice opens on the free week's last weekend, or once it is over. This SQL ends the free week of $names now."
+  say "End the free week of $names now, so Plan choice opens."
   show_sql "UPDATE free_weeks SET ends_at = now() WHERE account_id IN (SELECT id FROM accounts WHERE email IN ($emails));
 SELECT count(*) AS ended FROM free_weeks f JOIN accounts a ON a.id = f.account_id WHERE f.ends_at <= now() AND a.email IN ($emails);"
   expect "$#."
@@ -185,9 +185,10 @@ s_rot_setup() {
   say "Sign up each student at $COPY/signup and click the verify link in the inbox."
   student f
   student r
-  step "F: finish onboarding with 'Type your analytics'. The free week starts with no card. Then Account > Delete Account."
+  step "F: finish onboarding with 'Skip for now'. The free week starts with no card. Then Account > Delete account."
   note "F's email is now on the used free week list."
-  step "R: finish onboarding the same way, and stay signed in."
+  step "R: finish onboarding with 'Skip for now' too, and stay signed in."
+  note "R's weekly upload stays open until R confirms one. Do not confirm it: steps 1.11, 2.2, and 2.4 use it."
   pause "When F is deleted and R is on This week, press Enter"
   end_free_week r
   step "R: open $COPY/dashboard/upload. Plan choice opens. Press 'Add card on Stripe' and pay with 4242 4242 4242 4242."
@@ -328,12 +329,12 @@ s_rot_auth_secret() {
   rm -f "$RUN_DIR/cookie-r-old"
   say "Now walk the site once with every new value."
   student w
-  step "Sign up W, open the verify email, and finish onboarding with 'Type your analytics'."
+  step "Sign up W, open the verify email, and finish onboarding with 'Type them'."
   pause "When W is on This week, press Enter"
   end_free_week w
   step "W: open $COPY/dashboard/upload, pick a plan, and pay with 4242 4242 4242 4242."
   step "Stripe sandbox > Developers > Webhooks > the copy's endpoint: the messages after the rotation."
-  step "Sign R in with the password. Open This week, the weekly upload with a screenshot, and Progress."
+  step "Sign R in with the password. Open This week, Progress, and the weekly upload. Let it read a screenshot, then leave without confirming."
   step "Private window: sign the Admin in with Google and open /admin."
   ask_result "1.11c walk" "Sign-in, onboarding, weekly upload, payment, and email: did each work? Were the Stripe messages delivered with 200?"
   student f
@@ -372,7 +373,7 @@ s_emergency_scanning() {
 SELECT scanning_off FROM scan_settings;"
   paste_result "2.2a off"
   record "2.2b scan while off" "$(scan r off)"
-  step "As R, open the weekly upload and choose a screenshot."
+  step "As R, open the weekly upload and choose a screenshot. Do not confirm."
   ask_result "2.2c student sees" "What did the upload page show?"
   show_sql "UPDATE scan_settings SET scanning_off = false;
 SELECT scanning_off FROM scan_settings;"
@@ -408,7 +409,7 @@ s_emergency_anthropic() {
   step "Anthropic Console > the copy's workspace > API keys: revoke the copy's key. Do not redeploy yet."
   pause "When it is revoked, press Enter"
   record "2.4a scan after revoke" "$(scan r revoked)"
-  step "As R, try the weekly upload with a screenshot."
+  step "As R, try the weekly upload with a screenshot. Do not confirm."
   ask_result "2.4b student sees" "What did the upload page show?"
   step "Create a new key in the copy's workspace. Replace ANTHROPIC_API_KEY on copy Production, marked Sensitive."
   redeploy_copy DEPLOYMENT_ANTHROPIC
@@ -484,7 +485,7 @@ s_restore_accounts() {
   student n
   student d
   student m
-  step "All four: finish onboarding with 'Type your analytics'. Each free week starts with no card."
+  step "All four: finish onboarding with 'Type them'. Each free week starts with no card."
   pause "When all four are done, press Enter"
   end_free_week k d
   step "K and D: open $COPY/dashboard/upload, pick a plan, and pay with 4242 4242 4242 4242."
@@ -516,7 +517,7 @@ s_restore_deletions() {
   needs M_ACCOUNT_ID
   cite "$RESTORE" "Why the order matters" "the deletions after a backup"
   say "D is deleted by Account ID. M's deletion list row gets a new random ID, so the replay can only match M by email hash."
-  step "Sign in as D: Account > Delete Account. Then sign in as M and do the same."
+  step "Sign in as D: Account > Delete account. Then sign in as M and do the same."
   pause "When both are deleted, press Enter"
   show_sql "UPDATE deletion_list SET account_id = gen_random_uuid() WHERE account_id = '$M_ACCOUNT_ID';
 SELECT count(*) FILTER (WHERE email IN ('$(addr d)', '$(addr m)')) AS d_m_left,
