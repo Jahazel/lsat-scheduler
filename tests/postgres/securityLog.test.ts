@@ -105,7 +105,7 @@ it("keeps a deleted Account's entries for 90 days but empties their Account ID",
 
 it("records each Admin role change and emergency switch change from any path, and nothing for a change to the same value", async () => {
   const account = await database.createAccountAsOwner({ email: "admin@example.test", name: "Admin" });
-  const id = account?.id;
+  const id = account.id;
   await database.owner.execute(sql`update accounts set role = 'admin' where id = ${id}`);
   await database.owner.execute(sql`update accounts set role = 'admin' where id = ${id}`);
   await database.owner.execute(sql`update scan_settings set scanning_off = true`);

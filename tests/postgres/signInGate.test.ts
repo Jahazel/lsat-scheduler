@@ -19,7 +19,6 @@ afterEach(() => {
 
 async function account(email: string, { disabled = false, deleting = false } = {}) {
   const created = await database.createAccountAsOwner({ email, name: email });
-  if (!created) throw new Error("Account fixture already exists");
   if (disabled) await database.owner.execute(sql`update accounts set disabled_at = now() where id = ${created.id}::uuid`);
   if (deleting && !(await markGoogleAccountDeleting(accountIdSchema.parse(created.id)))) throw new Error("Could not mark the Account");
   const found = await findAccountByGoogleId(`google-${email}`);

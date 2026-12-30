@@ -22,7 +22,6 @@ beforeEach(async () => {
 
 async function signedInStudent() {
   const account = await database.createAccountAsOwner({ email: "student@example.test", name: "Sam" });
-  if (!account) throw new Error("Account fixture already exists");
   request.session = { user: { id: account.id, role: "student", email: "student@example.test", name: "Sam" }, expires: "2099-01-01" };
   return account;
 }

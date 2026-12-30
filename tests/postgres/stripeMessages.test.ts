@@ -40,7 +40,6 @@ beforeEach(async () => {
   setStripeAdapter(stripeThatHolds);
   await database.owner.execute(sql`truncate accounts, security_log, stripe_messages, used_free_weeks, deletion_list cascade`);
   const account = await database.createAccountAsOwner({ email: "maya@example.test", name: "Maya" });
-  if (!account) throw new Error("Account fixture already exists");
   accountId = account.id;
 });
 afterAll(() => {
@@ -385,7 +384,6 @@ it("ignores a message for an admin Account and logs it with that Account", async
 
 it("ignores a subscription or customer that another Account's billing record holds", async () => {
   const other = await database.createAccountAsOwner({ email: "other@example.test", name: "Other" });
-  if (!other) throw new Error("Account fixture already exists");
   await database.writeBillingRecordAsOwner(other.id, { stripeCustomerId: "cus_maya", stripeSubscriptionId: "sub_other" });
   stripe.putSubscription(paidSubscription("sub_maya", accountId));
 

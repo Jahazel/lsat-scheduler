@@ -141,7 +141,6 @@ it("does not wait for an ended counter row that another save holds", async () =>
 
 it("onboarding shares the snapshot save counter and refuses before any write", async () => {
   const account = await database.createAccountAsOwner({ email: "student@example.test", name: "Sam" });
-  if (!account) throw new Error("Account fixture already exists");
   request.session = { user: { id: account.id, role: "student", email: "student@example.test", name: "Sam" }, expires: "2099-01-01" };
   await countTimes(5, "analyticsSnapshotSave", account.id, new Date());
   const now = new Date().toISOString();
@@ -166,7 +165,6 @@ it("onboarding shares the snapshot save counter and refuses before any write", a
 
 it("counts only the onboarding save that wrote a snapshot when several run at the same time", async () => {
   const account = await database.createAccountAsOwner({ email: "student@example.test", name: "Sam" });
-  if (!account) throw new Error("Account fixture already exists");
   request.session = { user: { id: account.id, role: "student", email: "student@example.test", name: "Sam" }, expires: "2099-01-01" };
   const now = new Date().toISOString();
   const input = {
