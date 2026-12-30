@@ -15,7 +15,7 @@ const STATUS: Record<ScreenshotRejection["reason"], number> = {
   animated: 422,
 };
 
-interface Screenshot {
+export interface Screenshot {
   bytes: Buffer;
   mediaType: ScreenshotMediaType;
 }
