@@ -183,10 +183,10 @@ that branch:
    name the restored branch. If it names only other copies, go on and remove them afterwards.
 2. Run `npm run replay-deletions` on the restored branch, with the current branch's deletion list. Run it
    twice. The second run must print `Restored Accounts deleted: 0.`
-3. Then run `npm run resync-billing` on the restored branch with a Stripe key and the site's
-   `EMAIL_HASH_SECRET`. The copy uses its sandbox key. The real site uses a one-run restricted key that you create
-   for the restore and delete after it; the [restore runbook](restore.md) says how. Run it twice. Both
-   runs must print the same counts and end with `Billing records Stripe does not list: 0.`
+3. Then run `npm run resync-billing` on the restored branch with a Stripe key. The copy uses its
+   sandbox key. The real site uses a one-run restricted key that you create for the restore and delete after
+   it; the [restore runbook](restore.md) says how. Run it twice. Both runs must
+   print the same counts and end with `Billing records Stripe does not list: 0.`
 
 Only then change the site's `DATABASE_URL`, as [restore runbook step 7](restore.md#steps) says. It records
 how long the restore took against the 48-hour limit. The replay refuses production hosts. On the real site, do not
@@ -377,21 +377,20 @@ Steps:
 5. Check that the site works with the new secret: sign in with Google and with a test password Account.
    This week opens.
 6. Check J11 on the copy and record each result:
-   - A lapsed test Account that used its free week before the rotation is still refused a free week: its
-     billing record refuses it.
+   - A lapsed test Account that used its free week before the rotation is still lapsed: its weekly
+     upload opens Plan choice.
    - Delete a test Account that used its free week after the rotation, and sign up again with the same email.
-     Checkout offers no free week.
+     Onboarding ends at Plan choice, which says "This email already had a free week."
    - Do the same with a test Account that used its free week before the rotation; delete it after the
-     rotation. Start its free week at least a day before the rotation, so Stripe's messages for it were
-     handled before it. Checkout offers no free week: the used free week row from before the rotation
-     still matches.
+     rotation. Onboarding ends at Plan choice again: the used free week row from before the rotation still
+     matches.
 
 ### `EMAIL_HASH_SECRET`: do not rotate
 
 `emailHash` in `src/lib/emailHash.ts` keys each email hash with `EMAIL_HASH_SECRET` (HMAC-SHA256), and
 with nothing else. The deletion list (`deletion_list.email_hash`), the used free week list
 (`used_free_weeks.email_hash`), and the security log's unknown-email entries hold these hashes. The
-deletion replay and the billing resync need the same value ([restore runbook](restore.md) steps 4 and 5).
+deletion replay needs the same value ([restore runbook](restore.md) step 4).
 Each site has its own value. Its first value on each site was that site's `AUTH_SECRET` on the day the
 key was split from it, so every hash made before then still matches.
 
@@ -414,8 +413,7 @@ value lets someone test whether a guessed email is on a list. It signs nobody in
 Record the leak and make the plan.
 
 **What students see:** nothing, as long as the value stays the same. If it is unset or blank, Account
-deletion and Checkout fail, the Stripe message receiver refuses messages that start a free week (Stripe
-retries them), and the security log drops its unknown-email entries.
+deletion and onboarding fail, and the security log drops its unknown-email entries.
 
 **Missing value.** If the password manager loses the value, the site keeps working, but a restore cannot
 replay deletions by email hash. Vercel cannot show a Sensitive value. Treat it as a rotation and make the

@@ -48,7 +48,7 @@ ask_verdict() {
   done
   record "$1 verdict" "FAIL, ticket #$ticket"
   warn "A failed row stops the run. Fix it under #$ticket, then run the wizard again with --from $CURRENT_STEP."
-  warn "If the fix changes anything outside docs/, it makes a new candidate: start again at step 1.1."
+  warn "If the fix changes anything outside docs/, it makes a new candidate. Clean up first with --from 4.10 (it refunds step 4.6's payment) and --from 5.1, delete $RUN_DIR, then start again at step 1.1."
   exit 1
 }
 
@@ -61,8 +61,14 @@ ask_commit() {
       write_env "$1" "$sha" > /dev/null
       return 0
     fi
-    warn "That commit is not on origin/main in this checkout. Run git fetch origin, then type the candidate's SHA."
+    warn "That commit is not on origin/main. Type the candidate's SHA."
   done
+}
+
+fetch_main() {
+  git -C "$REPO_ROOT" fetch --quiet origin main && return 0
+  warn "Could not fetch origin/main, so the commits after the candidate are not known. Run the wizard again with --from $CURRENT_STEP."
+  exit 1
 }
 
 commits_after() {
@@ -81,7 +87,7 @@ judge_commits() {
 
 latest_run() {
   gh run list --repo "$REPO" --workflow "$1" --commit "$CANDIDATE" --event "$2" --limit 1 \
-    --json databaseId,conclusion -q '.[0] | "\(.databaseId) \(.conclusion)"' 2>/dev/null || true
+    --json databaseId,conclusion -q '.[0] // empty | "\(.databaseId) \(.conclusion)"' 2>/dev/null || true
 }
 
 fetch_page() {
@@ -123,6 +129,7 @@ s_candidate() {
   begin_step 1.1 "Release candidate"
   cite "$EVIDENCE" "Words in this file" "the release candidate"
   say "The candidate is the commit the owner picked in #984. Every check below runs on it."
+  fetch_main
   ask_commit CANDIDATE "Release candidate commit SHA:"
   local issue state open=()
   for issue in "${WAIT_FOR_ISSUES[@]}"; do
@@ -275,13 +282,14 @@ s_live_accounts() {
   student ra
   student rb
   step "Sign up RA and RB at $REAL/signup with these emails and passwords. Click each verify link in your inbox."
-  step "RA and RB sign in. The Admin signs in with Google."
-  pause "When RA and RB are on onboarding and the Admin is on /admin, press Enter"
+  step "RA and RB sign in and finish onboarding with 'Skip for now'. The Admin signs in with Google."
+  note "The cookie check opens /account, which sends a student back to onboarding until it is finished."
+  pause "When RA and RB are on This week and the Admin is on /admin, press Enter"
   ask_cookie ra
   ask_cookie rb
   ask_cookie admin
-  ask_result "4.1 accounts" "Did both verify links work, and did RA and RB reach onboarding?"
-  expect "Both verify links work. RA and RB reach onboarding."
+  ask_result "4.1 accounts" "Did both verify links work, and did RA and RB finish onboarding with a free week and no card?"
+  expect "Both verify links work. RA and RB are on This week, in a free week."
   ask_verdict 4.1
 }
 
@@ -333,7 +341,8 @@ s_e4() {
   if [[ -n "$n1" && "$n1" != "$n2" ]]; then record "4.4d nonce" "two loads of /login got different nonces"; else record "4.4d nonce" "FAIL: the nonces were '$n1' and '$n2'"; fi
   say "Walk the pages with DevTools > Console filtered to 'Content Security Policy'. An error says 'Refused to …'."
   step "Admin: sign out and in with Google; Admin, one student's page, the test lab."
-  step "RA: sign out and in with the password; onboarding up to the plan step, with a screenshot preview."
+  step "RA: sign out and in with the password; This week, Progress, Study settings, Account."
+  step "RA: open the weekly upload and choose a screenshot, so its preview shows. Leave without confirming: step 4.7 needs the upload open."
   ask_result "4.4e walk" "How many CSP errors, on which pages? Did every page work?"
   expect "Every header and CSP part (problems: none), two different nonces, no CSP error."
   ask_verdict 4.4
@@ -343,7 +352,7 @@ s_a5() {
   begin_step 4.5 "A5: nothing left after sign-out"
   cite "$GATE" "A. Student data" "A5"
   SITE="$REAL"
-  local path answers="" out
+  local path answers="" out code
   step "RA's normal window: open This week, Progress, Study settings, and Account, then log out from the Account menu."
   step "Press Back five times, then reload. Then type each of the four addresses."
   ask_result "4.5a RA signed out" "Did any page show RA's name, email, or data? Where did each land?"
@@ -354,8 +363,13 @@ s_a5() {
     answers+="$path $(get none "$out" "$SITE$path") cache $(header_of "$out" x-vercel-cache); "
   done
   record "4.5c no cookie" "${answers%; }"
-  get rb "$RUN_DIR/a5-rb" "$SITE/account" > /dev/null
-  if grep -qF "$(addr ra)" "$RUN_DIR/a5-rb.body" 2>/dev/null; then record "4.5d RB's account" "FAIL: holds RA's email"; else record "4.5d RB's account" "no trace of RA's email"; fi
+  ask_cookie rb
+  out="$RUN_DIR/a5-rb"
+  code=$(get rb "$out" "$SITE/account")
+  if grep -qF "$(addr ra)" "$out.body" 2>/dev/null; then record "4.5d RB's account" "FAIL: holds RA's email"
+  elif [[ "$code" != 200 ]]; then record "4.5d RB's account" "FAIL: HTTP $code"
+  elif ! grep -qF "$(addr rb)" "$out.body"; then record "4.5d RB's account" "FAIL: HTTP 200 without RB's email"
+  else record "4.5d RB's account" "HTTP 200, RB's email, no trace of RA's email"; fi
   expect "No page shows RA's data, from the browser or the CDN. Signed out, every page goes to Login, and none is a cache HIT."
   ask_verdict 4.5
 }
@@ -363,12 +377,14 @@ s_a5() {
 s_j16() {
   begin_step 4.6 "J16: Checkout and the Customer Portal"
   cite "$GATE" "J. Payments" "J16"
-  warn "This is live Stripe. The free week charges nothing; step 4.10 cancels the subscription before any charge."
-  step "RA's window, Console filtered to 'Content Security Policy': finish onboarding with 'Type your analytics' and choose a plan."
-  step "On Stripe Checkout, start the free week with your card. Check the return lands on $REAL."
-  step "Account > Manage plan: the Customer Portal opens. Come back to DrillMap."
-  ask_result "4.6 J16" "Did Checkout and the Portal open with no CSP error, and did each return land on $REAL_DOMAIN?"
-  expect "Checkout and the Portal open from DrillMap with no CSP error. Each return lands on $REAL_DOMAIN."
+  warn "This is live Stripe. It charges your card for one Weekly plan, plus any sales tax. Step 4.10 refunds it."
+  step "Sign RA in, then Account > Delete account. Sign up RA again with the same email and password, and click the new verify link."
+  note "RA's email has used its free week, so onboarding now ends at Plan choice."
+  step "RA's window, Console filtered to 'Content Security Policy': finish onboarding with 'Skip for now'."
+  step "Plan choice: pick Weekly and press 'Add card on Stripe'. Pay with your card. Check the return lands on $REAL."
+  step "Account > 'Manage plan on Stripe': the Customer Portal opens. Come back to DrillMap."
+  ask_result "4.6 J16" "Did onboarding, Checkout, and the Portal open with no CSP error, and did each return land on $REAL_DOMAIN?"
+  expect "Onboarding, Checkout, and the Portal open with no CSP error. Each return lands on $REAL_DOMAIN."
   ask_verdict 4.6
 }
 
@@ -421,18 +437,19 @@ s_cron() {
 s_live_cleanup() {
   begin_step 4.10 "Clean up the real site"
   cite "$EVIDENCE" "What the wizard may touch" "the real-site cleanup"
-  step "RA, then RB: Account > Delete Account. Deleting RA's Account cancels its Stripe subscription first."
+  step "RA, then RB: Account > Delete account. Deleting RA's Account cancels its Stripe subscription first."
   show_sql "SELECT count(*) AS test_accounts_left FROM accounts WHERE email LIKE '$(prefix)r%';
 SELECT count(*) AS test_signups_left FROM pending_signups WHERE email LIKE '$(prefix)r%';
 SELECT scanning_off FROM scan_settings;" "main branch of the PRODUCTION project"
   note "If a count is not 0, sign in as that student and delete again. Do not delete by SQL on production: it skips Stripe."
   paste_result "4.10a accounts"
   open_url "https://dashboard.stripe.com/subscriptions"
-  step "Stripe, live mode > Subscriptions: RA's subscription is cancelled, and its invoice shows nothing paid or due."
-  ask_result "4.10b Stripe" "Is RA's subscription cancelled with nothing charged?"
+  step "Stripe, live mode > Subscriptions: RA's subscription is cancelled."
+  step "Stripe, live mode > Payments: refund RA's payment from step 4.6 in full. DrillMap refunds nothing by itself."
+  ask_result "4.10b Stripe" "Is RA's subscription cancelled and its one payment refunded in full?"
   real_deployment REAL_END "Real site live Production deployment ID now:"
   record "4.10c real site" "$REAL_END (released: ${REAL_CANDIDATE:-not recorded})"
-  expect "0, 0, false. Nothing charged. The real site still serves the candidate."
+  expect "0, 0, false. RA's subscription is cancelled and its one payment is refunded. The real site still serves the candidate."
   ask_verdict 4.10
 }
 
@@ -453,6 +470,7 @@ s_docs_only() {
   begin_step 5.2 "Commits after the candidate"
   cite "$EVIDENCE" "Words in this file" "docs-only commits"
   needs CANDIDATE
+  fetch_main
   judge_commits "5.2 commits after" "$(commits_after "$CANDIDATE")"
   expect "Every commit after the candidate is docs-only. The readiness record lists each one."
   ask_verdict 5.2
@@ -477,6 +495,7 @@ dry_run_stubs() {
   dry_run_common_stubs
   ask_verdict() { record "$1 verdict" "(dry run) pass"; }
   ask_commit() { printf -v "$1" '%s' "$(git -C "$REPO_ROOT" rev-parse HEAD)"; printf '  %s[dry run] ask: %s%s\n' "$DIM" "$2" "$RESET"; }
+  fetch_main() { printf '  %s[dry run] would fetch origin/main%s\n' "$DIM" "$RESET"; }
   commits_after() { printf '(dry run)'; }
   latest_run() { printf '0 dry-run'; }
 }
