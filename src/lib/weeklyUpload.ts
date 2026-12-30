@@ -3,15 +3,12 @@ import type { StudentClock } from "./adminTestWorkspace";
 import {
   checkApprovalTimes, prepareApprovedSnapshot, SnapshotApprovalError, snapshotWeekOptions, summarizeApprovedRows,
 } from "./analyticsSnapshots";
-import {
-  approvedForWeek, currentDayInTimezone, currentWeekInTimezone, uploadWeekOf,
-} from "./currentWeeklySchedule";
+import { approvedForWeek, currentDayOfWeek } from "./currentWeeklySchedule";
+import { addDays, currentWeekOf, uploadWeekOf } from "./scheduleDates";
 import { DAY_ORDER } from "./engine";
 import { snapshotsBesideNewRead } from "./nextWeekInputs";
 import { reviewPracticeTest, type SectionReview } from "./practiceTestResult";
 import type { ScanningOff } from "./scanSpending";
-import { isoDateInWeek } from "./scheduleReasonText";
-import { SCHEDULE_TIMEZONE } from "./scheduleTimezone";
 import type { ApprovedAnalyticsSnapshot, PersistedWeeklySchedule, Student } from "./types";
 import { MAX_SCORE, MIN_SCORE, type WeeklyUploadBasis } from "./weeklyUploadPreview";
 
@@ -26,15 +23,15 @@ function weekHadPracticeTest(schedules: PersistedWeeklySchedule[], weekStartDate
 }
 
 function uploadNeeds(now: Date, schedules: PersistedWeeklySchedule[]) {
-  const currentWeek = currentWeekInTimezone(now, SCHEDULE_TIMEZONE);
-  const weekOf = uploadWeekOf(now, SCHEDULE_TIMEZONE);
+  const currentWeek = currentWeekOf(now);
+  const weekOf = uploadWeekOf(now);
   if (scheduleForWeek(schedules, weekOf)) return null;
-  const lastWeek = isoDateInWeek(weekOf, -7);
+  const lastWeek = addDays(weekOf, -7);
   const plansThisWeek = weekOf === currentWeek;
   return {
     weekOf,
     plans: plansThisWeek ? "this_week" as const : "next_week" as const,
-    startsOn: plansThisWeek ? currentDayInTimezone(now, SCHEDULE_TIMEZONE) : "MONDAY" as const,
+    startsOn: plansThisWeek ? currentDayOfWeek(now) : "MONDAY" as const,
     hadPracticeTest: weekHadPracticeTest(schedules, lastWeek),
   };
 }
@@ -47,7 +44,7 @@ export function openWeeklyUpload({ clock, student, schedules, snapshots }: {
 }): WeeklyUploadBasis | null {
   const basis = uploadNeeds(clock.now, schedules);
   if (!basis) return null;
-  if (basis.plans === "this_week" && approvedForWeek(snapshots, basis.weekOf, SCHEDULE_TIMEZONE).length > 0) return null;
+  if (basis.plans === "this_week" && approvedForWeek(snapshots, basis.weekOf).length > 0) return null;
   return {
     ...basis,
     student,

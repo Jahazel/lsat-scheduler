@@ -3,7 +3,7 @@ import { DAY_ORDER } from "@/lib/engine";
 import { formatDuration, shortDuration } from "@/lib/formatDuration";
 import { mockRules } from "@/lib/mockData";
 import type { MissedStemType, Miss, PracticeTestProblem } from "@/lib/practiceTestResult";
-import { isoDateInWeek } from "@/lib/scheduleReasonText";
+import { addDays } from "@/lib/scheduleDates";
 import { DAY_LABEL } from "@/lib/studentProfile";
 import type { Activity, AnalyticsSnapshot, DayOfWeek, LRStemType, WeeklySchedule } from "@/lib/types";
 import type { WeeklyUploadBasis } from "@/lib/weeklyUploadPreview";
@@ -29,13 +29,13 @@ export function planText(basis: WeeklyUploadBasis) {
     ...PLAN_TEXT[basis.plans],
     startSentence: basis.plans === "next_week"
       ? `Next week starts ${longDate(basis.weekOf)}.`
-      : `Your plan starts today and runs to ${longDate(isoDateInWeek(basis.weekOf, 6))}.`,
+      : `Your plan starts today and runs to ${longDate(addDays(basis.weekOf, 6))}.`,
   };
 }
 
 function weekRange(weekOf: string, startsOn: DayOfWeek) {
-  const start = isoDateInWeek(weekOf, DAY_ORDER.indexOf(startsOn));
-  const sunday = isoDateInWeek(weekOf, 6);
+  const start = addDays(weekOf, DAY_ORDER.indexOf(startsOn));
+  const sunday = addDays(weekOf, 6);
   const end = monthShort(sunday) === monthShort(start) ? `${dayOfMonth(sunday)}` : `${monthShort(sunday)} ${dayOfMonth(sunday)}`;
   return `${monthShort(start)} ${dayOfMonth(start)}–${end}`;
 }
@@ -53,7 +53,7 @@ export function weekTiles(schedule: WeeklySchedule, startsOn: DayOfWeek) {
     const plan = schedule.days[day];
     return {
       day,
-      label: `${SHORT_DAY[day]} ${dayOfMonth(isoDateInWeek(schedule.weekOf, index))}`,
+      label: `${SHORT_DAY[day]} ${dayOfMonth(addDays(schedule.weekOf, index))}`,
       time: plan.type === "rest" ? "Rest" : shortDuration(Math.round(plan.totalMinutes)),
       practiceTest: plan.type === "practice_test",
       barShare: plan.totalMinutes / longest,
@@ -74,7 +74,7 @@ export function firstDrills(schedule: WeeklySchedule, goesFirst: LRStemType | un
   const first = firstDrillDay(schedule, goesFirst);
   if (!first) return null;
   const { day, activities, goesFirstIndex: flagged } = first;
-  const date = isoDateInWeek(schedule.weekOf, DAY_ORDER.indexOf(day));
+  const date = addDays(schedule.weekOf, DAY_ORDER.indexOf(day));
   return {
     day,
     date: `${monthShort(date)} ${dayOfMonth(date)}`,

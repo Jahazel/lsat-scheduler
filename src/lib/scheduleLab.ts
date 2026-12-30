@@ -4,7 +4,7 @@ import { DAY_ORDER, generateWeek } from "./engine";
 import { mockRules } from "./mockData";
 import { nextWeekOptions, weightedTrend } from "./nextWeekInputs";
 import { generateSampleAnalytics, type SampleDirection } from "./sampleAnalytics";
-import { isoDateInWeek } from "./scheduleReasonText";
+import { addDays, mondayOf } from "./scheduleDates";
 import { dailyCapacityError, everyDay, practiceTestDayError } from "./studentProfile";
 import { testMonthOptions } from "./testMonths";
 import { goalScoreMessage, inScoreRange, parseScoreText, scoreRangeMessage, type Accommodation } from "./studyProfileDraft";
@@ -62,19 +62,17 @@ const SHORT_DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numer
 export const shortDay = (iso: string) => SHORT_DAY.format(new Date(`${iso}T00:00:00Z`));
 
 export const labWeeks = (thisWeek: string) =>
-  Array.from({ length: WEEK_COUNT }, (_, i) => isoDateInWeek(thisWeek, i * 7)).map((value) => ({ value, label: `Week of ${shortDay(value)}` }));
-
-const mondayOnOrBefore = (iso: string) => isoDateInWeek(iso, -((new Date(`${iso}T00:00:00Z`).getUTCDay() + 6) % 7));
+  Array.from({ length: WEEK_COUNT }, (_, i) => addDays(thisWeek, i * 7)).map((value) => ({ value, label: `Week of ${shortDay(value)}` }));
 
 function steadyTestMonth(thisWeek: string, testMonths: readonly string[]) {
   const months = testMonthOptions(testMonths, thisWeek).map((m) => m.value);
-  return months.find((month) => month >= isoDateInWeek(thisWeek, 8 * 7)) ?? months.at(-1) ?? "";
+  return months.find((month) => month >= addDays(thisWeek, 8 * 7)) ?? months.at(-1) ?? "";
 }
 
 function nearTestWeek(thisWeek: string, testMonths: readonly string[]) {
   const weeks = labWeeks(thisWeek).map((w) => w.value);
   for (const { value } of testMonthOptions(testMonths, thisWeek)) {
-    const weekOf = mondayOnOrBefore(isoDateInWeek(value, -7));
+    const weekOf = mondayOf(addDays(value, -7));
     if (weeks.includes(weekOf)) return { weekOf, testMonth: value };
   }
   return { weekOf: thisWeek, testMonth: steadyTestMonth(thisWeek, testMonths) };
@@ -205,7 +203,7 @@ export function buildLabChain(
   const uploads = a.kind === "sample" ? sampleUploads(a.direction, student.currentScore, count) : [];
   const weeks: LabWeek[] = [];
   for (let i = 0; i < count; i++) {
-    const weekOf = isoDateInWeek(inputs.weekOf, i * 7);
+    const weekOf = addDays(inputs.weekOf, i * 7);
     if (weekOf >= inputs.testMonth) return { weeks, end: { kind: "test", nextWeekOf: weekOf } };
     const analytics: PlanningAnalytics = copiedTrend
       ? { ...copiedTrend, weekOf }
@@ -217,7 +215,7 @@ export function buildLabChain(
     }));
     weeks.push({ number: i + 1, schedule, student, plannedFrom: plannedFrom(a, copied, read, i + 1) });
   }
-  const nextWeekOf = isoDateInWeek(inputs.weekOf, count * 7);
+  const nextWeekOf = addDays(inputs.weekOf, count * 7);
   const end: ChainEnd = count === MAX_WEEKS ? { kind: "limit" } : nextWeekOf >= inputs.testMonth ? { kind: "test", nextWeekOf } : null;
   return { weeks, end };
 }

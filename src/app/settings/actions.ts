@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { dateInScheduleTimezone } from "@/lib/adminTestWorkspace";
+import { dateInScheduleTimezone } from "@/lib/scheduleDates";
 import { enterStudentRequest } from "@/lib/studentEntry";
 import { goalScoreError, parseStudySettings, type StudySettingsInput } from "@/lib/studentProfile";
 import { findStudentByAccountId, updateStudySettings } from "@/lib/studentRepository";

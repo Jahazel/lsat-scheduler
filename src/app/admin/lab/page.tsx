@@ -2,10 +2,9 @@ import { PageArrival } from "@/components/PagePlaceholder";
 import { PageCue } from "@/components/SiteMotion";
 import { PAGE_COLUMN, cx } from "@/components/ui/classes";
 import { listApprovedAnalyticsSnapshots } from "@/lib/analyticsSnapshotRepository";
-import { currentWeekInTimezone, localDateInTimezone } from "@/lib/currentWeeklySchedule";
+import { currentWeekOf, dateInScheduleTimezone } from "@/lib/scheduleDates";
 import { newestApprovedSnapshots, performanceTrend } from "@/lib/nextWeekInputs";
 import { readScanningOff } from "@/lib/scanSpending";
-import { SCHEDULE_TIMEZONE } from "@/lib/scheduleTimezone";
 import { copiedInputs, presetInputs, readLabLink, type CopiedStudent, type LabInputs } from "@/lib/scheduleLab";
 import { displayName } from "@/lib/studentList";
 import { findStudentWithOwner } from "@/lib/studentRepository";
@@ -21,7 +20,7 @@ async function copyStudent(id: string, thisWeek: string) {
   const copied: CopiedStudent = {
     id: record.id,
     name: displayName(record) ?? record.email,
-    uploadedOn: newest ? localDateInTimezone(new Date(newest.approvedAt), SCHEDULE_TIMEZONE) : null,
+    uploadedOn: newest ? dateInScheduleTimezone(new Date(newest.approvedAt)) : null,
     trend: snapshots.length > 0 ? performanceTrend(snapshots, thisWeek).analytics : null,
   };
   return { record, copied };
@@ -46,7 +45,7 @@ async function labStart(link: LabLink, thisWeek: string, testMonths: readonly st
 
 export default async function ScheduleLabPage({ searchParams }: PageProps<"/admin/lab">) {
   await requireAdmin();
-  const thisWeek = currentWeekInTimezone(new Date(), SCHEDULE_TIMEZONE);
+  const thisWeek = currentWeekOf(new Date());
   const testMonths = await listTestMonths();
   const [{ inputs, copied }, scanningOff] = await Promise.all([labStart(await searchParams, thisWeek, testMonths), readScanningOff(new Date(), "lab")]);
   return (

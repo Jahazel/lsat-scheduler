@@ -1,9 +1,7 @@
-import { currentWeekInTimezone, uploadWeekOf } from "./currentWeeklySchedule";
+import { addDays, currentWeekOf, midnightInScheduleTimezone, uploadWeekOf } from "./scheduleDates";
 import type { PlanChoicePlace } from "./planChoice";
-import { midnightInScheduleTimezone, planCoversWeek } from "./planCoverage";
-import { isoDateInWeek } from "./scheduleReasonText";
+import { planCoversWeek } from "./planCoverage";
 import type { billingRecords, freeWeeks } from "./postgresSchema";
-import { SCHEDULE_TIMEZONE } from "./scheduleTimezone";
 import { givesNoWeeklySchedules } from "./stripeStatus";
 
 type BillingRow = typeof billingRecords.$inferSelect;
@@ -97,7 +95,7 @@ const END_REASON_LABELS: Record<EndReason, string> = {
 export const endReasonLabel = (status: PlanTag) => status.kind === "lapsed" ? END_REASON_LABELS[status.reason] : null;
 
 export const mayStartWeeklyUpload = (status: PlanStatus, now: Date) =>
-  planCoversWeek(status, uploadWeekOf(now, SCHEDULE_TIMEZONE), "start_upload");
+  planCoversWeek(status, uploadWeekOf(now), "start_upload");
 
 export function planChoicePlace(status: PlanStatus, now: Date): PlanChoicePlace | null {
   if (status.kind === "no_plan") return "onboarding";
@@ -110,6 +108,6 @@ export const isFreeWeekLastWeekend = (status: PlanStatus, now: Date) =>
 export const deletionEndsStripePlan = (status: PlanStatus) => status.kind === "paid" || status.kind === "retrying";
 
 export function freeWeekEnd(onboardingFinishedAt: Date) {
-  const firstFullWeek = isoDateInWeek(currentWeekInTimezone(onboardingFinishedAt, SCHEDULE_TIMEZONE), 7);
-  return midnightInScheduleTimezone(isoDateInWeek(firstFullWeek, 7));
+  const firstFullWeek = addDays(currentWeekOf(onboardingFinishedAt), 7);
+  return midnightInScheduleTimezone(addDays(firstFullWeek, 7));
 }

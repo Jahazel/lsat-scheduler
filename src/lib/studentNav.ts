@@ -2,7 +2,8 @@ import { eq, sql } from "drizzle-orm";
 import { getPostgresDatabase } from "@/lib/postgres";
 import { analyticsSnapshots } from "@/lib/postgresSchema";
 import type { PersistedStudent } from "@/lib/studentRepository";
-import { approvedForWeek, currentWeekInTimezone, uploadWeekOf } from "@/lib/currentWeeklySchedule";
+import { approvedForWeek } from "@/lib/currentWeeklySchedule";
+import { currentWeekOf, uploadWeekOf } from "@/lib/scheduleDates";
 import { SCHEDULE_TIMEZONE } from "@/lib/scheduleTimezone";
 import { testCountdown, testCountdownLabel } from "@/lib/testCountdown";
 
@@ -33,8 +34,8 @@ export async function loadStudentNavState(
 
   const countdown = testCountdown(student.goalTestDate, now, SCHEDULE_TIMEZONE);
   const database = getPostgresDatabase();
-  const currentWeek = currentWeekInTimezone(now, SCHEDULE_TIMEZONE);
-  const uploadWeek = uploadWeekOf(now, SCHEDULE_TIMEZONE);
+  const currentWeek = currentWeekOf(now);
+  const uploadWeek = uploadWeekOf(now);
   const [schedules, snapshots] = await Promise.all([
     database.execute(sql`
       select 1 from weekly_schedules
@@ -48,7 +49,7 @@ export async function loadStudentNavState(
   // So a confirmed upload turns the dot off before the weekly schedule is saved.
   const approvals = snapshots.map(({ approvedAt }) => ({ approvedAt: approvedAt.toISOString() }));
   const uploadConfirmed = [currentWeek, uploadWeek]
-    .some((week) => approvedForWeek(approvals, week, SCHEDULE_TIMEZONE).length > 0);
+    .some((week) => approvedForWeek(approvals, week).length > 0);
 
   return {
     countdownLabel: testCountdownLabel(countdown),

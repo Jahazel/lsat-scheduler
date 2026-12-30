@@ -1,6 +1,6 @@
 import { DAY_ORDER } from "./engine";
 import { scheduleActivityId } from "./currentWeeklySchedule";
-import { isoDateInWeek } from "./scheduleReasonText";
+import { addDays } from "./scheduleDates";
 import type { ActivityCheckIn, WeeklySchedule } from "./types";
 
 export type WeekCount = { done: number; total: number; dueBeforeToday: number };
@@ -35,7 +35,7 @@ export function remainingActivityCount(schedule: WeeklySchedule, checkIns: Activ
 }
 
 export function activitiesDueBefore(schedule: WeeklySchedule, today: string) {
-  return DAY_ORDER.reduce((due, day, index) => isoDateInWeek(schedule.weekOf, index) < today ? due + schedule.days[day].activities.length : due, 0);
+  return DAY_ORDER.reduce((due, day, index) => addDays(schedule.weekOf, index) < today ? due + schedule.days[day].activities.length : due, 0);
 }
 
 export function weekPace({ done, total, dueBeforeToday }: WeekCount) {

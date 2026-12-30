@@ -3,8 +3,7 @@ import { requireAdmin } from "../../requireAdmin";
 import { PageArrival } from "@/components/PagePlaceholder";
 import { PageCue } from "@/components/SiteMotion";
 import { PAGE_COLUMN, cx } from "@/components/ui/classes";
-import { localDateInTimezone } from "@/lib/currentWeeklySchedule";
-import { SCHEDULE_TIMEZONE } from "@/lib/scheduleTimezone";
+import { dateInScheduleTimezone } from "@/lib/scheduleDates";
 import { studentFacts } from "@/lib/studentFacts";
 import { displayName, listQuery, listStateFrom } from "@/lib/studentList";
 import { initialsFor } from "@/lib/studentNav";
@@ -29,7 +28,7 @@ export default async function AdminStudentPage({ params, searchParams }: PagePro
   weeksLink.set("tab", "weeks");
   const weekLinks = { all: `/admin/students/${id}?${weeksLink}`, weekPrefix: `/admin/students/${id}?${weeksLink}&pastWeek=` };
   const name = displayName(student);
-  const today = localDateInTimezone(now, SCHEDULE_TIMEZONE);
+  const today = dateInScheduleTimezone(now);
 
   return (
     <div data-page-fade className={cx(PAGE_COLUMN, "pt-6 pb-12 md:pt-10")}>
