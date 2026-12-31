@@ -26,6 +26,9 @@ describe("proxy matcher", () => {
   it("still checks sign-in for a page whose path starts with an icon's name", () => {
     expect(runsProxy("/icon.svg/admin")).toBe(true);
     expect(runsProxy("/manifest.webmanifest.json")).toBe(true);
+    expect(runsProxy("/favicon.ico/x")).toBe(true);
+    expect(runsProxy("/google-g.svg/x")).toBe(true);
+    expect(runsProxy("/google-gXsvg")).toBe(true);
   });
 
   it("checks sign-in for app pages and skips the other static files", () => {
