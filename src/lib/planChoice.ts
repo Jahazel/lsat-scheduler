@@ -24,11 +24,12 @@ const shortDate = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "s
 const longDate = new Intl.DateTimeFormat("en-US", { weekday: "long", month: "short", day: "numeric", timeZone: "UTC" });
 const isoDay = (isoDate: string) => new Date(`${isoDate}T00:00:00.000Z`);
 
-/** Stripe renews a monthly plan on the same day of the month, or on the month's last day when that day does not exist. */
-function oneMonthLater(isoDate: string) {
-  const [year, month, day] = isoDate.split("-").map(Number);
-  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
-  return new Date(Date.UTC(year, month, Math.min(day, lastDay))).toISOString().slice(0, 10);
+/** Stripe counts the month in UTC from the moment of payment, and uses the month's last day when that day does not exist: https://docs.stripe.com/billing/subscriptions/billing-cycle */
+function stripeMonthlyRenewal(paidAt: Date) {
+  const renewal = new Date(paidAt);
+  renewal.setUTCMonth(paidAt.getUTCMonth() + 1);
+  if (renewal.getUTCDate() !== paidAt.getUTCDate()) renewal.setUTCDate(0);
+  return renewal;
 }
 
 export function planChoiceOffer(prices: PlanPrices, freeWeekEndsAt: Date | null, realNow: Date): PlanChoiceOffer {
@@ -43,7 +44,7 @@ export function planChoiceOffer(prices: PlanPrices, freeWeekEndsAt: Date | null,
     freeWeek: freeWeekEnd ? { endsLong: longDate.format(isoDay(addDays(freeWeekEnd, -1))) } : null,
     renews: {
       weekly: shortDate.format(isoDay(addDays(today, 7))),
-      monthly: shortDate.format(isoDay(oneMonthLater(today))),
+      monthly: shortDate.format(isoDay(dateInScheduleTimezone(stripeMonthlyRenewal(realNow)))),
     },
   };
 }

@@ -172,6 +172,21 @@ it("shows no saving line when Monthly saves less than 1%", () => {
   expect(screen.queryByText(/% less/)).toBeNull();
 });
 
+it.each([
+  { paid: "Nov 30, 2026, 8 pm", realNow: "2026-12-01T02:00:00Z", weekly: "Mon, Dec 7", monthly: "Thu, Dec 31" },
+  { paid: "Dec 15, 2026, noon", realNow: "2026-12-15T18:00:00Z", weekly: "Tue, Dec 22", monthly: "Fri, Jan 15" },
+  { paid: "Jan 30, 2027, 8 pm", realNow: "2027-01-31T02:00:00Z", weekly: "Sat, Feb 6", monthly: "Sat, Feb 27" },
+  { paid: "Jan 31, 2027, noon", realNow: "2027-01-31T18:00:00Z", weekly: "Sun, Feb 7", monthly: "Sun, Feb 28" },
+  { paid: "Feb 28, 2027, 8 pm", realNow: "2027-03-01T02:00:00Z", weekly: "Sun, Mar 7", monthly: "Wed, Mar 31" },
+])("shows Stripe's renewal dates for a payment on $paid Central", async ({ realNow, weekly, monthly }) => {
+  const { user } = renderPlanChoice({ realNow: new Date(realNow) });
+
+  expect(facts().Renews).toBe(weekly);
+  await user.click(card("Monthly"));
+  expect(facts().Renews).toBe(monthly);
+  expect(screen.getByText(`Then $29.99 a month starting ${monthly}`)).toBeDefined();
+});
+
 it("tells a student back from Stripe without a card to pick a plan, keeping the plan they picked", () => {
   renderPlanChoice({ cameBackWithoutCard: true, initialPlan: "monthly" });
 
