@@ -14,8 +14,7 @@ import { POST as extract } from "../../src/app/api/analytics/extract/route";
 import { png, screenshotRequest } from "../../src/lib/screenshotFixtures/files";
 
 const state = vi.hoisted((): { session: Session | null } => ({ session: null }));
-vi.mock("@/auth", () => ({ auth: async () => state.session, signOut: vi.fn() }));
-vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("@/auth", () => ({ auth: async () => state.session }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers({ "x-vercel-forwarded-for": "203.0.113.1" }) }));
 
 const database = setUpAppTestDatabase();
@@ -105,7 +104,6 @@ it("reads a snapshot approved before RC analytics without RC accuracy", async ()
   expect(snapshot).not.toHaveProperty("rcAccuracyByType");
   expect(performanceTrend([snapshot], "2026-10-05").analytics.rcAccuracyByType).toBeUndefined();
 });
-
 
 it("uses the simulated calendar date when Chicago's evening falls on tomorrow in UTC", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });

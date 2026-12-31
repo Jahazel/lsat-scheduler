@@ -102,10 +102,8 @@ it.each(copyDatabaseHosts)("make-admin still accepts the copy host %s", async (h
 
 async function runMakeAdmin(uri) {
   return new Promise((resolve, reject) => {
-    const env = { NODE_ENV: "test" };
-    if (uri !== undefined) env.DATABASE_URL = uri;
     execFile(process.execPath, ["--import", "tsx", fileURLToPath(new URL("./make-admin.mts", import.meta.url)), "student@example.com"], {
-      env, timeout: 10000,
+      env: { NODE_ENV: "test", DATABASE_URL: uri }, timeout: 10000,
     }, (error, stdout, stderr) => {
       if (error?.killed || error?.signal) {
         reject(new Error("make-admin did not stop before the connection timeout."));

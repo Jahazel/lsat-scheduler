@@ -69,7 +69,7 @@ beforeEach(async () => {
 });
 afterEach(() => vi.useRealTimers());
 
-describe("the test-month list after the migration", () => {
+describe("the test-month list", () => {
   it("gives onboarding and Study settings the same months as before", async () => {
     await signIn("new@example.test");
     const expected = ["2026-11-01", "2027-01-01", "2027-02-01", "2027-04-01", "2027-06-01"];

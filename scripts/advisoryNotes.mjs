@@ -6,7 +6,7 @@ function dayOf(text) {
   return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === text ? time : NaN;
 }
 
-/** Problems in the "## Notes" table of docs/security/advisory-notes.md, as launch check G1 counts them. */
+/** Problems in the "## Notes" table of docs/security/advisory-notes.md, as launch check G1 counts them. The owner checks for passed recheck dates by hand. */
 export function advisoryNoteProblems(markdown) {
   const notes = markdown.split(/^## Notes$/m)[1] ?? "";
   const rows = notes.split("\n").filter((line) => line.startsWith("|")).slice(2);

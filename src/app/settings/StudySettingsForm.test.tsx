@@ -310,11 +310,11 @@ describe("Study settings week preview", () => {
   const previewDays = () => preview().getAllByRole("listitem").map((row) => row.textContent);
 
   it("shows each day's time, the practice-test day, and the goal beside the capacity table", () => {
-    renderForm();
+    renderForm({ currentScore: 152, values: { ...saved, goalTestDate: "2027-01-01" } });
     const week = within(screen.getByRole("region", { name: "Week" }));
     expect(week.getByRole("complementary", { name: "Preview of your next weekly schedule" })).toBeTruthy();
-    expect(preview().getByText("150 → 165")).toBeTruthy();
-    expect(preview().getByText("by June 2027 · 12 h 30 a week")).toBeTruthy();
+    expect(preview().getByText("152 → 165")).toBeTruthy();
+    expect(preview().getByText("by January 2027 · 12 h 30 a week")).toBeTruthy();
     expect(previewDays()).toEqual(["Mon1 h 30", "Tue1 h 30", "Wed1 h 30", "Thu1 h 30", "Fri1 h 30", "SatPT3 h 30", "Sun1 h 30"]);
   });
 

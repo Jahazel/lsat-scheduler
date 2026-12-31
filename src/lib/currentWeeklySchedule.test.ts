@@ -86,6 +86,7 @@ describe("loadOrGenerateCurrentWeek", () => {
     expect(first.schedule.generationInputs.student.preferredPracticeTestDay).toBe("SATURDAY");
     expect(first.schedule.generationInputs.analytics.weekOf).toBe("2026-09-14");
     expect(first.schedule.generationInputs.priorScheduleIds).toEqual([]);
+    expect(first.schedule.generationInputs.timezone).toBe("America/Chicago");
     expect(first.schedule.generationInputs).not.toHaveProperty("priorWeekProgress");
     expect(first.schedule.policyVersion).toBe("adaptive-weekly-schedule-v3");
     const originalSentences = first.schedule.schedule.reasons?.map((reason) => reason.sentence);

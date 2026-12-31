@@ -343,7 +343,7 @@ it("Admin checks and simulated dates use the current Account role", async () => 
   await expect(requireCurrentAdmin("/admin/test")).rejects.toThrow("Admin access required");
 });
 
-it("onboarding saves approved analytics with its student and refuses a partial write", async () => {
+it("onboarding saves approved analytics with its student once, with or without RC", async () => {
   const a = await account("snapshot@example.test");
   session(a);
   const now = new Date().toISOString();

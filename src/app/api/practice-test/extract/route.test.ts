@@ -88,14 +88,13 @@ describe("POST /api/practice-test/extract", () => {
     expect(mocks.extractor).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ["a broken PNG", new File([new Uint8Array(pngOf(40, 30).subarray(0, 40))], "cut.png", { type: "image/png" }), 415, "wrong-type"],
-  ])("refuses %s without counting a scan or running the extractor", async (_case, file, status, reason) => {
+  it("refuses a broken PNG without counting a scan or running the extractor", async () => {
     const { POST } = await import("./route");
-    const response = await POST(await imageRequest(file));
+    const cutPng = new File([new Uint8Array(pngOf(40, 30).subarray(0, 40))], "cut.png", { type: "image/png" });
+    const response = await POST(await imageRequest(cutPng));
 
-    expect(response.status).toBe(status);
-    expect((await response.json()).reason).toBe(reason);
+    expect(response.status).toBe(415);
+    expect((await response.json()).reason).toBe("wrong-type");
     expect(mocks.extractor).not.toHaveBeenCalled();
     expect(mocks.takeScanPlace).not.toHaveBeenCalled();
   });

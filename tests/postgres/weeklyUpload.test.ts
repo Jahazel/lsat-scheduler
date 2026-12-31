@@ -586,6 +586,7 @@ it("lets only an admin confirm sample data, and Reset everything deletes the adm
   await expect(confirmWeeklyUpload(upload(SATURDAY, { source: "admin_sample" })))
     .resolves.toEqual({ error: "Admin access required for sample analytics." });
   expect(await listApprovedPracticeTestResults(student.studentId)).toEqual([]);
+  expect(await listApprovedAnalyticsSnapshots(student.studentId)).toHaveLength(1);
 
   await database.owner.execute(sql`truncate accounts cascade`);
   const admin = await studentWithThisWeek("admin");
