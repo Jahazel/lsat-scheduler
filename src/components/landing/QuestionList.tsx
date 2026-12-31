@@ -28,7 +28,6 @@ export function QuestionList({ questions, className }: { questions: Question[]; 
             <h3>
               <button
                 type="button"
-                id={`question-${index}`}
                 aria-expanded={open}
                 aria-controls={`answer-${index}`}
                 onClick={() => toggle(index)}

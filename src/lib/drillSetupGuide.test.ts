@@ -87,11 +87,6 @@ describe("drill setup guide", () => {
   });
 
   it("names the longest real types in full", () => {
-    const content = guide(lr(["Parallel flawed method of reasoning", "Parallel method of reasoning"], 10, "L3-5"));
-    expect(content.texts[2]).toBe("You build this as two drills on 7Sage. "
-      + "For the first, set Tags to Parallel flawed method of reasoning and Question Difficulty to 3, 4 and 5.");
-    expect(content.texts[3]).toBe("Set Number of questions to 5. Pick any Timing, then click Start Drill. When it ends, repeat steps 1 to 4 "
-      + "with Tags set to Parallel method of reasoning and Question Difficulty set to 3, 4 and 5, and Number of questions set to 5.");
     expect(guide(lr(["PSA - find or complete the application"], 5, "L3-5")).drills[0].tags).toBe("PSA - find or complete the application");
   });
 

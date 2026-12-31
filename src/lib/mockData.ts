@@ -2,7 +2,6 @@ import type { AnalyticsSnapshot, RulesConfig, Student } from "./types";
 
 export const mockRules: RulesConfig = {
   ptSourceCutoff: 130,
-  drillSourceCutoff: 130,
   lrQuestionSeconds: 180, // 3:00 drilling pace (untimed, not exam pace)
   rcPassageSeconds: 1035, // 17:15 drilling pace (untimed, not exam pace)
   fullSectionMinutes: 60, // flat, accommodation-scaled — not count × rate
@@ -146,7 +145,5 @@ export const mockAnalytics: AnalyticsSnapshot = {
     Math: 0.3,
     "Conditional reasoning": 0.58,
   },
-  // Mirrors the real 7Sage screenshot we were shown, where this was the one
-  // type flagged HIGHEST priority.
   lrTopPriorityLogicTypes: ["Phenomenon-hypothesis (LR)"],
 };

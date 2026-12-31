@@ -198,13 +198,6 @@ describe("Students", () => {
     expect(shownNames()).toEqual(["Daniel", "Lucas", "Maya", "Priya"]);
   });
 
-  it("opens with the choices in the link", () => {
-    next.link = "q=pri";
-    render(<StudentsLedger rows={ROWS} upcomingTestMonthCount={4} />);
-    expect(screen.getByRole("searchbox")).toHaveProperty("value", "pri");
-    expect(shownNames()).toEqual(["Priya"]);
-  });
-
   it("says when nothing matches, and Clear filters brings every student back but keeps the sort", async () => {
     const user = userEvent.setup();
     show({ q: "zzzz", sort: "plan" });

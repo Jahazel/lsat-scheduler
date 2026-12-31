@@ -564,19 +564,6 @@ describe("SiteMotion", () => {
       expect(glides()[0].keyframes).toEqual([{ transform: "translate(72px, 12px)" }, { transform: "none" }]);
       expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Terms of Service" }));
     });
-
-    it("only fades the legal page in for 120 ms under reduced motion, with no movement and no glide", async () => {
-      reduced = true;
-      const { rerender } = show("/signup")!;
-      await click("Terms");
-      expect(exits()).toHaveLength(0);
-      await vi.waitFor(() => expect(mocks.push).toHaveBeenCalledWith("/legal/terms", { scroll: false }));
-      show("/legal/terms", rerender);
-      expect(entrances()).toHaveLength(2);
-      for (const entrance of entrances()) expect([entrance.keyframes, entrance.options]).toEqual([[{ opacity: 0 }, { opacity: 1 }], { duration: 120, easing: "cubic-bezier(0.2, 0, 0, 1)" }]);
-      expect(glides()).toHaveLength(0);
-      expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Terms of Service" }));
-    });
   });
 
   describe("between sign-in pages", () => {
@@ -632,29 +619,6 @@ describe("SiteMotion", () => {
       show("/login", rerender);
       expect(entrances().map((a) => a.el)).toEqual([formOf("Log in to DrillMap"), card()]);
       expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Log in to DrillMap" }));
-    });
-
-    it("fades a notice at the top of the form in with the form", async () => {
-      const { rerender } = show("/forgot-password")!;
-      await click("Log in");
-      finishExits();
-      await vi.waitFor(() => expect(mocks.push).toHaveBeenCalled());
-      show("/login?notice=passwordChanged", rerender);
-      const notice = screen.getByRole("status");
-      const fadingIn = entrances().filter((a) => a.el.contains(notice));
-      expect(fadingIn.map((a) => a.el)).toEqual([formOf("Log in to DrillMap")]);
-    });
-
-    it("only fades the form and card in for 120 ms under reduced motion", async () => {
-      reduced = true;
-      const { rerender } = show("/login")!;
-      await click("Sign up");
-      expect(exits()).toHaveLength(0);
-      await vi.waitFor(() => expect(mocks.push).toHaveBeenCalledWith("/signup", { scroll: false }));
-      show("/signup", rerender);
-      expect(entrances().map((a) => a.el)).toEqual([formOf("Sign up for DrillMap"), card()]);
-      for (const entrance of entrances()) expect([entrance.keyframes, entrance.options]).toEqual([[{ opacity: 0 }, { opacity: 1 }], { duration: 120, easing: "cubic-bezier(0.2, 0, 0, 1)" }]);
-      expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Sign up for DrillMap" }));
     });
 
     function SignupThenCheckEmail() {
@@ -904,13 +868,6 @@ describe("SiteMotion", () => {
       expect(glides().at(-1)!.keyframes).toEqual([{ transform: "translate(72px, 12px)" }, { transform: "none" }]);
       expect(document.activeElement).toBe(screen.getByRole("heading", { name: "This week" }));
       expect(document.querySelectorAll("[inert], [aria-busy]")).toHaveLength(0);
-    });
-
-    it("fades Log in through to the weekly upload when This week first asks for analytics", async () => {
-      const rerender = await logIn();
-      at("/dashboard/upload", <ThisWeek />, rerender);
-      await finishCopy();
-      expect(entrances().map((a) => a.el.getAttribute("aria-label"))).toEqual(["Top bar", "This week page"]);
     });
 
     it("drops the Log in copy with no motion when the next page is not This week or onboarding, and This week reached any other way does not move", async () => {

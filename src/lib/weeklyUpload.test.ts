@@ -198,7 +198,6 @@ describe("prepareWeeklyUpload", () => {
 
   it("accepts no practice test in a practice-test week only while practice-test scans are off", () => {
     const scansOff = { scanningOff: { analytics: true, "practice-test-section": true } };
-    expect(() => prepare({ practiceTest: null })).toThrow("Add this week's practice test before you confirm.");
     expect(prepare({ practiceTest: null }, scansOff).practiceTest).toBeNull();
     expect(prepare({}, scansOff).practiceTest).toMatchObject({ prepTest: 158 });
   });

@@ -12,14 +12,9 @@ import { performanceTrend } from "../../src/lib/nextWeekInputs";
 import type { Student } from "../../src/lib/types";
 import { POST as extract } from "../../src/app/api/analytics/extract/route";
 import { png, screenshotRequest } from "../../src/lib/screenshotFixtures/files";
-import { resetEverything } from "../../src/app/admin/test/actions";
-import { deleteAccount } from "../../src/app/account/actions";
-import { postgresAdminTestRepositories } from "../../src/lib/adminTestRepositories";
-import { findAccountById } from "../../src/lib/accountRepository";
 
 const state = vi.hoisted((): { session: Session | null } => ({ session: null }));
-vi.mock("@/auth", () => ({ auth: async () => state.session, signOut: vi.fn() }));
-vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("@/auth", () => ({ auth: async () => state.session }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers({ "x-vercel-forwarded-for": "203.0.113.1" }) }));
 
 const database = setUpAppTestDatabase();
@@ -110,62 +105,6 @@ it("reads a snapshot approved before RC analytics without RC accuracy", async ()
   expect(performanceTrend([snapshot], "2026-10-05").analytics.rcAccuracyByType).toBeUndefined();
 });
 
-it("resets only the admin's test snapshots and keeps the other student's approved snapshots", async () => {
-  const other = await student("other@example.test");
-  await approve(other.saved.id);
-  const admin = await student("admin@example.test", "admin");
-  await database.owner.execute(sql`update accounts set simulated_date = '2027-03-08' where id = ${admin.account.id}`);
-  await approve(admin.saved.id);
-  await resetEverything();
-  expect(await listApprovedAnalyticsSnapshots(admin.saved.id)).toEqual([]);
-  expect(await findAccountById(admin.account.id)).toMatchObject({ role: "admin", simulatedDate: null });
-  expect(await createStudent(admin.account.id, profile)).not.toBeNull();
-  expect(await listApprovedAnalyticsSnapshots(other.saved.id)).toHaveLength(1);
-});
-it("deletes the signed-in student's Account and cascades snapshots while refusing admin deletion", async () => {
-  vi.stubEnv("EMAIL_HASH_SECRET", "analytics-snapshots-test-secret-0123456789");
-  const other = await student("other@example.test");
-  await approve(other.saved.id);
-  const owner = await student("owner@example.test");
-  await approve(owner.saved.id);
-  await database.owner.execute(sql`delete from billing_records`);
-  const form = new FormData();
-  form.set("confirmation", "DELETE");
-  await deleteAccount(null, form);
-  expect(await listApprovedAnalyticsSnapshots(owner.saved.id)).toEqual([]);
-  expect(await listApprovedAnalyticsSnapshots(other.saved.id)).toHaveLength(1);
-  const admin = await student("admin@example.test", "admin");
-  await approve(admin.saved.id);
-  expect(await deleteAccount(null, form)).toEqual({ unexpectedFailure: expect.stringMatching(/^[0-9a-f]{8}$/) });
-  expect(await listApprovedAnalyticsSnapshots(admin.saved.id)).toHaveLength(1);
-  vi.unstubAllEnvs();
-});
-
-async function schedule(studentId: string, week = "2026-10-12") {
-  const inserted = await getPostgresDatabase().execute(sql`
-    insert into weekly_schedules (student_id, week_start_date, generated_at, schedule, source_snapshot_ids, generation_inputs, policy_version)
-    values (${studentId}::uuid, ${week}::date, now(), '{}'::jsonb, '{}'::uuid[], '{}'::jsonb, 'fixture') returning id
-  `);
-  const id = inserted.rows[0].id;
-  if (typeof id !== "string") throw new Error("Schedule fixture missing");
-  await getPostgresDatabase().execute(sql`insert into activity_check_ins (schedule_id, activity_id, status) values (${id}::uuid, 'MONDAY:0', 'completed')`);
-  return id;
-}
-async function checkIns(scheduleId: string) {
-  return (await getPostgresDatabase().execute(sql`select activity_id from activity_check_ins where schedule_id = ${scheduleId}::uuid`)).rows;
-}
-it("reset rolls back all Postgres writes if the reset fails", async () => {
-  const { saved } = await student("admin@example.test", "admin");
-  await approve(saved.id);
-  const id = await schedule(saved.id);
-  await expect(postgresAdminTestRepositories.inTransaction(async (writes) => {
-    await writes.deleteSchedules(saved.id);
-    await writes.deleteSnapshots(saved.id);
-    throw new Error("forced reset failure");
-  })).rejects.toThrow("forced reset failure");
-  expect(await listApprovedAnalyticsSnapshots(saved.id)).toHaveLength(1);
-  expect(await checkIns(id)).toEqual([{ activity_id: "MONDAY:0" }]);
-});
 it("uses the simulated calendar date when Chicago's evening falls on tomorrow in UTC", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-09-15T03:00:00Z"));

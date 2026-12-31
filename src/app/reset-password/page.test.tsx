@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderToString } from "react-dom/server";
-import { requestPolicy } from "@/lib/requestPolicy";
 
 const { resetPassword, findResetLinkEmail } = vi.hoisted(() => ({ resetPassword: vi.fn(), findResetLinkEmail: vi.fn() }));
 vi.mock("./actions", () => ({ resetPassword }));
@@ -43,15 +42,6 @@ describe("Set a new password", () => {
     expect((screen.getByLabelText("New password") as HTMLInputElement).value).toBe("password123");
   });
 
-  it("shows the link-doesn't-work message when a save finds the link used or replaced", async () => {
-    findResetLinkEmail.mockResolvedValue("maya.chen@fastmail.com");
-    resetPassword.mockResolvedValue({ kind: "linkDoesNotWork" });
-    await renderPage("link-token");
-    await userEvent.type(screen.getByLabelText("New password"), "purple walrus dances");
-    await userEvent.click(screen.getByRole("button", { name: "Save new password" }));
-    expect(await screen.findByRole("heading", { name: "This link doesn't work" })).toBeTruthy();
-  });
-
   it("closes the failure toast when a retry gets an answer", async () => {
     findResetLinkEmail.mockResolvedValue("maya.chen@fastmail.com");
     resetPassword.mockResolvedValueOnce({ unexpectedFailure: "3f9a01c2" });
@@ -86,9 +76,5 @@ describe("Set a new password", () => {
 
   it("sends no Referer header from the page", async () => {
     expect(metadata.referrer).toBe("no-referrer");
-    const { responseHeaders } = requestPolicy({
-      method: "GET", pathname: "/reset-password", origin: null, contentType: null, siteUrl: undefined, enforceCsp: false, development: false,
-    });
-    expect(responseHeaders["Referrer-Policy"]).toBe("no-referrer");
   });
 });

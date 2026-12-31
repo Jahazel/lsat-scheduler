@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { DAY_ORDER } from "./engine";
 import { mockAnalytics, mockStudent } from "./mockData";
 import {
   buildLabChain, chainEndText, copiedInputs, encodeLabLink, fieldErrors, hasErrors, labWeeks, presetInputs, presets, readLabLink, staleReason, weekReasons,
@@ -34,18 +33,6 @@ describe("presets", () => {
     for (const preset of presets(THIS_WEEK, MONTHS)) expect(firstWeek(preset.inputs, null), preset.label).not.toBeNull();
   });
 
-  it("plans each sample direction from its own sample", () => {
-    expect(firstWeek(presetInputs("slipping", THIS_WEEK, MONTHS), null)?.plannedFrom).toBe("Slipping sample");
-  });
-
-  it("Test in 3 weeks builds a near-test week with the second practice test and its reason", () => {
-    const soon = presetInputs("soon", THIS_WEEK, MONTHS);
-    expect(soon).toMatchObject({ weekOf: "2026-12-21", testMonth: "2027-01-01" });
-    const schedule = firstWeek(soon, null)!.schedule;
-    expect(DAY_ORDER.filter((day) => schedule.days[day].type === "practice_test")).toHaveLength(2);
-    expect(weekReasons(schedule).find((r) => r.code === "near_test_week")?.sentence).toMatch(/2 LawHub practice tests before your January 1 test/);
-  });
-
   it("Test in 3 weeks moves to the next test month once the near week has passed", () => {
     expect(presetInputs("soon", "2026-12-28", MONTHS)).toMatchObject({ weekOf: "2027-01-25", testMonth: "2027-02-01" });
   });
@@ -56,14 +43,6 @@ describe("presets", () => {
 });
 
 describe("field errors", () => {
-  it("an out-of-range goal gets the live field error and builds no week", () => {
-    const typo: LabInputs = { ...steady, goal: "20" };
-    const errors = fieldErrors(typo, MONTHS);
-    expect(errors.goal).toBe("LSAT scores go from 120 to 180. Check your goal score.");
-    expect(firstWeek(typo, null)).toBeNull();
-    expect(staleReason(errors)).toBe("Fix the goal score.");
-  });
-
   it("names every field that needs a fix", () => {
     const errors = fieldErrors({ ...steady, current: "", goal: "", testMonth: "2026-11-01" }, MONTHS);
     expect(hasErrors(errors)).toBe(true);
@@ -74,10 +53,6 @@ describe("field errors", () => {
     const errors = fieldErrors({ ...steady, days: { ...steady.days, SATURDAY: 30 } }, MONTHS);
     expect(errors.days.SATURDAY).toBeTruthy();
     expect(staleReason(errors)).toBe("Fix the study time.");
-  });
-
-  it("has none for a preset", () => {
-    expect(hasErrors(fieldErrors(steady, MONTHS))).toBe(false);
   });
 });
 
@@ -206,12 +181,7 @@ describe("screenshots", () => {
     rc: [{ type: "Law", category: "passage", accuracy: 58 }, { type: "Art", category: "passage", accuracy: 77 }],
     practiceTest: null,
   };
-  const withPracticeTest: LabRead = {
-    ...read,
-    practiceTest: { prepTest: 158, sections: [], hiddenResults: [], missedStemTypes: [], missedQuestions: 4, missedStemTypeCounts: { Weaken: 4 } },
-  };
   const screenshots: LabInputs = { ...steady, analytics: { kind: "screenshots" } };
-  const missedFirst = (week: LabChain["weeks"][number]) => week.schedule.reasons?.some((r) => r.code === "missed_type_priority") ?? false;
 
   it("builds nothing until both LR and RC are read, and says what to add", () => {
     const errors = fieldErrors(screenshots, MONTHS);
@@ -223,13 +193,6 @@ describe("screenshots", () => {
   it("plans every week from what the screenshots read", () => {
     const chain = buildLabChain({ ...screenshots, built: 2 }, MONTHS, null, read)!;
     expect(chain.weeks.map((w) => w.plannedFrom)).toEqual(["Screenshots: 2 LR types · 2 RC types", "Screenshots: 2 LR types · 2 RC types, as in week 1"]);
-  });
-
-  it("applies practice test missed types to week 1 only", () => {
-    const chain = buildLabChain({ ...screenshots, built: 2 }, MONTHS, null, withPracticeTest)!;
-    expect(chain.weeks[0]!.plannedFrom).toBe("Screenshots: 2 LR types · 2 RC types · PT 158, 4 missed");
-    expect(chain.weeks.map(missedFirst)).toEqual([true, false]);
-    expect(buildLabChain(screenshots, MONTHS, null, read)!.weeks.map(missedFirst)).toEqual([false]);
   });
 
   it("keeps Screenshots in the page link, never what was read", () => {

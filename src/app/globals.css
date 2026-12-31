@@ -19,7 +19,6 @@
   --text-*: initial;
   --font-weight-*: initial;
   --tracking-*: initial;
-  --color-void: #000000;
   --color-graphite: #141414;
   --color-graphite-line: #262626;
   --color-vellum: #F6F6F6;
@@ -45,8 +44,6 @@
   --text-lead: 20px;
   --text-h3: 28px;
   --text-h2: 48px;
-  --text-h1: 64px;
-  --text-display: 88px;
   --text-label: var(--text-caption);
   --text-h6: 16px;
   --text-h5: 18px;
@@ -58,14 +55,10 @@
   --text-lead--line-height: var(--leading-lead);
   --text-h3--line-height: var(--leading-h3);
   --text-h2--line-height: var(--leading-h2);
-  --text-h1--line-height: var(--leading-h1);
-  --text-display--line-height: var(--leading-display);
   --text-label--line-height: var(--leading-label);
   --text-h6--line-height: var(--leading-h6);
   --text-h5--line-height: var(--leading-h5);
   --text-h4--line-height: var(--leading-h4);
-  --text-display--letter-spacing: var(--tracking-display);
-  --text-h1--letter-spacing: var(--tracking-heading);
   --text-h2--letter-spacing: var(--tracking-heading);
   --text-h3--letter-spacing: var(--tracking-heading);
   --text-h4--letter-spacing: var(--tracking-heading);
@@ -75,15 +68,12 @@
   --font-weight-semibold: 600;
   --tracking-display: -0.035em;
   --tracking-heading: -0.02em;
-  --tracking-body: 0em;
   --tracking-label: 0.08em;
   --leading-mono: 20px;
   --leading-body: 24px;
   --leading-lead: 30px;
   --leading-h3: 34px;
   --leading-h2: 52px;
-  --leading-h1: 66px;
-  --leading-display: 88px;
   --leading-caption: 16px;
   --leading-label: 16px;
   --leading-small: 18px;
@@ -100,7 +90,6 @@
   --breakpoint-xl: 1440px;
   --container-prose: 640px;
   --container-content: 1120px;
-  --container-wide: 1296px;
   --spacing-1: 4px;
   --spacing-2: 8px;
   --spacing-3: 12px;
@@ -121,7 +110,6 @@
   --radius-pill: 999px;
   --radius-xs: 8px;
 
-  --shadow-e0: 0 0 #0000;
   --shadow-e1: 0 12px 32px rgb(10 10 10 / 0.06);
   --shadow-e2: 0 24px 60px rgb(10 10 10 / 0.08);
   --shadow-e3: 0 16px 48px rgb(10 10 10 / 0.12);

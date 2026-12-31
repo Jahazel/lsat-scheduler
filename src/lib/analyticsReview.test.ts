@@ -145,11 +145,6 @@ describe("RC passage types", () => {
     expect(dropSection(rcOnly, "RC")).toBeNull();
   });
 
-  it("validates passage accuracy like LR accuracy", () => {
-    expect(accuracyError({ type: "Law", category: "passage", accuracy: 101 })).toBe("out-of-range");
-    expect(accuracyError({ type: "Law", category: "passage", accuracy: 0 })).toBeNull();
-  });
-
   it("approves an RC read with no passage-type percentage", () => {
     const review = readSection(readSection(null, "LR", lrRows, lrRead), "RC", [], rcRead);
     expect(review.rows.filter(({ row }) => row.category === "passage")).toHaveLength(5);

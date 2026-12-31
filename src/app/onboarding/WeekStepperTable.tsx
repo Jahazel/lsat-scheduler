@@ -1,5 +1,3 @@
-"use client";
-
 import { Fragment } from "react";
 import { FOCUS, cx } from "@/components/ui/classes";
 import { DAY_ORDER } from "@/lib/engine";

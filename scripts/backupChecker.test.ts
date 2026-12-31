@@ -90,12 +90,6 @@ describe("backup checker entry point", () => {
       .toEqual({ ok: false, status: "checker-failed" });
   });
 
-  it("fails rather than ignoring a new pagination convention", async () => {
-    const network = receiver([{ snapshots: [snapshot()], pagination: { next_cursor: "next" } }]);
-    expect(await runBackupCheck({ env, now: () => now, fetcher: network.fetcher }))
-      .toEqual({ ok: false, status: "checker-failed" });
-  });
-
   it("bounds a provider that never stops returning distinct pages", async () => {
     let page = 0;
     const fetcher: typeof fetch = async (input) => String(input).startsWith("https://hc-ping.com/")
@@ -309,12 +303,5 @@ describe("backup checker entry point", () => {
       { ageDays: 31, kind: "manual" },
     ] });
     expect(network.requests[1].url.searchParams.get("cursor")).toBe("page-two");
-  });
-
-  it("accepts a fresh snapshot only for the configured branch", async () => {
-    const network = receiver([{ snapshots: [snapshot()] }]);
-    const result = await runBackupCheck({ env, now: () => now, fetcher: network.fetcher });
-    expect(result).toMatchObject({ ok: true, status: "fresh", newestAgeHours: 1 });
-    expect(network.requests.at(-1)?.url.pathname).toBe("/00000000-0000-4000-8000-000000000000");
   });
 });

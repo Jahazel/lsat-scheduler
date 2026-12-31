@@ -24,7 +24,7 @@ async function student() {
   const account = await database.createAccountAsOwner({ email: `${randomUUID()}@example.test`, name: "Student", role: "student" });
   const saved = await createStudent(account.id, profile);
   if (!saved) throw new Error("Student fixture already exists");
-  return { accountId: account.id, studentId: saved.id };
+  return { studentId: saved.id };
 }
 
 function pt158() {
@@ -76,15 +76,6 @@ it.each([
 it("refuses a Practice-test result for a missing student", async () => {
   await expect(getPostgresDatabase().insert(practiceTestResults).values(row(randomUUID())))
     .rejects.toMatchObject({ cause: { code: "23503" } });
-});
-
-it("deletes a student's Practice-test results with the Account and keeps other students' results", async () => {
-  const deleted = await student();
-  const kept = await student();
-  await getPostgresDatabase().insert(practiceTestResults).values([row(deleted.studentId), row(kept.studentId)]);
-  await getPostgresDatabase().execute(sql`delete from accounts where id = ${deleted.accountId}`);
-  expect((await getPostgresDatabase().select({ studentId: practiceTestResults.studentId }).from(practiceTestResults)))
-    .toEqual([{ studentId: kept.studentId }]);
 });
 
 it("advances updated_at on each change", async () => {

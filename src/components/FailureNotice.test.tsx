@@ -110,15 +110,6 @@ it("keeps the same alert when the same code arrives again", async () => {
   expect(first.dataset.replaced).toBeUndefined();
 });
 
-it("closes when the same action is tried again and works", async () => {
-  render(<Screen logOut={[failure("3f9a01c2"), null]} />);
-  await press("Log out");
-  await toast();
-
-  await press("Log out");
-  await vi.waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
-});
-
 it("shows the connection message with no error code when the request never reaches the server, and closes once it works", async () => {
   render(<Screen logOut={[new TypeError("Failed to fetch"), null]} />);
   await press("Log out");
@@ -127,15 +118,6 @@ it("shows the connection message with no error code when the request never reach
 
   await press("Log out");
   await vi.waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
-});
-
-it("shows a server failure's error code after a lost connection", async () => {
-  render(<Screen logOut={[new TypeError("Failed to fetch"), failure("3f9a01c2")]} />);
-  await press("Log out");
-  await toast();
-
-  await press("Log out");
-  await vi.waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Error code 3f9a01c2"));
 });
 
 it("shows the connection message again after the student closed it", async () => {

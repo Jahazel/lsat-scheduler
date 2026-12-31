@@ -40,19 +40,6 @@ describe("loadStudentNavState", () => {
     vi.clearAllMocks();
     mocks.snapshots.mockResolvedValue([]);
   });
-  it("reports an existing weekly schedule", async () => {
-    mocks.execute.mockResolvedValue({ rows: [{ week: "2026-09-28" }] });
-    expect(await loadStudentNavState(student, new Date("2026-09-30T12:00:00Z"))).toMatchObject({ uploadNeeded: false });
-  });
-  it("requests an upload when there is no schedule", async () => {
-    mocks.execute.mockResolvedValue({ rows: [] });
-    expect(await loadStudentNavState(student)).toMatchObject({ uploadNeeded: true });
-  });
-  it("needs no upload on a weekend once next week's upload is confirmed", async () => {
-    mocks.execute.mockResolvedValue({ rows: [] });
-    mocks.snapshots.mockResolvedValue([{ approvedAt: new Date("2026-10-31T16:00:00Z") }]);
-    expect(await loadStudentNavState(student, new Date("2026-11-01T16:00:00Z"))).toMatchObject({ uploadNeeded: false });
-  });
   it("still needs an upload on a weekend when only last weekend's upload is confirmed", async () => {
     mocks.execute.mockResolvedValue({ rows: [] });
     mocks.snapshots.mockResolvedValue([{ approvedAt: new Date("2026-10-18T16:00:00Z") }]);

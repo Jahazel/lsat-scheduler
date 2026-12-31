@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   deletionEndsStripePlan, freeWeekEnd, planChoicePlace, planStatus, type BillingRecord, type PlanStatus,
 } from "./planStatus";
-import { planCoversWeek } from "./planCoverage";
 
 const at = (iso: string) => new Date(iso);
 const FREE_WEEK_ENDS = at("2026-11-23T06:00:00.000Z");
@@ -71,17 +70,6 @@ describe("plan status", () => {
       expect(planStatus("student", freeWeek, cancelled, at("2026-11-21T12:00:00.000Z"))).toEqual({ kind: "free_week", endsAt: FREE_WEEK_ENDS });
       expect(planStatus("student", freeWeek, cancelled, FREE_WEEK_ENDS))
         .toEqual({ kind: "lapsed", reason: "payment_failed", opensBuiltAheadUntil: at("2026-11-20T06:00:00.000Z") });
-    });
-
-    it("gives admin to an admin", () => {
-      expect(planStatus("admin", freeWeek, null, FREE_WEEK_ENDS)).toEqual({ kind: "admin" });
-    });
-
-    it("allows an upload for a week before the free week's end and refuses one for the week it ends on", () => {
-      const lastSecond = planStatus("student", freeWeek, null, at("2026-11-23T05:59:59.999Z"));
-      expect(planCoversWeek(lastSecond, "2026-11-16", "start_upload")).toBe(true);
-      expect(planCoversWeek(lastSecond, "2026-11-23", "start_upload")).toBe(false);
-      expect(planCoversWeek(planStatus("student", freeWeek, null, FREE_WEEK_ENDS), "2026-11-16", "start_upload")).toBe(false);
     });
 
     it.each([

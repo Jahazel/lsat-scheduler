@@ -111,28 +111,6 @@ export interface AnalyticsTrend extends AnalyticsSnapshot {
 
 export type PlanningAnalytics = AnalyticsSnapshot & Partial<Pick<AnalyticsTrend, "rcTypesInNewestSnapshot">>;
 
-// A persisted Analytics Snapshot, as returned by the API — adds the
-// database id and which student it belongs to.
-export interface AnalyticsSnapshotRecord extends AnalyticsSnapshot {
-  id: string;
-  studentId: string;
-  status: "approved" | "legacy";
-  approvedAt?: string;
-  extraction?: {
-    source: "7sage_screenshot";
-    extractedAt: string;
-  };
-  confirmation?: {
-    extractedValuesMatch: true;
-    isLatestAnalytics: true;
-    confirmedAt: string;
-  };
-  legacy?: {
-    migratedAt: string;
-    source: "single-snapshot-storage";
-  };
-}
-
 export const PRIORITY_TIERS = ["highest", "high", "medium", "low"] as const;
 export type PriorityTier = (typeof PRIORITY_TIERS)[number];
 
@@ -159,9 +137,6 @@ export type AnalyticsExtractedRow = LRExtractedRow | PassageExtractedRow;
 
 export interface RulesConfig {
   ptSourceCutoff: number;
-  // Drilling always pulls from below this PT number — the mirror image of
-  // ptSourceCutoff, which is where the one weekly timed PT pulls from.
-  drillSourceCutoff: number;
   lrQuestionSeconds: number;
   rcPassageSeconds: number;
   // Flat length of a full-section drill (LR or RC alike) — real section
@@ -244,13 +219,10 @@ export interface DayPlan {
   capacityOverageMinutes?: number;
 }
 
-export const SCHEDULE_REASON_CODES = [
-  "capacity_overage", "skip_reduction", "starred_rotation", "full_section_dropped",
-  "rest_day_moved", "no_practice_test", "near_test_week", "unscheduled_day",
-  "review_carried_over", "practice_test_review_day_next_week", "missed_type_priority",
-] as const;
-
-export type ScheduleReasonCode = (typeof SCHEDULE_REASON_CODES)[number];
+export type ScheduleReasonCode =
+  | "capacity_overage" | "skip_reduction" | "starred_rotation" | "full_section_dropped"
+  | "rest_day_moved" | "no_practice_test" | "near_test_week" | "unscheduled_day"
+  | "review_carried_over" | "practice_test_review_day_next_week" | "missed_type_priority";
 
 export interface ScheduleReason {
   code: ScheduleReasonCode;

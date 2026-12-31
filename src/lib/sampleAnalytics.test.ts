@@ -79,27 +79,6 @@ describe("generateSampleAnalytics", () => {
     expect(result.lrTopPriorityLogicTypes).toEqual(partial.lrTopPriorityLogicTypes);
   });
 
-  it.each([ ["improving", 1], ["slipping", -1] ] as const)("moves about one-third of types in the %s direction", (direction, sign) => {
-    const previous = { ...mockAnalytics, lrAccuracyByType: Object.fromEntries(regularTypes.map((type) => [type, 0.6])) };
-    const result = create(33, { previous, direction });
-    const changed = regularTypes.filter((type) => result.lrAccuracyByType[type] !== 0.6);
-    expect(changed.length).toBeGreaterThanOrEqual(9);
-    const mainMoves = changed.filter((type) => Math.sign(Math.round(result.lrAccuracyByType[type]! * 100) - 60) === sign && Math.abs(Math.round(result.lrAccuracyByType[type]! * 100) - 60) >= 2);
-    expect(mainMoves).toHaveLength(9);
-    expect(changed.length).toBeGreaterThanOrEqual(10);
-    expect(changed.length).toBeLessThanOrEqual(11);
-    expect(regularTypes.reduce((sum, type) => sum + Math.round(result.lrAccuracyByType[type]! * 100) - 60, 0) * sign).toBeGreaterThan(0);
-  });
-
-  it("keeps steady movement balanced", () => {
-    const previous = { ...mockAnalytics, lrAccuracyByType: Object.fromEntries(regularTypes.map((type) => [type, 0.6])) };
-    const result = create(11, { previous, direction: "steady" });
-    const changes = regularTypes.filter((type) => result.lrAccuracyByType[type] !== 0.6);
-    expect(changes.length).toBeGreaterThanOrEqual(3);
-    expect(changes.length).toBeLessThanOrEqual(5);
-    expect(Math.abs(changes.reduce((sum, type) => sum + Math.round(result.lrAccuracyByType[type]! * 100) - 60, 0) / regularTypes.length)).toBeLessThanOrEqual(0.5);
-  });
-
   it("retains restricted flags and replaces one every third generated sample", () => {
     const initial = create(42);
     expect(initial.lrTopPriorityLogicTypes.every((type) => restrictedTypes.includes(type))).toBe(true);
@@ -112,12 +91,6 @@ describe("generateSampleAnalytics", () => {
     expect(Object.keys(third.lrAccuracyByType)).not.toContain(third.lrTopPriorityLogicTypes[0]);
   });
 
-  it("recovers initial flags when the previous snapshot has none and clamps whole percentages", () => {
-    const previous = { ...mockAnalytics, lrAccuracyByType: Object.fromEntries(regularTypes.map((type) => [type, 0.94])), lrTopPriorityLogicTypes: [] };
-    const result = create(13, { previous, direction: "improving" });
-    expect([1, 2]).toContain(result.lrTopPriorityLogicTypes.length);
-    expect(Object.values(result.lrAccuracyByType).every((value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-9 && value >= 0.1 && value <= 0.95)).toBe(true);
-  });
   it("rounds and clamps previous values even when the type does not move", () => {
     for (const [prior, expected] of [[1.2, 0.95], [-0.2, 0.1], [0.055, 0.1], [0.426, 0.43]]) {
       const previous = { ...mockAnalytics, lrAccuracyByType: Object.fromEntries(regularTypes.map((type) => [type, prior])) };

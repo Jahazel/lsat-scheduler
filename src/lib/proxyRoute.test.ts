@@ -62,6 +62,7 @@ describe("proxy route", () => {
   it("sends a signed-in user away from sign-in and sign-up to their landing page", () => {
     expect(proxyRoute("/login", student)).toEqual({ kind: "redirect", to: "/dashboard" });
     expect(proxyRoute("/signup", admin)).toEqual({ kind: "redirect", to: "/admin" });
+    expect(proxyRoute("/login", {})).toEqual({ kind: "redirect", to: "/dashboard" });
   });
 
   it("sends a signed-in student who opens the site address to This week, and an admin to Admin", () => {

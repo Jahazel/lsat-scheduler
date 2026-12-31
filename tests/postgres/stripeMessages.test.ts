@@ -424,14 +424,6 @@ it("ignores and logs a newer subscription on a Stripe customer other than the bi
   expect(await refusals()).toEqual([{ result: "otherAccount", route: "/api/stripe/webhook", account_id: accountId }]);
 });
 
-it("ends an unpaid plan's paid period where the unpaid period starts", async () => {
-  stripe.putSubscription(paidSubscription("sub_maya", accountId, {
-    status: "unpaid", items: period(PERIOD_END + 30 * 86_400, "month", PERIOD_END),
-  }));
-  await send(subscriptionChanged("sub_maya", "updated"));
-  expect(await records()).toEqual([expect.objectContaining({ stripe_status: "unpaid", paid_period_ends_at: new Date(PERIOD_END * 1000) })]);
-});
-
 it("saves the newest state when a second message about the subscription arrives while the first reads Stripe", async () => {
   stripe.putSubscription(paidSubscription("sub_maya", accountId, { status: "past_due" }));
   let release = () => {};

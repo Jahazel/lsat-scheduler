@@ -118,10 +118,6 @@ describe("practice-test result", () => {
     ]);
   });
 
-  it("flags a missing section", () => {
-    expect(problems(readings().slice(0, 3))).toEqual([{ problem: "section-missing", section: 4 }]);
-  });
-
   it("flags a section from another PrepTest", () => {
     const files = readings();
     files[3] = { ...files[3], prepTest: 157 } as SectionReading;

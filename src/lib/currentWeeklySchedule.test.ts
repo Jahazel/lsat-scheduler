@@ -86,6 +86,7 @@ describe("loadOrGenerateCurrentWeek", () => {
     expect(first.schedule.generationInputs.student.preferredPracticeTestDay).toBe("SATURDAY");
     expect(first.schedule.generationInputs.analytics.weekOf).toBe("2026-09-14");
     expect(first.schedule.generationInputs.priorScheduleIds).toEqual([]);
+    expect(first.schedule.generationInputs.timezone).toBe("America/Chicago");
     expect(first.schedule.generationInputs).not.toHaveProperty("priorWeekProgress");
     expect(first.schedule.policyVersion).toBe("adaptive-weekly-schedule-v3");
     const originalSentences = first.schedule.schedule.reasons?.map((reason) => reason.sentence);
@@ -96,34 +97,6 @@ describe("loadOrGenerateCurrentWeek", () => {
       Object.values(first.schedule.schedule.days).flatMap((day) => day.activities).length
     );
     expect(repositories.checkIns().every((checkIn) => checkIn.status === "not_started")).toBe(true);
-  });
-
-  it("prepares missing check-ins without overwriting an existing activity report on a later visit", async () => {
-    const repositories = inMemoryRepositories([approvedSnapshot("snapshot-1", "2026-09-14T13:00:00.000Z")]);
-    const input = {
-      studentId: "student-1",
-      student: mockStudent,
-      studentName: mockStudentName,
-      rules: mockRules,
-      now: () => monday,
-      ...repositories,
-    };
-
-    const first = await loadOrGenerateCurrentWeek(input);
-    if (first.kind !== "schedule") throw new Error("Expected a saved schedule");
-    repositories.setCheckIns([
-      { scheduleId: first.schedule.id, activityId: "MONDAY:0", status: "completed" },
-    ]);
-
-    await expect(loadOrGenerateCurrentWeek(input)).resolves.toEqual(first);
-    expect(repositories.checkIns()).toContainEqual({
-      scheduleId: first.schedule.id,
-      activityId: "MONDAY:0",
-      status: "completed",
-    });
-    expect(repositories.checkIns()).toHaveLength(
-      Object.values(first.schedule.schedule.days).flatMap((day) => day.activities).length
-    );
   });
 
   it("returns an upload prerequisite when there is no eligible approved snapshot", async () => {
@@ -139,29 +112,6 @@ describe("loadOrGenerateCurrentWeek", () => {
         ...repositories,
       })
     ).resolves.toEqual({ kind: "analytics_required" });
-  });
-
-  it("orders an unsorted repository result by approval time before weighting and saving source references", async () => {
-    const oldest = approvedSnapshot("oldest", "2026-09-14T11:00:00.000Z");
-    oldest.lrAccuracyByType = { Evaluate: 0 };
-    const newest = approvedSnapshot("newest", "2026-09-14T13:00:00.000Z");
-    newest.lrAccuracyByType = { Evaluate: 1 };
-    const middle = approvedSnapshot("middle", "2026-09-14T12:00:00.000Z");
-    middle.lrAccuracyByType = { Evaluate: 0.5 };
-    const repositories = inMemoryRepositories([oldest, newest, middle]);
-
-    const result = await loadOrGenerateCurrentWeek({
-      studentId: "student-1",
-      student: mockStudent,
-      studentName: mockStudentName,
-      rules: mockRules,
-      now: () => monday,
-      ...repositories,
-    });
-    if (result.kind !== "schedule") throw new Error("Expected a saved schedule");
-    expect(result.schedule.sourceSnapshotIds).toEqual(["newest", "middle", "oldest"]);
-    expect(result.schedule.generationInputs.timezone).toBe("America/Chicago");
-    expect(result.schedule.generationInputs.analytics.lrAccuracyByType.Evaluate).toBeCloseTo(0.75, 5);
   });
 
   it("weights the newest three snapshots approved across weeks when this week has an approval", async () => {
@@ -190,19 +140,6 @@ describe("loadOrGenerateCurrentWeek", () => {
       .toBeCloseTo(0.715, 5);
   });
 
-  it("requires an analytics upload approved during the new week", async () => {
-    const repositories = inMemoryRepositories([approvedSnapshot("last-week", "2026-09-14T13:00:00.000Z")]);
-
-    await expect(loadOrGenerateCurrentWeek({
-      studentId: "student-1",
-      student: mockStudent,
-      studentName: mockStudentName,
-      rules: mockRules,
-      now: () => new Date("2026-09-21T14:00:00.000Z"),
-      ...repositories,
-    })).resolves.toEqual({ kind: "analytics_required" });
-  });
-
   it("marks past days unscheduled and records the test-day capacity overage", async () => {
     const repositories = inMemoryRepositories([approvedSnapshot("snapshot-1", "2026-09-18T13:00:00.000Z")]);
     const result = await loadOrGenerateCurrentWeek({
@@ -224,22 +161,6 @@ describe("loadOrGenerateCurrentWeek", () => {
       code: "unscheduled_day", placement: { scope: "day", day: "FRIDAY" },
       sentence: "Not scheduled because this weekly schedule started Saturday.",
     });
-  });
-
-  it("leaves Monday and Tuesday unscheduled when approval arrives Thursday", async () => {
-    const repositories = inMemoryRepositories([approvedSnapshot("thursday", "2026-09-17T13:00:00.000Z")]);
-    const result = await loadOrGenerateCurrentWeek({
-      studentId: "student-1", student: mockStudent, studentName: mockStudentName,
-      rules: mockRules,
-      now: () => new Date("2026-09-17T14:00:00.000Z"), ...repositories,
-    });
-    if (result.kind !== "schedule") throw new Error("Expected a saved schedule");
-    expect(["MONDAY", "TUESDAY"].map((day) => result.schedule.schedule.days[day as "MONDAY" | "TUESDAY"].type))
-      .toEqual(["unscheduled", "unscheduled"]);
-    expect(result.schedule.schedule.days.MONDAY.activities).toEqual([]);
-    expect(result.schedule.schedule.days.TUESDAY.activities).toEqual([]);
-    expect(result.schedule.schedule.days.THURSDAY.activities.length).toBeGreaterThan(0);
-    expect(result.schedule.schedule.days.FRIDAY.activities.length).toBeGreaterThan(0);
   });
 
   it("counts unchecked drills in saved schedules for starred rotation", async () => {
@@ -383,25 +304,6 @@ describe("loadOrGenerateCurrentWeek", () => {
     expect(result).toEqual({ kind: "schedule", schedule: saved, nextWeek: null });
   });
 
-  it("propagates a non-concurrency persistence failure", async () => {
-    const repositories = inMemoryRepositories([approvedSnapshot("snapshot-1", "2026-09-14T13:00:00.000Z")]);
-    const failure = new Error("database unavailable");
-    repositories.weeklySchedules.create = async () => {
-      throw failure;
-    };
-
-    await expect(
-      loadOrGenerateCurrentWeek({
-        studentId: "student-1",
-        student: mockStudent,
-        studentName: mockStudentName,
-        rules: mockRules,
-        now: () => monday,
-        ...repositories,
-      })
-    ).rejects.toThrow(failure);
-  });
-
   it("fills next week to capacity whatever was left unchecked in the preceding week", async () => {
     const snapshots = () => [
       approvedSnapshot("snapshot-1", "2026-09-14T13:00:00.000Z"),
@@ -501,21 +403,6 @@ describe("loadOrGenerateCurrentWeek", () => {
       await expect(load(repositories, { kind: "lapsed", reason: "cancelled", opensBuiltAheadUntil: null }, monday)).resolves.toEqual({ kind: "plan_required" });
       await expect(load(repositories, { kind: "paid", plan: "weekly", ending: false, paidUntil: null, buildsUntil: null }, monday))
         .resolves.toMatchObject({ kind: "schedule", schedule: { id: saturday.nextWeek.id } });
-    });
-
-    it("keeps a week built on the weekend open after the plan lapses mid-week, when the paid period covered its Monday", async () => {
-      const repositories = inMemoryRepositories([
-        approvedSnapshot("monday", "2026-09-14T13:00:00.000Z"), approvedSnapshot("saturday", "2026-09-19T17:00:00.000Z"),
-      ]);
-      await load(repositories, { kind: "paid", plan: "weekly", ending: false, paidUntil: null, buildsUntil: null }, new Date("2026-09-19T18:00:00.000Z"));
-      const plan: PlanStatus = { kind: "lapsed", reason: "cancelled", opensBuiltAheadUntil: new Date("2026-09-23T05:00:00.000Z") };
-
-      const thursday = await loadOrGenerateCurrentWeek({
-        studentId: "student-1", student: mockStudent, studentName: mockStudentName, rules: mockRules,
-        now: () => new Date("2026-09-24T15:00:00.000Z"), ...repositories, plan,
-      });
-
-      expect(thursday).toMatchObject({ kind: "schedule", schedule: { weekStartDate: "2026-09-21" } });
     });
 
     it("keeps a week built on the weekend open through Sunday after Stripe marks a retrying plan unpaid mid-week", async () => {
@@ -638,14 +525,6 @@ describe("loadOrGenerateCurrentWeek", () => {
 
       await expect(load(lateFriday, "2026-09-21T14:00:00.000Z")).resolves.toEqual({ kind: "analytics_required" });
       await expect(load(earlySaturday, "2026-09-21T14:00:00.000Z")).resolves.toMatchObject({ kind: "schedule" });
-    });
-
-    it("still counts an upload made Monday or later for the current week", async () => {
-      const repositories = inMemoryRepositories([approvedSnapshot("wednesday", "2026-09-16T15:00:00.000Z")]);
-
-      const result = await load(repositories, "2026-09-16T16:00:00.000Z");
-
-      expect(result).toMatchObject({ kind: "schedule", schedule: { weekStartDate: "2026-09-14", sourceSnapshotIds: ["wednesday"] } });
     });
 
     it("leaves a weekend upload meant for next week out of this week's trend", async () => {

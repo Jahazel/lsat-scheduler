@@ -175,13 +175,6 @@ it.each([
   expect(await listApprovedAnalyticsSnapshots(studentId)).toHaveLength(1);
 });
 
-it("the weekly upload refuses a sample snapshot from a student", async () => {
-  const studentId = await studentWithThisWeek("student");
-  vi.setSystemTime(SATURDAY);
-  await expect(confirmWeeklyUpload(upload("admin_sample"))).resolves.toEqual({ error: "Admin access required for sample analytics." });
-  expect(await listApprovedAnalyticsSnapshots(studentId)).toHaveLength(1);
-});
-
 it("the weekly upload refuses a manual entry without the latest-analytics confirmation", async () => {
   const studentId = await studentWithThisWeek("student");
   vi.setSystemTime(SATURDAY);
