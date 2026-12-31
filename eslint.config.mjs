@@ -148,7 +148,7 @@ const ACTION_COUNTERS = {
   message: "Count an action through src/lib/actionLimits.ts. It is the only module that reads or writes the counters, so every limit uses the real clock.",
 };
 
-const SCHEDULE_RULE_FILES = ["engine", "currentWeeklySchedule", "scheduleReasonText", "nextWeekInputs"].map((name) => `src/lib/${name}.ts`);
+const SCHEDULE_RULE_FILES = ["engine", "currentWeeklySchedule", "scheduleDates", "scheduleReasonText", "nextWeekInputs"].map((name) => `src/lib/${name}.ts`);
 
 const NO_MODEL_IN_SCHEDULE_RULES = {
   group: ["@anthropic-ai/*", "**/claudeExtract", "**/screenshotExtractor", "**/screenshotUpload", "**/screenshotReadQueue"],

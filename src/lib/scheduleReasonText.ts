@@ -1,3 +1,4 @@
+import { addDays } from "./scheduleDates";
 import type { DayOfWeek, LRType } from "./types";
 
 export const dayName = (day: DayOfWeek) => day[0] + day.slice(1).toLowerCase();
@@ -11,13 +12,7 @@ export function monthAndDay(date: Date): string {
 }
 
 export function dateInWeek(weekOf: string, dayIndex: number): string {
-  return monthAndDay(new Date(isoDateInWeek(weekOf, dayIndex) + "T00:00:00.000Z"));
-}
-
-export function isoDateInWeek(weekOf: string, dayIndex: number): string {
-  const date = new Date(`${weekOf}T00:00:00.000Z`);
-  date.setUTCDate(date.getUTCDate() + dayIndex);
-  return date.toISOString().slice(0, 10);
+  return monthAndDay(new Date(addDays(weekOf, dayIndex) + "T00:00:00.000Z"));
 }
 
 export function starredNames(types: LRType[]): string {

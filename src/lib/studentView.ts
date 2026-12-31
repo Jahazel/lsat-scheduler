@@ -1,11 +1,10 @@
 import { postgresActivityCheckIns } from "./activityCheckInRepository";
 import { listApprovedAnalyticsSnapshots, listStudentIdsWithApprovedAnalytics } from "./analyticsSnapshotRepository";
 import { loadAccountPlan, loadAccountPlans } from "./billingRepository";
-import { currentWeekInTimezone } from "./currentWeeklySchedule";
+import { currentWeekOf } from "./scheduleDates";
 import { planTag } from "./planStatus";
 import { loadPastWeeks } from "./pastWeeks";
 import { loadReadOnlyCurrentWeek } from "./readOnlyCurrentWeekSchedule";
-import { SCHEDULE_TIMEZONE } from "./scheduleTimezone";
 import type { StudentRow } from "./studentList";
 import { findStudentWithJoinDate, listStudentsWithOwners } from "./studentRepository";
 import type { DayOfWeek } from "./types";
@@ -19,7 +18,7 @@ const weeklyMinutes = (daily: Record<DayOfWeek, number>) => Object.values(daily)
 export async function loadStudentView(id: string, now: Date, requestedPastWeek?: string) {
   const record = await findStudentWithJoinDate(id);
   if (!record) return null;
-  const thisWeekStart = currentWeekInTimezone(now, SCHEDULE_TIMEZONE);
+  const thisWeekStart = currentWeekOf(now);
   const [plan, snapshots, practiceTests] = await Promise.all([
     loadAccountPlan(record.userId, now),
     listApprovedAnalyticsSnapshots(record.id),
@@ -31,7 +30,6 @@ export async function loadStudentView(id: string, now: Date, requestedPastWeek?:
       ...postgresCurrentWeekRepositories,
       activityCheckIns: postgresActivityCheckIns,
       studentId: record.id,
-      timezone: SCHEDULE_TIMEZONE,
       now: () => now,
     }),
   ]);
@@ -47,7 +45,7 @@ export async function loadStudentView(id: string, now: Date, requestedPastWeek?:
 
 /** Admin-only. Excludes Admin-owned students. */
 export async function listStudentRows(now: Date): Promise<StudentRow[]> {
-  const week = currentWeekInTimezone(now, SCHEDULE_TIMEZONE);
+  const week = currentWeekOf(now);
   const [students, withAnalytics, withThisWeek] = await Promise.all([
     listStudentsWithOwners(),
     listStudentIdsWithApprovedAnalytics(),

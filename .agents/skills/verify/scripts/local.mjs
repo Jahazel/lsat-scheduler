@@ -410,8 +410,8 @@ if (command === "seed" && extra[0] === "history") {
   const [, email] = extra;
   const { pastWeeks } = historyOptions(extra.slice(2));
   const { DAY_ORDER } = await tsImport("../../../../src/lib/engine.ts", import.meta.url);
-  const { currentWeekInTimezone, scheduleActivityId } = await tsImport("../../../../src/lib/currentWeeklySchedule.ts", import.meta.url);
-  const { SCHEDULE_TIMEZONE } = await tsImport("../../../../src/lib/scheduleTimezone.ts", import.meta.url);
+  const { scheduleActivityId } = await tsImport("../../../../src/lib/currentWeeklySchedule.ts", import.meta.url);
+  const { currentWeekOf } = await tsImport("../../../../src/lib/scheduleDates.ts", import.meta.url);
   const activityIds = (schedule) => DAY_ORDER.flatMap((day) => schedule.days[day].activities.map((_, index) => scheduleActivityId(day, index)));
   const result = await postgres((db) => db.transaction(async (tx) => {
     const [student] = (await tx.execute(sql`
@@ -419,7 +419,7 @@ if (command === "seed" && extra[0] === "history") {
     `)).rows;
     if (!student) throw new Error(`No onboarded student for ${email}. Seed one first.`);
     // A weekend upload saves next week's schedule, which must not be copied onto this week.
-    const thisMonday = currentWeekInTimezone(student.simulated_date ? new Date(`${student.simulated_date}T12:00:00Z`) : new Date(), SCHEDULE_TIMEZONE);
+    const thisMonday = currentWeekOf(student.simulated_date ? new Date(`${student.simulated_date}T12:00:00Z`) : new Date());
     const copied = [];
     const [source] = (await tx.execute(sql`
       select id, week_start_date::text as week_start_date, generated_at, schedule from weekly_schedules

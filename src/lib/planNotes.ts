@@ -1,8 +1,8 @@
-import { localDateInTimezone, showsUploadReminder } from "./currentWeeklySchedule";
+import { showsUploadReminder } from "./currentWeeklySchedule";
+import { dateInScheduleTimezone } from "./scheduleDates";
 import type { ApprovedAnalyticsSnapshot } from "./types";
 import { lastDayOfPeriodEndingAt, oneLineDate } from "./planCard";
 import { isFreeWeekLastWeekend, PLAN_REFUSAL, type PlanStatus } from "./planStatus";
-import { SCHEDULE_TIMEZONE } from "./scheduleTimezone";
 
 export type PlanNote = { lead: string; rest: string; action?: "update_card" | "pick_plan" };
 
@@ -14,7 +14,7 @@ const daysBetween = (fromIsoDate: string, toIsoDate: string) =>
 
 function daysLeftInEndingFreeWeek(status: PlanStatus, realNow: Date) {
   if (status.kind !== "free_week") return null;
-  const daysLeft = daysBetween(localDateInTimezone(realNow, SCHEDULE_TIMEZONE), localDateInTimezone(status.endsAt, SCHEDULE_TIMEZONE));
+  const daysLeft = daysBetween(dateInScheduleTimezone(realNow), dateInScheduleTimezone(status.endsAt));
   return daysLeft >= 1 && daysLeft <= FRIDAY_TO_FREE_WEEK_END_DAYS ? daysLeft : null;
 }
 
@@ -47,4 +47,4 @@ export function planProblemNote(status: PlanStatus): PlanNote | null {
 }
 
 export const showsUploadCard = (status: PlanStatus, snapshots: ApprovedAnalyticsSnapshot[], now: Date) =>
-  status.kind !== "lapsed" && showsUploadReminder(snapshots, now, SCHEDULE_TIMEZONE);
+  status.kind !== "lapsed" && showsUploadReminder(snapshots, now);

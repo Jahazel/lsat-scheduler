@@ -1,5 +1,5 @@
 import { PageArrival } from "@/components/PagePlaceholder";
-import { dateInScheduleTimezone } from "@/lib/adminTestWorkspace";
+import { dateInScheduleTimezone } from "@/lib/scheduleDates";
 import { enterStudentPage } from "@/lib/studentEntry";
 import { findOfficialAttempts } from "@/lib/studentRepository";
 import { upcomingTestMonths } from "@/lib/testMonthRepository";

@@ -3,7 +3,6 @@ import type { StudentClock } from "./adminTestWorkspace";
 import { loadOrGenerateCurrentWeek } from "./currentWeeklySchedule";
 import { mockRules } from "./mockData";
 import type { PlanStatus } from "./planStatus";
-import { SCHEDULE_TIMEZONE } from "./scheduleTimezone";
 import type { PersistedStudent } from "./studentRepository";
 import type { Student } from "./types";
 import { postgresCurrentWeekRepositories } from "./weeklyScheduleRepository";
@@ -36,7 +35,6 @@ export function openThisWeek({ student, studentName, plan, clock }: {
     student: studySettings(student),
     studentName,
     rules: mockRules,
-    timezone: SCHEDULE_TIMEZONE,
     now: () => clock.now,
     plan,
   });

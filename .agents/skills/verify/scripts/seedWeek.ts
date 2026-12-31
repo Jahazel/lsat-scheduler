@@ -2,10 +2,9 @@ import { findAccountByEmail } from "../../../../src/lib/accountRepository";
 import { createApprovedAnalyticsSnapshot } from "../../../../src/lib/analyticsSnapshotRepository";
 import { prepareApprovedSnapshot } from "../../../../src/lib/analyticsSnapshots";
 import { loadAccountPlans } from "../../../../src/lib/billingRepository";
-import { currentWeekInTimezone } from "../../../../src/lib/currentWeeklySchedule";
 import { openThisWeek } from "../../../../src/lib/openThisWeek";
 import { closePostgresDatabase } from "../../../../src/lib/postgres";
-import { SCHEDULE_TIMEZONE } from "../../../../src/lib/scheduleTimezone";
+import { currentWeekOf } from "../../../../src/lib/scheduleDates";
 import { findStudentByAccountId } from "../../../../src/lib/studentRepository";
 
 export async function seedWeekAsOfMonday(email: string) {
@@ -13,7 +12,7 @@ export async function seedWeekAsOfMonday(email: string) {
     const account = await findAccountByEmail(email);
     const student = account && await findStudentByAccountId(account.id);
     if (!student) throw new Error(`No onboarded student for ${email}. Seed one first.`);
-    const weekStartDate = currentWeekInTimezone(new Date(), SCHEDULE_TIMEZONE);
+    const weekStartDate = currentWeekOf(new Date());
     const monday = new Date(`${weekStartDate}T18:00:00Z`);
     const minutesBefore = (minutes: number) => new Date(monday.getTime() - minutes * 60_000).toISOString();
     await createApprovedAnalyticsSnapshot(student.id, prepareApprovedSnapshot({

@@ -1,7 +1,6 @@
 import { redirect } from "next/navigation";
 import { enterStudentPage } from "@/lib/studentEntry";
-import { currentWeekInTimezone } from "@/lib/currentWeeklySchedule";
-import { SCHEDULE_TIMEZONE } from "@/lib/scheduleTimezone";
+import { currentWeekOf } from "@/lib/scheduleDates";
 import { loadPastWeeks } from "@/lib/pastWeeks";
 import PastWeekView from "./PastWeekView";
 import { ProgressScreen } from "./ProgressMotion";
@@ -18,7 +17,7 @@ export default async function ProgressPage({
   const requestedWeek = Array.isArray(week) ? week[0] : week;
   const { student, plan: status, clock } = await enterStudentPage({ noPlan: "onboarding" });
 
-  const thisWeekStart = currentWeekInTimezone(clock.now, SCHEDULE_TIMEZONE);
+  const thisWeekStart = currentWeekOf(clock.now);
   const { route } = await loadPastWeeks({ studentId: student.id, thisWeekStart, requestedWeek });
 
   const lapsedNote = status.kind === "lapsed" && planProblemNote(status);

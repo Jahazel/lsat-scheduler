@@ -1,6 +1,6 @@
 "use server";
 
-import { dateInScheduleTimezone } from "@/lib/adminTestWorkspace";
+import { dateInScheduleTimezone } from "@/lib/scheduleDates";
 import { enterStudentRequest } from "@/lib/studentEntry";
 import { redirect } from "next/navigation";
 import { createStudent } from "@/lib/studentRepository";

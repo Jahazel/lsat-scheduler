@@ -61,7 +61,6 @@ describe("loadReadOnlyCurrentWeek", () => {
   it("returns the student's existing saved schedule and persisted check-ins without a generation capability", async () => {
     const result = await loadReadOnlyCurrentWeek({
       studentId: "student-1",
-      timezone: "America/Chicago",
       now: () => monday,
       ...repositories({ schedule: savedSchedule }),
     });
@@ -72,7 +71,6 @@ describe("loadReadOnlyCurrentWeek", () => {
   it("reports that approved analytics are required when no current schedule or eligible snapshot exists", async () => {
     const result = await loadReadOnlyCurrentWeek({
       studentId: "student-1",
-      timezone: "America/Chicago",
       now: () => monday,
       ...repositories(),
     });
@@ -87,7 +85,6 @@ describe("loadReadOnlyCurrentWeek", () => {
   it("does not create a schedule when the student has eligible analytics but no saved current-week record", async () => {
     const result = await loadReadOnlyCurrentWeek({
       studentId: "student-1",
-      timezone: "America/Chicago",
       now: () => monday,
       ...repositories({ snapshots: [{ ...mockAnalytics, id: "snapshot-1", approvedAt: monday.toISOString() }] }),
     });
@@ -105,7 +102,6 @@ describe("loadReadOnlyCurrentWeek", () => {
   ])("reports a saved next-week preview on %s instead of asking for analytics", async (_day, at) => {
     const result = await loadReadOnlyCurrentWeek({
       studentId: "student-1",
-      timezone: "America/Chicago",
       now: () => new Date(at),
       ...repositories({ savedWeeks: ["2026-09-21"] }),
     });
@@ -120,7 +116,6 @@ describe("loadReadOnlyCurrentWeek", () => {
   it("reports this week's upload before a saved next-week preview on a weekend", async () => {
     const result = await loadReadOnlyCurrentWeek({
       studentId: "student-1",
-      timezone: "America/Chicago",
       now: () => new Date("2026-09-19T15:00:00.000Z"),
       ...repositories({
         savedWeeks: ["2026-09-21"],
@@ -137,7 +132,6 @@ describe("loadReadOnlyCurrentWeek", () => {
   ])("says next week's upload is confirmed on %s when its plan is not saved yet", async (_day, at) => {
     const result = await loadReadOnlyCurrentWeek({
       studentId: "student-1",
-      timezone: "America/Chicago",
       now: () => new Date(at),
       ...repositories({ snapshots: [{ ...mockAnalytics, id: "snapshot-1", approvedAt: "2026-09-19T14:00:00.000Z" }] }),
     });
@@ -152,7 +146,6 @@ describe("loadReadOnlyCurrentWeek", () => {
   it("still asks for analytics on a weekend when the student has not confirmed next week's upload", async () => {
     const result = await loadReadOnlyCurrentWeek({
       studentId: "student-1",
-      timezone: "America/Chicago",
       now: () => new Date("2026-09-19T15:00:00.000Z"),
       ...repositories(),
     });
@@ -167,7 +160,6 @@ describe("loadReadOnlyCurrentWeek", () => {
   it("ignores a saved next week from Monday to Friday", async () => {
     const result = await loadReadOnlyCurrentWeek({
       studentId: "student-1",
-      timezone: "America/Chicago",
       now: () => monday,
       ...repositories({ savedWeeks: ["2026-09-21"] }),
     });

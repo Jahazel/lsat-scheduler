@@ -1,7 +1,7 @@
 import { isAdminUser } from "@/lib/accessControl";
 import { redirect } from "next/navigation";
 import { enterStudentPage } from "@/lib/studentEntry";
-import { currentWeekInTimezone, localDateInTimezone } from "@/lib/currentWeeklySchedule";
+import { currentWeekOf, dateInScheduleTimezone } from "@/lib/scheduleDates";
 import { openThisWeek } from "@/lib/openThisWeek";
 import { roadToTestDay } from "@/lib/roadToTestDay";
 import { listApprovedAnalyticsSnapshots } from "@/lib/analyticsSnapshotRepository";
@@ -48,7 +48,7 @@ export default async function DashboardPage({
       <PageCue page="this-week" />
       <PageArrival page="This week" look="fade" />
       {isAdminUser(user) && (
-        <CurrentWeekReport week={currentWeekInTimezone(now, SCHEDULE_TIMEZONE)} hasSchedule={!preview} />
+        <CurrentWeekReport week={currentWeekOf(now)} hasSchedule={!preview} />
       )}
       <ScheduleCheckInView
         scheduleId={schedule.id}
@@ -56,7 +56,7 @@ export default async function DashboardPage({
         student={schedule.generationInputs.student}
         checkIns={checkIns}
         readOnly={preview}
-        today={localDateInTimezone(now, SCHEDULE_TIMEZONE)}
+        today={dateInScheduleTimezone(now)}
         notice={(note || uploadDue) && <PlanNotices note={note} uploadDue={uploadDue} />}
         thisWeek={{ drillLink: (Array.isArray(drill) ? drill[0] : drill) ?? null, road: roadToTestDay(doc, now, SCHEDULE_TIMEZONE) }}
       />

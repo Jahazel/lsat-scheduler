@@ -2,8 +2,9 @@ import type {
   Activity, AnalyticsSnapshot, DayOfWeek, DayPlan, LRActivity, LRDrill, LRStemType, LRType, PlanningAnalytics,
   RCActivity, RCDrill, RCType, RulesConfig, ScheduleReason, Student, WeeklySchedule,
 } from "./types";
+import { addDays } from "./scheduleDates";
 import {
-  dateInWeek, fullSectionDroppedSentence, isoDateInWeek, missedTypePrioritySentence, nearTestWeekSentence,
+  dateInWeek, fullSectionDroppedSentence, missedTypePrioritySentence, nearTestWeekSentence,
   noPracticeTestSentence, restDayMovedSentence, reviewCarriedOverSentence,
   starredRotationSentence, practiceTestReviewDayNextWeekSentence,
 } from "./scheduleReasonText";
@@ -278,17 +279,17 @@ export function generateWeek(
   if (isNearTestWeek && scheduledPracticeTestDays.length > 0) {
     const count = scheduledPracticeTestDays.length;
     const allBeforeGoal = scheduledPracticeTestDays.every((day) =>
-      isoDateInWeek(analytics.weekOf, DAY_ORDER.indexOf(day)) < student.goalTestDate);
+      addDays(analytics.weekOf, DAY_ORDER.indexOf(day)) < student.goalTestDate);
     weekReason("near_test_week", nearTestWeekSentence(count,
       allBeforeGoal ? student.goalTestDate : undefined));
   }
   if (scheduledPracticeTestDays.length === 0) {
-    const nextWeekOf = isoDateInWeek(analytics.weekOf, 7);
+    const nextWeekOf = addDays(analytics.weekOf, 7);
     const nextWeekDays = [preferredPracticeTestDay,
       ...(nearTestWeek(nextWeekOf, student.goalTestDate)
         ? [SECOND_PRACTICE_TEST_DAY[preferredPracticeTestDay]] : [])];
     const firstDayIndex = Math.min(...nextWeekDays.map((day) => DAY_ORDER.indexOf(day)));
-    weekReason("no_practice_test", noPracticeTestSentence(isoDateInWeek(nextWeekOf, firstDayIndex) >= student.goalTestDate
+    weekReason("no_practice_test", noPracticeTestSentence(addDays(nextWeekOf, firstDayIndex) >= student.goalTestDate
       ? undefined : dateInWeek(nextWeekOf, firstDayIndex)));
   }
   const occupied = new Set<DayOfWeek>([

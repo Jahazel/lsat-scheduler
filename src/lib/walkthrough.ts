@@ -1,3 +1,5 @@
+import { addDays, mondayOf, daysSinceMonday } from "./scheduleDates";
+
 export const MAX_AHEAD_DAYS = 56;
 
 export interface WalkthroughFacts {
@@ -7,11 +9,7 @@ export interface WalkthroughFacts {
   scheduledWeeks: string[];
 }
 
-const DAY_MS = 86_400_000;
 const toTime = (iso: string) => Date.parse(`${iso}T12:00:00Z`);
-export const addDays = (iso: string, days: number) => new Date(toTime(iso) + days * DAY_MS).toISOString().slice(0, 10);
-const weekday = (iso: string) => (new Date(toTime(iso)).getUTCDay() + 6) % 7;
-export const mondayOf = (iso: string) => addDays(iso, -weekday(iso));
 
 const format = (iso: string, options: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat("en-US", { ...options, timeZone: "UTC" }).format(new Date(toTime(iso)));
@@ -24,10 +22,10 @@ export const dayNumber = (iso: string) => Number(iso.slice(-2));
 
 const SATURDAY = 5;
 const MONDAY = 0;
-const nextWeekday = (iso: string, day: number) => addDays(iso, ((day - weekday(iso) + 6) % 7) + 1);
+const nextWeekday = (iso: string, day: number) => addDays(iso, ((day - daysSinceMonday(iso) + 6) % 7) + 1);
 const UPLOAD_OPENS = "Weekly upload opens";
 const NEW_WEEK = "New week starts";
-const dayEvent = (iso: string) => (weekday(iso) === SATURDAY ? UPLOAD_OPENS : weekday(iso) === MONDAY ? NEW_WEEK : null);
+const dayEvent = (iso: string) => (daysSinceMonday(iso) === SATURDAY ? UPLOAD_OPENS : daysSinceMonday(iso) === MONDAY ? NEW_WEEK : null);
 
 export interface Jump { to: string; title: string; detail: string }
 
@@ -57,7 +55,7 @@ export type CalendarDay =
 export function calendarMonth(first: string, today: string, scheduledWeeks: string[]): CalendarDay[] {
   const last = addDays(today, MAX_AHEAD_DAYS);
   const next = shiftMonth(first, 1);
-  const cells = Math.ceil((dayNumber(addDays(next, -1)) + weekday(first)) / 7) * 7;
+  const cells = Math.ceil((dayNumber(addDays(next, -1)) + daysSinceMonday(first)) / 7) * 7;
   return Array.from({ length: cells }, (_, index): CalendarDay => {
     const date = addDays(mondayOf(first), index);
     if (date.slice(0, 7) !== first.slice(0, 7)) return { date, kind: "outside" };

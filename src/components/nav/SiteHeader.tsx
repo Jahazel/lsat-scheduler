@@ -1,6 +1,6 @@
 import { isAdminUser } from "@/lib/accessControl";
-import { dateInScheduleTimezone } from "@/lib/adminTestWorkspace";
-import { MAX_AHEAD_DAYS, addDays, mondayOf } from "@/lib/walkthrough";
+import { addDays, dateInScheduleTimezone, mondayOf } from "@/lib/scheduleDates";
+import { MAX_AHEAD_DAYS } from "@/lib/walkthrough";
 import { listScheduledWeeksForAccount } from "@/lib/weeklyScheduleRepository";
 import { enterStudentRequest } from "@/lib/studentEntry";
 import { SignOutButton, SignOutForm } from "@/components/SignOutForm";

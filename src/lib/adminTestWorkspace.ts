@@ -1,6 +1,7 @@
 import { isAdminUser } from "@/lib/accessControl";
+import { addDays, dateInScheduleTimezone } from "./scheduleDates";
 import { SCHEDULE_TIMEZONE } from "./scheduleTimezone";
-import { MAX_AHEAD_DAYS, addDays } from "./walkthrough";
+import { MAX_AHEAD_DAYS } from "./walkthrough";
 
 export interface AdminClockRepository {
   findUser(
@@ -14,15 +15,6 @@ export interface AdminClockRepository {
 }
 
 export type StudentClock = { now: Date; real: Date; simulated: boolean };
-
-export function dateInScheduleTimezone(now: Date) {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: SCHEDULE_TIMEZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now);
-}
 
 function localTimeParts(now: Date) {
   const parts = new Intl.DateTimeFormat("en-CA", {

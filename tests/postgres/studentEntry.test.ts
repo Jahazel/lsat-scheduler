@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import type { Session } from "next-auth";
 import { beforeEach, expect, it, vi } from "vitest";
 import { setUpAppTestDatabase } from "./appTestDatabase";
-import { dateInScheduleTimezone } from "../../src/lib/adminTestWorkspace";
+import { dateInScheduleTimezone } from "../../src/lib/scheduleDates";
 import { emailHash } from "../../src/lib/emailHash";
 import { createStudent } from "../../src/lib/studentRepository";
 import type { Student } from "../../src/lib/types";

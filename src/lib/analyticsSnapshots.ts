@@ -1,4 +1,5 @@
-import { dateInScheduleTimezone, type StudentClock } from "./adminTestWorkspace";
+import type { StudentClock } from "./adminTestWorkspace";
+import { dateInScheduleTimezone } from "./scheduleDates";
 import { z } from "zod";
 import { summarizeAnalyticsRows } from "./analytics";
 import { mockRules } from "./mockData";
