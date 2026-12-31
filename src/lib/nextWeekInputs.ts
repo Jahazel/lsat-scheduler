@@ -1,5 +1,5 @@
 import type { WeekShapeOptions } from "./engine";
-import { isoDateInWeek } from "./scheduleReasonText";
+import { addDays } from "./scheduleDates";
 import type {
   AnalyticsSnapshot, AnalyticsTrend, ApprovedAnalyticsSnapshot, PersistedWeeklySchedule, RCType, WeeklySchedule,
 } from "./types";
@@ -17,7 +17,7 @@ export function nextWeekOptions({ weekOf, saved, missedStemTypeCounts }: {
   missedStemTypeCounts?: WeekShapeOptions["missedStemTypeCounts"];
 }): NextWeekOptions {
   const earlier = saved.filter((week) => week.weekStartDate < weekOf);
-  const lastWeek = isoDateInWeek(weekOf, -7);
+  const lastWeek = addDays(weekOf, -7);
   const sunday = earlier.find((week) => week.weekStartDate === lastWeek)?.schedule.days.SUNDAY;
   return {
     priorWeekPracticeTestReviewMinutes: sunday?.type === "practice_test"

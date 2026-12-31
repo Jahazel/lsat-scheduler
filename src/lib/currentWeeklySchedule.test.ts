@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  currentWeekInTimezone,
-  loadOrGenerateCurrentWeek,
-  showsUploadReminder,
-} from "./currentWeeklySchedule";
+import { loadOrGenerateCurrentWeek, showsUploadReminder } from "./currentWeeklySchedule";
 import { mockAnalytics, mockRules, mockStudent, mockStudentName } from "./mockData";
 import { DAY_ORDER, generateWeek } from "./engine";
 import type { ApprovedPracticeTestResult } from "./practiceTestResult";
@@ -70,7 +66,6 @@ describe("loadOrGenerateCurrentWeek", () => {
       student: { ...mockStudent, currentScore: 149 },
       studentName: mockStudentName,
       rules: mockRules,
-      timezone: "America/Chicago",
       now: () => monday,
       ...repositories,
     };
@@ -110,7 +105,6 @@ describe("loadOrGenerateCurrentWeek", () => {
       student: mockStudent,
       studentName: mockStudentName,
       rules: mockRules,
-      timezone: "America/Chicago",
       now: () => monday,
       ...repositories,
     };
@@ -141,16 +135,10 @@ describe("loadOrGenerateCurrentWeek", () => {
         student: mockStudent,
         studentName: mockStudentName,
         rules: mockRules,
-        timezone: "America/Chicago",
         now: () => monday,
         ...repositories,
       })
     ).resolves.toEqual({ kind: "analytics_required" });
-  });
-
-  it("uses the Chicago calendar week at a UTC boundary", () => {
-    expect(currentWeekInTimezone(new Date("2026-09-14T04:30:00.000Z"), "America/Chicago")).toBe("2026-09-07");
-    expect(currentWeekInTimezone(new Date("2026-09-14T05:30:00.000Z"), "America/Chicago")).toBe("2026-09-14");
   });
 
   it("orders an unsorted repository result by approval time before weighting and saving source references", async () => {
@@ -167,12 +155,12 @@ describe("loadOrGenerateCurrentWeek", () => {
       student: mockStudent,
       studentName: mockStudentName,
       rules: mockRules,
-      timezone: "America/Chicago",
       now: () => monday,
       ...repositories,
     });
     if (result.kind !== "schedule") throw new Error("Expected a saved schedule");
     expect(result.schedule.sourceSnapshotIds).toEqual(["newest", "middle", "oldest"]);
+    expect(result.schedule.generationInputs.timezone).toBe("America/Chicago");
     expect(result.schedule.generationInputs.analytics.lrAccuracyByType.Evaluate).toBeCloseTo(0.75, 5);
   });
 
@@ -192,7 +180,6 @@ describe("loadOrGenerateCurrentWeek", () => {
       student: mockStudent,
       studentName: mockStudentName,
       rules: mockRules,
-      timezone: "America/Chicago",
       now: () => new Date("2026-09-21T16:00:00.000Z"),
       ...repositories,
     });
@@ -211,7 +198,6 @@ describe("loadOrGenerateCurrentWeek", () => {
       student: mockStudent,
       studentName: mockStudentName,
       rules: mockRules,
-      timezone: "America/Chicago",
       now: () => new Date("2026-09-21T14:00:00.000Z"),
       ...repositories,
     })).resolves.toEqual({ kind: "analytics_required" });
@@ -224,7 +210,6 @@ describe("loadOrGenerateCurrentWeek", () => {
       student: { ...mockStudent, dailyCapacityMinutes: { ...mockStudent.dailyCapacityMinutes, SATURDAY: 60 } },
       studentName: mockStudentName,
       rules: mockRules,
-      timezone: "America/Chicago",
       now: () => new Date("2026-09-19T17:00:00.000Z"),
       ...repositories,
     });
@@ -245,7 +230,7 @@ describe("loadOrGenerateCurrentWeek", () => {
     const repositories = inMemoryRepositories([approvedSnapshot("thursday", "2026-09-17T13:00:00.000Z")]);
     const result = await loadOrGenerateCurrentWeek({
       studentId: "student-1", student: mockStudent, studentName: mockStudentName,
-      rules: mockRules, timezone: "America/Chicago",
+      rules: mockRules,
       now: () => new Date("2026-09-17T14:00:00.000Z"), ...repositories,
     });
     if (result.kind !== "schedule") throw new Error("Expected a saved schedule");
@@ -265,7 +250,7 @@ describe("loadOrGenerateCurrentWeek", () => {
     const input = {
       studentId: "student-1", student: { ...mockStudent,
         dailyCapacityMinutes: Object.fromEntries(Object.keys(mockStudent.dailyCapacityMinutes).map((day) => [day, 15])) as typeof mockStudent.dailyCapacityMinutes },
-      studentName: mockStudentName, rules: mockRules, timezone: "America/Chicago",
+      studentName: mockStudentName, rules: mockRules,
       now: () => monday, ...repositories,
     };
     const first = await loadOrGenerateCurrentWeek(input);
@@ -300,7 +285,7 @@ describe("loadOrGenerateCurrentWeek", () => {
     ]);
     const prior = await loadOrGenerateCurrentWeek({
       studentId: "student-1", student: { ...mockStudent, preferredPracticeTestDay: "SUNDAY", accommodationMultiplier: 1.5 },
-      studentName: mockStudentName, rules: mockRules, timezone: "America/Chicago", now: () => monday,
+      studentName: mockStudentName, rules: mockRules, now: () => monday,
       ...repositories,
     });
     if (prior.kind !== "schedule") throw new Error("Expected a saved schedule");
@@ -313,7 +298,7 @@ describe("loadOrGenerateCurrentWeek", () => {
 
     const next = await loadOrGenerateCurrentWeek({
       studentId: "student-1", student: { ...mockStudent, preferredPracticeTestDay: "SATURDAY" },
-      studentName: mockStudentName, rules: mockRules, timezone: "America/Chicago",
+      studentName: mockStudentName, rules: mockRules,
       now: () => new Date("2026-09-21T14:00:00.000Z"), ...repositories,
     });
     if (next.kind !== "schedule") throw new Error("Expected a saved schedule");
@@ -338,7 +323,7 @@ describe("loadOrGenerateCurrentWeek", () => {
     ]);
     const prior = await loadOrGenerateCurrentWeek({
       studentId: "student-1", student: { ...mockStudent, preferredPracticeTestDay: "SUNDAY" },
-      studentName: mockStudentName, rules: mockRules, timezone: "America/Chicago", now: () => monday,
+      studentName: mockStudentName, rules: mockRules, now: () => monday,
       ...repositories,
     });
     if (prior.kind !== "schedule") throw new Error("Expected a saved prior schedule");
@@ -348,7 +333,7 @@ describe("loadOrGenerateCurrentWeek", () => {
       studentId: "student-1", student: { ...mockStudent, currentScore: 140, dailyCapacityMinutes: {
         ...mockStudent.dailyCapacityMinutes, MONDAY: 60,
       } },
-      studentName: mockStudentName, rules: mockRules, timezone: "America/Chicago",
+      studentName: mockStudentName, rules: mockRules,
       now: () => new Date("2026-09-23T14:00:00.000Z"), ...repositories,
     });
     if (next.kind !== "schedule") throw new Error("Expected a saved schedule");
@@ -368,7 +353,7 @@ describe("loadOrGenerateCurrentWeek", () => {
     const repositories = inMemoryRepositories([approvedSnapshot("second", "2026-09-21T13:00:00.000Z")]);
     const result = await loadOrGenerateCurrentWeek({
       studentId: "student-1", student: { ...mockStudent, preferredPracticeTestDay: "SUNDAY" },
-      studentName: mockStudentName, rules: mockRules, timezone: "America/Chicago",
+      studentName: mockStudentName, rules: mockRules,
       now: () => new Date("2026-09-21T14:00:00.000Z"), ...repositories,
     });
     if (result.kind !== "schedule") throw new Error("Expected a saved schedule");
@@ -393,7 +378,7 @@ describe("loadOrGenerateCurrentWeek", () => {
     expect(saved.schedule.reasons).toBeUndefined();
     const result = await loadOrGenerateCurrentWeek({
       studentId: "student-1", student: mockStudent, studentName: mockStudentName, rules: mockRules,
-      timezone: "America/Chicago", now: () => monday, ...repositories,
+      now: () => monday, ...repositories,
     });
     expect(result).toEqual({ kind: "schedule", schedule: saved, nextWeek: null });
   });
@@ -411,7 +396,6 @@ describe("loadOrGenerateCurrentWeek", () => {
         student: mockStudent,
         studentName: mockStudentName,
         rules: mockRules,
-        timezone: "America/Chicago",
         now: () => monday,
         ...repositories,
       })
@@ -430,7 +414,6 @@ describe("loadOrGenerateCurrentWeek", () => {
       student: mockStudent,
       studentName: mockStudentName,
       rules: mockRules,
-      timezone: "America/Chicago",
     };
     for (const repositories of [skippedRepositories, baselineRepositories]) {
       const prior = await loadOrGenerateCurrentWeek({ ...commonInput, now: () => monday, ...repositories });
@@ -460,7 +443,6 @@ describe("loadOrGenerateCurrentWeek", () => {
         student: mockStudent,
         studentName: mockStudentName,
         rules: mockRules,
-        timezone: "America/Chicago",
         now: () => now,
         ...repositories,
         plan,
@@ -529,7 +511,7 @@ describe("loadOrGenerateCurrentWeek", () => {
       const plan: PlanStatus = { kind: "lapsed", reason: "cancelled", opensBuiltAheadUntil: new Date("2026-09-23T05:00:00.000Z") };
 
       const thursday = await loadOrGenerateCurrentWeek({
-        studentId: "student-1", student: mockStudent, studentName: mockStudentName, rules: mockRules, timezone: "America/Chicago",
+        studentId: "student-1", student: mockStudent, studentName: mockStudentName, rules: mockRules,
         now: () => new Date("2026-09-24T15:00:00.000Z"), ...repositories, plan,
       });
 
@@ -545,7 +527,7 @@ describe("loadOrGenerateCurrentWeek", () => {
       if (saturday.kind !== "schedule" || !saturday.nextWeek) throw new Error("Expected next week built on Saturday");
       const plan: PlanStatus = { kind: "lapsed", reason: "payment_failed", opensBuiltAheadUntil: new Date("2026-09-24T06:00:00.000Z") };
       const loadAt = (now: string) => loadOrGenerateCurrentWeek({
-        studentId: "student-1", student: mockStudent, studentName: mockStudentName, rules: mockRules, timezone: "America/Chicago",
+        studentId: "student-1", student: mockStudent, studentName: mockStudentName, rules: mockRules,
         now: () => new Date(now), ...repositories, plan,
       });
 
@@ -560,7 +542,7 @@ describe("loadOrGenerateCurrentWeek", () => {
       const plan: PlanStatus = { kind: "paid", plan: "weekly", ending: true, paidUntil: null, buildsUntil: new Date("2026-09-21T04:59:59.000Z") };
 
       const result = await loadOrGenerateCurrentWeek({
-        studentId: "student-1", student: mockStudent, studentName: mockStudentName, rules: mockRules, timezone: "America/Chicago",
+        studentId: "student-1", student: mockStudent, studentName: mockStudentName, rules: mockRules,
         now: () => new Date("2026-09-19T18:00:00.000Z"), ...repositories, plan,
       });
 
@@ -602,7 +584,6 @@ describe("loadOrGenerateCurrentWeek", () => {
         student,
         studentName: mockStudentName,
         rules: mockRules,
-        timezone: "America/Chicago",
         now: () => new Date(now),
         ...repositories,
       });
@@ -724,21 +705,19 @@ describe("loadOrGenerateCurrentWeek", () => {
 });
 
 describe("showsUploadReminder", () => {
-  const timezone = "America/Chicago";
-
   it("asks on Saturday and Sunday while next week has no upload", () => {
-    expect(showsUploadReminder([], new Date("2026-09-19T05:30:00.000Z"), timezone)).toBe(true);
-    expect(showsUploadReminder([], new Date("2026-09-21T04:30:00.000Z"), timezone)).toBe(true);
+    expect(showsUploadReminder([], new Date("2026-09-19T05:30:00.000Z"))).toBe(true);
+    expect(showsUploadReminder([], new Date("2026-09-21T04:30:00.000Z"))).toBe(true);
   });
 
   it("stays away from Monday to Friday", () => {
-    expect(showsUploadReminder([], new Date("2026-09-19T04:30:00.000Z"), timezone)).toBe(false);
-    expect(showsUploadReminder([], new Date("2026-09-21T05:30:00.000Z"), timezone)).toBe(false);
+    expect(showsUploadReminder([], new Date("2026-09-19T04:30:00.000Z"))).toBe(false);
+    expect(showsUploadReminder([], new Date("2026-09-21T05:30:00.000Z"))).toBe(false);
   });
 
   it("goes away once next week's upload is approved, but not for an upload earlier in the week", () => {
     const sunday = new Date("2026-09-20T15:00:00.000Z");
-    expect(showsUploadReminder([approvedSnapshot("thursday", "2026-09-17T15:00:00.000Z")], sunday, timezone)).toBe(true);
-    expect(showsUploadReminder([approvedSnapshot("saturday", "2026-09-19T17:00:00.000Z")], sunday, timezone)).toBe(false);
+    expect(showsUploadReminder([approvedSnapshot("thursday", "2026-09-17T15:00:00.000Z")], sunday)).toBe(true);
+    expect(showsUploadReminder([approvedSnapshot("saturday", "2026-09-19T17:00:00.000Z")], sunday)).toBe(false);
   });
 });

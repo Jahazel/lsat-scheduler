@@ -1,7 +1,7 @@
 # Adaptive weekly schedules, policy v3
 
 The rules are code: `src/lib/engine.ts`, its numbers and lists in `src/lib/mockData.ts`, the analytics weights in
-`src/lib/nextWeekInputs.ts`, and which week an upload counts for in `src/lib/currentWeeklySchedule.ts`. Named tests sit
+`src/lib/nextWeekInputs.ts`, and which week an upload counts for in `src/lib/scheduleDates.ts`. Named tests sit
 beside each file, and `src/lib/weekShape.test.ts` holds the order of the days. This page holds what the code cannot say.
 
 ## Who decided the rules

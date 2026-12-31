@@ -3,9 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { postgresActivityCheckIns } from "@/lib/activityCheckInRepository";
-import { currentWeekInTimezone, scheduleActivityId } from "@/lib/currentWeeklySchedule";
+import { scheduleActivityId } from "@/lib/currentWeeklySchedule";
+import { currentWeekOf } from "@/lib/scheduleDates";
 import { DAY_ORDER } from "@/lib/engine";
-import { SCHEDULE_TIMEZONE } from "@/lib/scheduleTimezone";
 import { enterStudentRequest } from "@/lib/studentEntry";
 import { findWeeklyScheduleForStudent } from "@/lib/weeklyScheduleRepository";
 import { answerAction } from "@/lib/securityLog";
@@ -29,7 +29,7 @@ export async function saveActivityCheckIn(input: z.input<typeof CheckInInput>): 
     const schedule = await findWeeklyScheduleForStudent(student.id, parsed.scheduleId);
     if (!schedule) throw new Error("Weekly schedule not found");
     const now = entry.clock.now;
-    if (schedule.weekStartDate !== currentWeekInTimezone(now, SCHEDULE_TIMEZONE)) {
+    if (schedule.weekStartDate !== currentWeekOf(now)) {
       throw new Error("Only this week's check-ins can change");
     }
 

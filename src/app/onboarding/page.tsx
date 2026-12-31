@@ -5,7 +5,7 @@ import { profileSaveStartsFreeWeek, startMissedFreeWeek } from "@/lib/freeWeek";
 import { PLAN_CHOICE_PATHS } from "@/lib/planChoice";
 import { readScanningOff } from "@/lib/scanSpending";
 import { planChoiceStanding } from "@/lib/stripeCheckout";
-import { dateInScheduleTimezone } from "@/lib/adminTestWorkspace";
+import { dateInScheduleTimezone } from "@/lib/scheduleDates";
 import { enterOnboarding } from "@/lib/studentEntry";
 import { upcomingTestMonths } from "@/lib/testMonthRepository";
 import OnboardingWizard from "./OnboardingWizard";

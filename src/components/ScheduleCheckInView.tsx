@@ -6,7 +6,8 @@ import { activityLabel } from "@/lib/activityLabel";
 import { formatDuration } from "@/lib/formatDuration";
 import { plannedActivityMinutes, scheduleActivityId } from "@/lib/currentWeeklySchedule";
 import { activitiesDueBefore, doneActivityIds, formatScheduleWeekOf, remainingActivityCount, scheduledActivityCount, weekNotes } from "@/lib/scheduleCheckInSummary";
-import { dayName, isoDateInWeek } from "@/lib/scheduleReasonText";
+import { dayName } from "@/lib/scheduleReasonText";
+import { addDays } from "@/lib/scheduleDates";
 import type { ActivityCheckIn, DayOfWeek, DayPlan, Student, WeeklySchedule } from "@/lib/types";
 import { saveActivityCheckIn } from "@/app/dashboard/actions";
 import { FailureNotice } from "@/components/FailureNotice";
@@ -165,7 +166,7 @@ export default function ScheduleCheckInView({
   const doneIds = doneActivityIds(savedCheckIns);
   const totalActivities = scheduledActivityCount(schedule);
   const doneActivities = totalActivities - remainingActivityCount(schedule, savedCheckIns);
-  const dates = DAY_ORDER.map((_, index) => isoDateInWeek(schedule.weekOf, index));
+  const dates = DAY_ORDER.map((_, index) => addDays(schedule.weekOf, index));
   const activitiesOn = (counts: (date: string) => boolean) => DAY_ORDER.reduce(
     (due, day, index) => counts(dates[index]!) ? due + schedule.days[day].activities.length : due, 0);
   const dueSoFar = today === undefined ? undefined : activitiesOn((date) => date <= today);

@@ -4,8 +4,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import userEvent from "@testing-library/user-event";
 import { generateWeek } from "@/lib/engine";
 import { mockAnalytics, mockRules, mockStudent, mockStudentName } from "@/lib/mockData";
-import { loadOrGenerateCurrentWeek, localDateInTimezone, type CurrentWeekRepositories } from "@/lib/currentWeeklySchedule";
-import { SCHEDULE_TIMEZONE } from "@/lib/scheduleTimezone";
+import { loadOrGenerateCurrentWeek, type CurrentWeekRepositories } from "@/lib/currentWeeklySchedule";
+import { dateInScheduleTimezone } from "@/lib/scheduleDates";
 import type { ActivityCheckIn, PersistedWeeklySchedule } from "@/lib/types";
 import type { RoadToTestDay } from "@/lib/roadToTestDay";
 
@@ -427,7 +427,7 @@ describe("ScheduleCheckInView", () => {
       });
       const visit = (now: Date, beforeCreate = Promise.resolve()) => loadOrGenerateCurrentWeek({
         ...repositories(beforeCreate), studentId: "student-1", student: mockStudent, studentName: mockStudentName,
-        rules: mockRules, timezone: SCHEDULE_TIMEZONE, now: () => now, plan: { kind: "paid", plan: "weekly", ending: false, paidUntil: null, buildsUntil: null },
+        rules: mockRules, now: () => now, plan: { kind: "paid", plan: "weekly", ending: false, paidUntil: null, buildsUntil: null },
       });
       const mondayNight = new Date("2026-09-15T04:59:59.000Z");
       let tuesdayVisitSaved!: () => void;
@@ -439,7 +439,7 @@ describe("ScheduleCheckInView", () => {
 
       history.replaceState(null, "", "/dashboard");
       render(<ScheduleCheckInView scheduleId={shown.schedule.id} schedule={shown.schedule.schedule} student={shown.schedule.generationInputs.student}
-        checkIns={[]} today={localDateInTimezone(mondayNight, SCHEDULE_TIMEZONE)} thisWeek={{ drillLink: null, road }} />,
+        checkIns={[]} today={dateInScheduleTimezone(mondayNight)} thisWeek={{ drillLink: null, road }} />,
       { wrapper: FailureToastProvider });
       expect(within(todayCard()).getByRole("heading", { level: 2 }).textContent).toBe("TodayMonday, Sep 14");
       expect(within(todayCard()).getAllByText("Not scheduled because this weekly schedule started Tuesday.")).toHaveLength(1);

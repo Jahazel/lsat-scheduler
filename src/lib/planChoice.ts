@@ -1,7 +1,5 @@
-import { localDateInTimezone } from "./currentWeeklySchedule";
+import { addDays, dateInScheduleTimezone } from "./scheduleDates";
 import { planPriceText, type PlanPrices } from "./planPrices";
-import { isoDateInWeek } from "./scheduleReasonText";
-import { SCHEDULE_TIMEZONE } from "./scheduleTimezone";
 
 export const PLAN_NAMES = ["weekly", "monthly"] as const;
 export type PlanName = (typeof PLAN_NAMES)[number];
@@ -35,16 +33,16 @@ function oneMonthLater(isoDate: string) {
 
 export function planChoiceOffer(prices: PlanPrices, freeWeekEndsAt: Date | null, realNow: Date): PlanChoiceOffer {
   const text = planPriceText(prices);
-  const today = localDateInTimezone(realNow, SCHEDULE_TIMEZONE);
-  const freeWeekEnd = freeWeekEndsAt ? localDateInTimezone(freeWeekEndsAt, SCHEDULE_TIMEZONE) : null;
+  const today = dateInScheduleTimezone(realNow);
+  const freeWeekEnd = freeWeekEndsAt ? dateInScheduleTimezone(freeWeekEndsAt) : null;
   return {
     plans: {
       weekly: { name: "Weekly", price: text.weekly, per: "a week", every: "each week", saving: null },
       monthly: { name: "Monthly", price: text.monthly, per: "a month", every: "each month", saving: text.monthlySaving },
     },
-    freeWeek: freeWeekEnd ? { endsLong: longDate.format(isoDay(isoDateInWeek(freeWeekEnd, -1))) } : null,
+    freeWeek: freeWeekEnd ? { endsLong: longDate.format(isoDay(addDays(freeWeekEnd, -1))) } : null,
     renews: {
-      weekly: shortDate.format(isoDay(isoDateInWeek(today, 7))),
+      weekly: shortDate.format(isoDay(addDays(today, 7))),
       monthly: shortDate.format(isoDay(oneMonthLater(today))),
     },
   };

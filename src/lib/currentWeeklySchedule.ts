@@ -3,7 +3,9 @@ import type { ApprovedPracticeTestResult } from "./practiceTestResult";
 import { planCoversWeek } from "./planCoverage";
 import type { PlanStatus } from "./planStatus";
 import { newestApprovedSnapshots, nextWeekOptions, performanceTrend } from "./nextWeekInputs";
-import { isoDateInWeek, unscheduledDaySentence } from "./scheduleReasonText";
+import { addDays, currentWeekOf, dateInScheduleTimezone, uploadWeekOf, daysSinceMonday } from "./scheduleDates";
+import { unscheduledDaySentence } from "./scheduleReasonText";
+import { SCHEDULE_TIMEZONE } from "./scheduleTimezone";
 import type {
   Activity,
   ApprovedAnalyticsSnapshot,
@@ -48,76 +50,36 @@ interface LoadOrGenerateCurrentWeekInput extends CurrentWeekRepositories {
   student: Student;
   studentName: string;
   rules: RulesConfig;
-  timezone: string;
   now: () => Date;
   plan: PlanStatus;
-}
-
-function localDateParts(date: Date, timezone: string) {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: timezone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(date);
-  const value = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value;
-  return { year: Number(value("year")), month: Number(value("month")), day: Number(value("day")) };
-}
-
-export function localDateInTimezone(now: Date, timezone: string) {
-  const { year, month, day } = localDateParts(now, timezone);
-  return new Date(Date.UTC(year, month - 1, day)).toISOString().slice(0, 10);
-}
-
-function mondayOf(isoDate: string) {
-  const date = new Date(`${isoDate}T00:00:00.000Z`);
-  const weekday = date.getUTCDay();
-  date.setUTCDate(date.getUTCDate() + (weekday === 0 ? -6 : 1 - weekday));
-  return date.toISOString().slice(0, 10);
-}
-
-export function currentWeekInTimezone(now: Date, timezone: string) {
-  return mondayOf(localDateInTimezone(now, timezone));
-}
-
-const SATURDAY_TO_NEXT_MONDAY_DAYS = 2;
-
-export function uploadWeekOf(approvedAt: Date, timezone: string) {
-  return mondayOf(isoDateInWeek(localDateInTimezone(approvedAt, timezone), SATURDAY_TO_NEXT_MONDAY_DAYS));
 }
 
 export function approvedForWeek<Approval extends { approvedAt: string }>(
   approvals: Approval[],
   weekStartDate: string,
-  timezone: string,
 ) {
-  return approvals.filter((approval) => uploadWeekOf(new Date(approval.approvedAt), timezone) === weekStartDate);
+  return approvals.filter((approval) => uploadWeekOf(new Date(approval.approvedAt)) === weekStartDate);
 }
 
 function approvedUpToWeek<Approval extends { approvedAt: string }>(
   approvals: Approval[],
   weekStartDate: string,
-  timezone: string,
 ) {
-  return approvals.filter((approval) => uploadWeekOf(new Date(approval.approvedAt), timezone) <= weekStartDate);
+  return approvals.filter((approval) => uploadWeekOf(new Date(approval.approvedAt)) <= weekStartDate);
 }
 
-export const isUploadWeekend = (now: Date, timezone: string) => uploadWeekOf(now, timezone) !== currentWeekInTimezone(now, timezone);
+export const isUploadWeekend = (now: Date) => uploadWeekOf(now) !== currentWeekOf(now);
 
-export function nextWeekHasUpload(snapshots: ApprovedAnalyticsSnapshot[], now: Date, timezone: string) {
-  const nextWeek = isoDateInWeek(currentWeekInTimezone(now, timezone), 7);
-  return approvedForWeek(snapshots, nextWeek, timezone).length > 0;
+export function nextWeekHasUpload(snapshots: ApprovedAnalyticsSnapshot[], now: Date) {
+  const nextWeek = addDays(currentWeekOf(now), 7);
+  return approvedForWeek(snapshots, nextWeek).length > 0;
 }
 
-export function showsUploadReminder(snapshots: ApprovedAnalyticsSnapshot[], now: Date, timezone: string) {
-  return isUploadWeekend(now, timezone) && !nextWeekHasUpload(snapshots, now, timezone);
+export function showsUploadReminder(snapshots: ApprovedAnalyticsSnapshot[], now: Date) {
+  return isUploadWeekend(now) && !nextWeekHasUpload(snapshots, now);
 }
 
-export function currentDayInTimezone(now: Date, timezone: string): DayOfWeek {
-  const { year, month, day } = localDateParts(now, timezone);
-  const dayOfWeek = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
-  return DAY_ORDER[dayOfWeek === 0 ? 6 : dayOfWeek - 1];
-}
+export const currentDayOfWeek = (now: Date): DayOfWeek => DAY_ORDER[daysSinceMonday(dateInScheduleTimezone(now))];
 
 export function generateRemainingWeek(
   student: Student,
@@ -159,24 +121,24 @@ export async function loadOrGenerateCurrentWeek(
   input: LoadOrGenerateCurrentWeekInput
 ): Promise<LoadOrGenerateCurrentWeekResult> {
   const now = input.now();
-  const weekStartDate = currentWeekInTimezone(now, input.timezone);
-  const nextWeekStartDate = isoDateInWeek(weekStartDate, 7);
+  const weekStartDate = currentWeekOf(now);
+  const nextWeekStartDate = addDays(weekStartDate, 7);
   const existing = await input.weeklySchedules.findByStudentAndWeek(input.studentId, weekStartDate);
-  const builtAhead = existing && currentWeekInTimezone(new Date(existing.generatedAt), input.timezone) < weekStartDate;
+  const builtAhead = existing && currentWeekOf(new Date(existing.generatedAt)) < weekStartDate;
   const opens = (existing && !builtAhead)
     || planCoversWeek(input.plan, weekStartDate, builtAhead ? "open_built_ahead" : "start_upload");
   if (!opens) {
-    const saved = isUploadWeekend(now, input.timezone) && await input.weeklySchedules.findByStudentAndWeek(input.studentId, nextWeekStartDate);
+    const saved = isUploadWeekend(now) && await input.weeklySchedules.findByStudentAndWeek(input.studentId, nextWeekStartDate);
     return saved ? { kind: "next_week_preview", schedule: saved } : { kind: "plan_required" };
   }
 
   let eligibleSnapshots: Promise<ApprovedAnalyticsSnapshot[]> | undefined;
   const snapshots = () => (eligibleSnapshots ??= input.snapshots.listEligibleForStudent(input.studentId));
   const current = existing
-    ?? await buildAndSaveWeek(input, await snapshots(), weekStartDate, currentDayInTimezone(now, input.timezone));
+    ?? await buildAndSaveWeek(input, await snapshots(), weekStartDate, currentDayOfWeek(now));
   if (current) await input.activityCheckIns.ensureForSchedule(current);
 
-  const nextWeek = isUploadWeekend(now, input.timezone)
+  const nextWeek = isUploadWeekend(now)
     && planCoversWeek(input.plan, nextWeekStartDate, current ? "build_next_week" : "start_upload")
     ? await input.weeklySchedules.findByStudentAndWeek(input.studentId, nextWeekStartDate)
       ?? await buildAndSaveWeek(input, await snapshots(), nextWeekStartDate, "MONDAY")
@@ -191,11 +153,11 @@ async function buildAndSaveWeek(
   weekStartDate: string,
   createdOn: DayOfWeek,
 ) {
-  const [latestSnapshot] = newestApprovedSnapshots(approvedForWeek(eligibleSnapshots, weekStartDate, input.timezone));
+  const [latestSnapshot] = newestApprovedSnapshots(approvedForWeek(eligibleSnapshots, weekStartDate));
   if (!latestSnapshot) return null;
   const { analytics, sourceSnapshotIds } = performanceTrend(
-    approvedUpToWeek(eligibleSnapshots, weekStartDate, input.timezone), weekStartDate);
-  const [practiceTest] = approvedForWeek(await input.practiceTestResults.listForStudent(input.studentId), weekStartDate, input.timezone)
+    approvedUpToWeek(eligibleSnapshots, weekStartDate), weekStartDate);
+  const [practiceTest] = approvedForWeek(await input.practiceTestResults.listForStudent(input.studentId), weekStartDate)
     .filter((result) => new Date(result.approvedAt) >= new Date(latestSnapshot.approvedAt))
     .sort((a, b) => b.approvedAt.localeCompare(a.approvedAt) || a.id.localeCompare(b.id));
 
@@ -213,7 +175,7 @@ async function buildAndSaveWeek(
     sourceSnapshotIds,
     generationInputs: {
       student: input.student,
-      timezone: input.timezone,
+      timezone: SCHEDULE_TIMEZONE,
       remainingDays: DAY_ORDER.slice(DAY_ORDER.indexOf(createdOn)),
       analytics,
       priorWeekPracticeTestReviewMinutes: options.priorWeekPracticeTestReviewMinutes,

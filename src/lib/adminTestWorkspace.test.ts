@@ -274,7 +274,6 @@ it("carries performance trend and Sunday practice-test review across three simul
       },
       studentName: "Admin",
       rules: mockRules,
-      timezone: "America/Chicago",
       now: () => time,
     });
   };

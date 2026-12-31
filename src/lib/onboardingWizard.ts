@@ -17,7 +17,7 @@ import {
 import { activityLabel, lrTypesName } from "./activityLabel";
 import { summarizeAnalyticsRows } from "./analytics";
 import type { SnapshotApprovalMetadata } from "./analyticsSnapshots";
-import { currentWeekInTimezone } from "./currentWeeklySchedule";
+import { mondayOf, daysSinceMonday } from "./scheduleDates";
 import { DAY_ORDER, generateWeek } from "./engine";
 import { formatDuration } from "./formatDuration";
 import { mockRules } from "./mockData";
@@ -225,8 +225,8 @@ export function activeDraft(state: WizardState): ReviewDraft | null {
 export type WeekDrills = { day: DayOfWeek; items: PreviewDrill[] };
 
 function drillsFor(profile: StudentProfileInput, rows: AnalyticsExtractedRow[], today: string): WeekDrills | null {
-  const todayIndex = (utcDay(today).getUTCDay() + 6) % 7;
-  const weekOf = currentWeekInTimezone(utcDay(today), "UTC");
+  const todayIndex = daysSinceMonday(today);
+  const weekOf = mondayOf(today);
   const week = generateWeek(
     profile,
     { weekOf, ...summarizeAnalyticsRows(rows) },
