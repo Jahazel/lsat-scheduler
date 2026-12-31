@@ -3,7 +3,7 @@ import { PagePlaceholder } from "@/components/PagePlaceholder";
 
 const CARD = "rounded-md border border-vellum-line bg-paper p-5 md:p-8";
 const BUTTON = "flex h-11 shrink-0 items-center justify-center rounded-sm border border-vellum-line bg-paper px-5 text-body leading-[20px] font-medium";
-const REMOVED = ["Your profile", "Approved and legacy analytics snapshots", "Weekly schedules", "Activity check-ins"];
+const REMOVED = ["Your profile", "Approved analytics snapshots", "Weekly schedules", "Activity check-ins"];
 
 export default function AccountLoading() {
   return (
