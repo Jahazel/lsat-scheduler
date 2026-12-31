@@ -20,7 +20,6 @@ const joinedDay = new Intl.DateTimeFormat("en-US", { month: "short", day: "numer
 function testLeft(goalTestDate: string, now: Date) {
   const countdown = testCountdown(goalTestDate, now, SCHEDULE_TIMEZONE);
   if (countdown === null) return "Passed";
-  if (countdown.kind === "today") return "Test day";
   return `${countdown.days} ${countdown.days === 1 ? "day" : "days"}`;
 }
 

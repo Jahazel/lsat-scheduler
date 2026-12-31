@@ -42,7 +42,6 @@ export default async function SiteHeader() {
         initials={initialsFor(user.name, user.email)}
         email={user.email ?? ""}
         countdownLabel={state?.countdownLabel ?? null}
-        isTestDay={state?.isTestDay ?? false}
         uploadNeeded={state?.uploadNeeded ?? false}
         logOut={logOut}
       />
@@ -73,7 +72,6 @@ export default async function SiteHeader() {
           initials={initialsFor(user.name, user.email)}
           email={user.email ?? ""}
           countdownLabel={state.countdownLabel}
-          isTestDay={state.isTestDay}
           uploadNeeded={state.uploadNeeded}
           logOut={logOut}
         />

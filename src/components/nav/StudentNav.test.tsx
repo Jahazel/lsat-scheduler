@@ -14,7 +14,7 @@ afterEach(() => { cleanup(); mocks.pathname = "/dashboard"; });
 
 const props: StudentNavProps = {
   name: "Dana Rivers", initials: "DR", email: "dana@example.test", countdownLabel: "61 days to test",
-  isTestDay: false, uploadNeeded: false, logOut: async () => ({ goTo: "/?signedOut=1" as const }),
+  uploadNeeded: false, logOut: async () => ({ goTo: "/?signedOut=1" as const }),
 };
 
 const desktopTabs = () => within(screen.getAllByRole("navigation", { name: "Primary" })[0]!).getAllByRole("link");
@@ -65,20 +65,19 @@ describe("phone tab bar", () => {
 describe("countdown chip", () => {
   const goal = "2026-11-20";
   const at = (date: string) => testCountdownLabel(testCountdown(goal, new Date(`${date}T18:00:00Z`), "America/Chicago"));
-  const chip = () => screen.queryByText(/ to test$|^Test day$/);
+  const chip = () => screen.queryByText(/ to test$/);
 
   it.each([
     ["2026-11-10", "10 days to test"],
     ["2026-11-19", "1 day to test"],
-    ["2026-11-20", "Test day"],
   ])("on %s reads %s", (date, words) => {
-    render(<StudentNav {...props} countdownLabel={at(date)} isTestDay={words === "Test day"} />);
+    render(<StudentNav {...props} countdownLabel={at(date)} />);
     expect(chip()?.textContent).toBe(words);
   });
 
-  it("is hidden once the test date has passed", () => {
-    expect(at("2026-11-21")).toBeNull();
-    render(<StudentNav {...props} countdownLabel={at("2026-11-21")} />);
+  it.each(["2026-11-20", "2026-11-21"])("is hidden on %s, from the goal test date on", (date) => {
+    expect(at(date)).toBeNull();
+    render(<StudentNav {...props} countdownLabel={at(date)} />);
     expect(chip()).toBeNull();
   });
 

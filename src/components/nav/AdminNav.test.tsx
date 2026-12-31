@@ -16,7 +16,7 @@ import type { FailureCode } from "@/lib/unexpectedFailure";
 
 const props = {
   name: "Quinn Avery", initials: "QA", email: "qa@example.test", countdownLabel: "30 days to test",
-  isTestDay: false, uploadNeeded: true, logOut: async () => ({ goTo: "/?signedOut=1" as const }),
+  uploadNeeded: true, logOut: async () => ({ goTo: "/?signedOut=1" as const }),
 };
 
 const adminTabs = (name: string) => screen.getAllByRole("navigation", { name }).map((nav) => within(nav).getAllByRole("link"));

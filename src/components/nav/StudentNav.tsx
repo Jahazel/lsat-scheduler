@@ -15,7 +15,6 @@ export interface StudentNavProps {
   initials: string;
   email: string;
   countdownLabel: string | null;
-  isTestDay: boolean;
   uploadNeeded: boolean;
   logOut: () => Promise<SignOutAnswer>;
 }
@@ -114,11 +113,11 @@ export function AvatarMenu({ name, initials, email, logOut, compact, admin = fal
   );
 }
 
-function CountdownChip({ label, isTestDay, className }: { label: string; isTestDay: boolean; className?: string }) {
+function CountdownChip({ label, className }: { label: string; className?: string }) {
   return (
-    <span className={cx("h-8 shrink-0 items-center gap-1.5 rounded-pill px-3 text-caption", isTestDay ? "bg-ink text-chalk" : "bg-vellum text-smoke", className)}>
+    <span className={cx("h-8 shrink-0 items-center gap-1.5 rounded-pill bg-vellum px-3 text-caption text-smoke", className)}>
       <NavIcon name="flag" className="size-3.5" />
-      <span className={cx("font-medium", isTestDay ? "text-chalk" : "text-ink")}>{label}</span>
+      <span className="font-medium text-ink">{label}</span>
     </span>
   );
 }
@@ -158,7 +157,6 @@ export default function StudentNav(props: StudentNavProps) {
             {props.countdownLabel && (
               <CountdownChip
                 label={props.countdownLabel}
-                isTestDay={props.isTestDay}
                 className="hidden @[860px]:flex"
               />
             )}

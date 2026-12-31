@@ -9,7 +9,6 @@ import { testCountdown, testCountdownLabel } from "@/lib/testCountdown";
 
 export interface StudentNavState {
   countdownLabel: string | null;
-  isTestDay: boolean;
   uploadNeeded: boolean;
 }
 
@@ -53,7 +52,6 @@ export async function loadStudentNavState(
 
   return {
     countdownLabel: testCountdownLabel(countdown),
-    isTestDay: countdown?.kind === "today",
     uploadNeeded: !hasCurrentWeek && !uploadConfirmed,
   };
 }

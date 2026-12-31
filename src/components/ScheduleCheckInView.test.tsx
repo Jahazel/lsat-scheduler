@@ -269,15 +269,12 @@ describe("ScheduleCheckInView", () => {
       expect(within(summary()).queryByText(/On pace|done/)).toBeNull();
     });
 
-    it("counts days under a week out, and says Test day on the day", () => {
-      const { unmount } = renderWeek({ road: { ...road, month: "November", year: "2026", left: { kind: "days", count: 4 } } });
+    it("counts days under a week out", () => {
+      renderWeek({ road: { ...road, month: "November", year: "2026", left: { kind: "days", count: 4 } } });
       expect(within(summary()).getByText("4 days to the November LSAT")).toBeTruthy();
-      unmount();
-      renderWeek({ road: { ...road, left: { kind: "test_day" } } });
-      expect(within(summary()).getByText("Test day")).toBeTruthy();
     });
 
-    it("says the test has passed and links to Study settings after the test date", () => {
+    it("says the test has passed and links to Study settings from the goal test date on", () => {
       renderWeek({ road: { ...road, month: "November", year: "2026", left: { kind: "passed" } } });
       expect(summary().textContent).toContain("Your November LSAT has passed. Set your next test date in Study settings.");
       expect(within(summary()).getByRole("link", { name: "Study settings" }).getAttribute("href")).toBe("/settings");
