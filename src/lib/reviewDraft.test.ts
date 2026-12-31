@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { reviewedRows, snapshotApproval } from "./analyticsReview";
-import { accuracyMessage, confirmLock, reviewDraftReducer, startTypedDraft, tierMessage, type ReviewAction, type ReviewDraft } from "./reviewDraft";
+import { missingTypes, reviewedRows, snapshotApproval } from "./analyticsReview";
+import { accuracyMessage, addTypeOptions, confirmLock, listedTypes, reviewDraftReducer, startTypedDraft, tierMessage, type ReviewAction, type ReviewDraft } from "./reviewDraft";
 
 const startedAt = new Date("2026-10-18T12:00:00.000Z");
 const confirmedAt = new Date("2026-10-18T12:05:00.000Z");
@@ -91,5 +91,32 @@ describe("typed analytics", () => {
     );
 
     expect(confirmLock(draft.review)?.reason).toBe("Add a percentage or a Highest or High tier to confirm.");
+  });
+});
+
+describe("question type search", () => {
+  const withAnalogy = apply(startTypedDraft(startedAt), { type: "addType", rowType: "Analogy (LR)" });
+
+  it.each(["(LR)", "("])("finds the types that contain %s and are not on the list yet", (query) => {
+    expect(addTypeOptions(withAnalogy, query)).toEqual({
+      accuracy: ["Except (LR)", "Miscellaneous (LR)"],
+      flags: ["Phenomenon-hypothesis (LR)"],
+    });
+  });
+
+  it.each(["(LR)", "("])("finds a type already on the list from %s", (query) => {
+    expect(listedTypes(withAnalogy, query)).toEqual(["Analogy (LR)"]);
+  });
+
+  it("matches letters only at the start of a word", () => {
+    expect(addTypeOptions(withAnalogy, "hyp")).toEqual({ accuracy: [], flags: ["Phenomenon-hypothesis (LR)"] });
+    expect(addTypeOptions(withAnalogy, "ypothesis")).toEqual({ accuracy: [], flags: [] });
+    expect(listedTypes(withAnalogy, "nalogy")).toEqual([]);
+  });
+
+  it("offers every missing type for an empty search", () => {
+    const { accuracy, flags } = addTypeOptions(withAnalogy, "");
+    expect([...accuracy, ...flags].sort()).toEqual(missingTypes(withAnalogy.review).map(({ type }) => type).sort());
+    expect(listedTypes(withAnalogy, "")).toEqual([]);
   });
 });
