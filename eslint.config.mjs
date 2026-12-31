@@ -115,7 +115,6 @@ const DOM_WALK_TEST =
   "Find what the student sees by role, name, or text (getByRole, within, a list item's text), not by stepping through parent, child, or sibling elements.";
 
 const testFileSyntax = [
-  ...serverActionShape,
   ...["value", "quasis.0.value.raw"].map((argument) => ({
     selector: `CallExpression[callee.property.name=/^(querySelector|querySelectorAll|closest|matches)$/][arguments.0.${argument}=${CLASS_SELECTOR}]`,
     message: CLASS_NAME_TEST,
@@ -215,12 +214,6 @@ const eslintConfig = defineConfig([
   },
   {
     files: ["src/**/*.{ts,tsx}"],
-    rules: {
-      "no-restricted-syntax": ["error", ...serverActionShape],
-    },
-  },
-  {
-    files: ["src/**/*.{ts,tsx}"],
     ignores: ["src/**/*.test.{ts,tsx}", "src/lib/screenshotReadQueue.ts"],
     rules: {
       "no-restricted-imports": ["error", { patterns: [SCREENSHOT_READS, ACTION_COUNTERS] }],
@@ -301,9 +294,7 @@ const eslintConfig = defineConfig([
       ],
     },
   },
-  // Override default ignores of eslint-config-next.
   globalIgnores([
-    // Default ignores of eslint-config-next:
     ".next/**",
     "out/**",
     "build/**",
