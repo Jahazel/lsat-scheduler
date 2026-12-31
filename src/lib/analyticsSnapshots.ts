@@ -1,4 +1,3 @@
-import type { StudentClock } from "./adminTestWorkspace";
 import { dateInScheduleTimezone } from "./scheduleDates";
 import { z } from "zod";
 import { summarizeAnalyticsRows } from "./analytics";
@@ -121,11 +120,7 @@ export function checkApprovalTimes(
   return { extractedAt, confirmedAt };
 }
 
-export function snapshotWeekOptions(clock: StudentClock) {
-  return clock.simulated ? { weekOf: dateInScheduleTimezone(clock.now) } : {};
-}
-
-export function prepareApprovedSnapshot(input: unknown, approvedAt = new Date(), realNow = approvedAt, options: { allowAdminSample?: boolean; weekOf?: string } = {}) {
+export function prepareApprovedSnapshot(input: unknown, approvedAt = new Date(), realNow = approvedAt, options: { allowAdminSample?: boolean } = {}) {
   const parsed = SnapshotApprovalSchema.safeParse(input);
   if (!parsed.success) {
     throw new SnapshotApprovalError("Confirm that the reviewed extraction matches your latest analytics.");
@@ -168,7 +163,7 @@ export function prepareApprovedSnapshot(input: unknown, approvedAt = new Date(),
   });
 
   return {
-    weekOf: options.weekOf ?? approvedAt.toISOString().slice(0, 10),
+    weekOf: dateInScheduleTimezone(approvedAt),
     lrAccuracyByType: lrAccuracy.data,
     lrTopPriorityLogicTypes: values.lrTopPriorityLogicTypes as LRLogicType[],
     rcAccuracyByType: rcAccuracy.data,

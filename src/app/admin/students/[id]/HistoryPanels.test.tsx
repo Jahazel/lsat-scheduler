@@ -60,8 +60,8 @@ describe("Past weeks", () => {
   });
 });
 
-const snapshot = (id: string, weekOf: string, lr: Record<string, number>, score: number | null = null) =>
-  ({ id, weekOf, approvedAt: `${weekOf}T12:00:00.000Z`, lrAccuracyByType: lr, rcAccuracyByType: { Law: 0.6 }, score });
+const snapshot = (id: string, day: string, lr: Record<string, number>, score: number | null = null) =>
+  ({ id, approvedAt: `${day}T18:00:00.000Z`, lrAccuracyByType: lr, rcAccuracyByType: { Law: 0.6 }, score });
 const nineTypes = Object.fromEntries(["Weaken", "Flaw", "Evaluate", "Inference", "Principle", "Strengthen", "Must be true", "Must be false", "Argument part"]
   .map((type, index) => [type, 0.3 + index * 0.05]));
 
@@ -80,9 +80,9 @@ describe("Progress", () => {
 
   it("lists uploads newest first with the newest open, and a row opens to its full snapshot", async () => {
     render(<ProgressPanel score={159} goal={170} hasPastWeeks months={uploadHistory([
-      snapshot("old", "2026-10-26", { ...nineTypes, Weaken: 0.2 }),
-      snapshot("new", "2026-11-02", nineTypes),
-    ], [{ weekOf: "2026-10-26", prepTest: 141, missed: 13, missedStemTypeCounts: { Weaken: 4 } }])} />);
+      snapshot("old", "2026-10-24", { ...nineTypes, Weaken: 0.2 }),
+      snapshot("new", "2026-10-31", nineTypes),
+    ], [{ approvedAt: "2026-10-24T18:00:00.000Z", prepTest: 141, missed: 13, missedStemTypeCounts: { Weaken: 4 } }])} />);
     expect(screen.getByText((_, element) => element?.tagName === "P" && element.textContent === "goal 170 · 2 uploads")).toBeTruthy();
     expect(screen.queryByText(/No past weeks yet/)).toBeNull();
     const [newest, older] = screen.getAllByRole("button", { expanded: true }).concat(screen.getAllByRole("button", { expanded: false }));

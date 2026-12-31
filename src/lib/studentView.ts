@@ -10,7 +10,7 @@ import { findStudentWithJoinDate, listStudentsWithOwners } from "./studentReposi
 import type { DayOfWeek } from "./types";
 import { uploadHistory } from "./uploadHistory";
 import { listStudentIdsWithScheduleForWeek, postgresCurrentWeekRepositories } from "./weeklyScheduleRepository";
-import { listPracticeTestsByWeek } from "./weeklyUploadRepository";
+import { listPracticeTestsWithMisses } from "./weeklyUploadRepository";
 
 const weeklyMinutes = (daily: Record<DayOfWeek, number>) => Object.values(daily).reduce((sum, minutes) => sum + minutes, 0);
 
@@ -22,7 +22,7 @@ export async function loadStudentView(id: string, now: Date, requestedPastWeek?:
   const [plan, snapshots, practiceTests] = await Promise.all([
     loadAccountPlan(record.userId, now),
     listApprovedAnalyticsSnapshots(record.id),
-    listPracticeTestsByWeek(record.id),
+    listPracticeTestsWithMisses(record.id),
   ]);
   const [pastWeeks, thisWeek] = await Promise.all([
     loadPastWeeks({ studentId: record.id, thisWeekStart, requestedWeek: requestedPastWeek }),

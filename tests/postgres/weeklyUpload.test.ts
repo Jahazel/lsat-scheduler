@@ -10,6 +10,7 @@ import { listWeeklySchedulesForStudent } from "../../src/lib/weeklyScheduleRepos
 import { postgresActivityCheckIns } from "../../src/lib/activityCheckInRepository";
 import { approveWeeklyUpload, listApprovedPracticeTestResults } from "../../src/lib/weeklyUploadRepository";
 import { prepareWeeklyUpload } from "../../src/lib/weeklyUpload";
+import { loadStudentView } from "../../src/lib/studentView";
 import { loadStudentNavState } from "../../src/lib/studentNav";
 import { PT158_FIXTURES } from "../../src/lib/practiceTestFixtures/pt158";
 import { DAY_ORDER } from "../../src/lib/engine";
@@ -130,6 +131,22 @@ it("a Saturday confirmation saves the snapshot, the practice-test result, and th
   expect(thisWeek).not.toContain("Plan next week");
   expect(thisWeek.indexOf("Your plan for next week")).toBeGreaterThan(thisWeek.indexOf("Your plan for this week"));
   expect((await listWeeklySchedulesForStudent(studentId)).map(({ weekStartDate }) => weekStartDate)).toEqual(["2026-10-19", "2026-10-12"]);
+});
+
+it("a Sunday evening confirmation saves the Central day, and the admin's Progress tab shows each practice test with its own upload", async () => {
+  const { studentId } = await studentWithThisWeek();
+  const sundayEvening = new Date("2026-10-19T00:30:00Z");
+  vi.setSystemTime(sundayEvening);
+
+  await expect(confirmWeeklyUpload(upload(sundayEvening))).rejects.toThrow("redirect:/dashboard");
+
+  expect((await listApprovedAnalyticsSnapshots(studentId))[0]).toMatchObject({ weekOf: "2026-10-18", approvedAt: sundayEvening.toISOString() });
+  expect((await database.owner.execute(sql`select week_of::text from practice_test_results where student_id = ${studentId}`)).rows)
+    .toEqual([{ week_of: "2026-10-18" }]);
+  const view = await loadStudentView(studentId, sundayEvening);
+  expect(view?.uploads.flatMap((month) => month.uploads).map(({ label, practiceTest }) => [label, practiceTest?.prepTest])).toEqual([
+    ["Oct 19 – 25", 158], ["Oct 12 – 18", undefined],
+  ]);
 });
 
 const PLAN_REFUSAL = { error: "Pick a plan to get new weekly schedules." };

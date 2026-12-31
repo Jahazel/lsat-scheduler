@@ -4,7 +4,7 @@ import { dateInScheduleTimezone } from "@/lib/scheduleDates";
 import { enterStudentRequest } from "@/lib/studentEntry";
 import { redirect } from "next/navigation";
 import { createStudent } from "@/lib/studentRepository";
-import { SnapshotApprovalError, SnapshotSaveLimitReached, snapshotWeekOptions, prepareApprovedSnapshot, summarizeApprovedRows, type SnapshotApprovalMetadata } from "@/lib/analyticsSnapshots";
+import { SnapshotApprovalError, SnapshotSaveLimitReached, prepareApprovedSnapshot, summarizeApprovedRows, type SnapshotApprovalMetadata } from "@/lib/analyticsSnapshots";
 import { answerAction, recordSecurityEvent } from "@/lib/securityLog";
 import { isPlanName, PLAN_CHOICE_PATHS } from "@/lib/planChoice";
 import { startCheckout } from "@/lib/stripeCheckout";
@@ -40,7 +40,7 @@ export async function createStudentProfile(
     try {
       const approvedSnapshot =
         analyticsRows.length > 0 && analyticsApproval
-          ? prepareApprovedSnapshot({ ...summarizeApprovedRows(analyticsRows), ...analyticsApproval }, clock.now, clock.real, snapshotWeekOptions(clock))
+          ? prepareApprovedSnapshot({ ...summarizeApprovedRows(analyticsRows), ...analyticsApproval }, clock.now, clock.real)
           : null;
       student = await createStudent(accountId, studentFields, {
         snapshot: approvedSnapshot && { values: approvedSnapshot, realNow: clock.real },

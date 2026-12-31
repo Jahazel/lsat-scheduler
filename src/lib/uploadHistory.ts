@@ -1,14 +1,15 @@
 import { dayLabel, monthLabel, weekLabel } from "./progressHistory";
+import { dateInScheduleTimezone, uploadWeekOf } from "./scheduleDates";
 import type { AnalyticsSnapshot, LRStemType, LRType, RCType } from "./types";
 
-type Snapshot = Pick<AnalyticsSnapshot, "weekOf" | "lrAccuracyByType" | "rcAccuracyByType"> & { id: string; approvedAt: string; score: number | null };
-type PracticeTest = { weekOf: string; prepTest: number; missed: number; missedStemTypeCounts: Partial<Record<LRStemType, number>> };
+type Snapshot = Pick<AnalyticsSnapshot, "lrAccuracyByType" | "rcAccuracyByType"> & { id: string; approvedAt: string; score: number | null };
+type PracticeTest = { approvedAt: string; prepTest: number; missed: number; missedStemTypeCounts: Partial<Record<LRStemType, number>> };
 
 export type TypeAccuracy = { type: LRType; accuracy: number; change: number | null };
 
 export type Upload = {
   id: string;
-  weekOf: string;
+  approvedAt: string;
   label: string;
   tag: "Newest" | "First upload" | null;
   score: number | null;
@@ -34,11 +35,11 @@ function upload(snapshot: Snapshot, before: Snapshot | undefined, scoreBefore: n
       return { type, accuracy, change: earlier === undefined ? null : accuracy - earlier };
     })
     .toSorted((first, second) => first.accuracy - second.accuracy);
-  const test = practiceTests.find((practiceTest) => practiceTest.weekOf === snapshot.weekOf);
+  const test = practiceTests.find((practiceTest) => practiceTest.approvedAt === snapshot.approvedAt);
   return {
     id: snapshot.id,
-    weekOf: snapshot.weekOf,
-    label: weekLabel(snapshot.weekOf),
+    approvedAt: snapshot.approvedAt,
+    label: weekLabel(uploadWeekOf(new Date(snapshot.approvedAt))),
     tag,
     score: snapshot.score,
     scoreChange: snapshot.score === null || scoreBefore === null ? null : snapshot.score - scoreBefore,
@@ -63,7 +64,7 @@ export function scoreSinceFirst(months: UploadMonth[]): { change: number; since:
   const newest = scored[0];
   const first = scored.at(-1);
   if (!newest || !first || newest === first) return null;
-  return { change: newest.score - first.score, since: dayLabel(first.weekOf) };
+  return { change: newest.score - first.score, since: dayLabel(dateInScheduleTimezone(new Date(first.approvedAt))) };
 }
 
 export function uploadHistory(snapshots: Snapshot[], practiceTests: PracticeTest[]): UploadMonth[] {
@@ -73,7 +74,7 @@ export function uploadHistory(snapshots: Snapshot[], practiceTests: PracticeTest
   for (let index = newest; index >= 0; index--) {
     const snapshot = oldestFirst[index]!;
     const tag = index === newest ? "Newest" : index === 0 ? "First upload" : null;
-    const month = monthLabel(snapshot.weekOf);
+    const month = monthLabel(uploadWeekOf(new Date(snapshot.approvedAt)));
     let group = months.at(-1);
     if (group?.month !== month) {
       group = { month, uploads: [] };
