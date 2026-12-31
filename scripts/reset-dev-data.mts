@@ -1,7 +1,7 @@
 import { closePostgresDatabase, getPostgresDatabase, requirePostgresScriptTarget } from "../src/lib/postgres";
-import { activityCheckIns, analyticsSnapshots, students, weeklySchedules } from "../src/lib/postgresSchema";
+import { activityCheckIns, analyticsSnapshots, practiceTestResults, students, weeklySchedules } from "../src/lib/postgresSchema";
 
-const tables = { activityCheckIns, weeklySchedules, analyticsSnapshots, students };
+const tables = { activityCheckIns, weeklySchedules, practiceTestResults, analyticsSnapshots, students };
 
 class UserRefusalError extends Error {}
 
@@ -11,7 +11,7 @@ try {
   }
   const host = requirePostgresScriptTarget();
   if (!process.argv.includes("--yes")) {
-    throw new UserRefusalError(`This deletes all students, Analytics snapshots, Weekly schedules, and Activity check-ins on ${host}. Re-run with --yes to confirm.`);
+    throw new UserRefusalError(`This deletes all students, Analytics snapshots, Practice-test results, Weekly schedules, and Activity check-ins on ${host}. Re-run with --yes to confirm.`);
   }
 
   const deleted = await getPostgresDatabase().transaction(async (transaction) => {
