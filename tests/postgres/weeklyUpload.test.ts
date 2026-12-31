@@ -60,7 +60,6 @@ type Billing = Parameters<typeof database.writeBillingRecordAsOwner>[1] | null;
 async function studentWithThisWeek(role: "student" | "admin" = "student", billing: Billing = {}) {
   vi.setSystemTime(MONDAY);
   const account = await database.createAccountAsOwner({ email: `${role}@example.test`, name: "Sam", role });
-  if (!account) throw new Error("Account fixture already exists");
   if (role === "student") await database.writeBillingRecordAsOwner(account.id);
   const saved = await createStudent(account.id, profile);
   if (!saved) throw new Error("Student fixture already exists");
@@ -468,7 +467,6 @@ it("saves a practice test reviewed on Sunday and confirmed after midnight, and u
 it("a student who signs up on Saturday sees next week's saved plan as a read-only preview, and gets that plan on Monday", async () => {
   vi.setSystemTime(SATURDAY);
   const account = await database.createAccountAsOwner({ email: "weekend@example.test", name: "Sam", role: "student" });
-  if (!account) throw new Error("Account fixture already exists");
   await database.writeBillingRecordAsOwner(account.id);
   const student = await createStudent(account.id, profile);
   if (!student) throw new Error("Student fixture already exists");

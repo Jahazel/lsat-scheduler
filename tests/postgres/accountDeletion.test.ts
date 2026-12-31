@@ -51,7 +51,6 @@ async function studentWithRecords(email: string, role: "student" | "admin" = "st
   const account = await database.createAccountAsOwner(signIn === "google"
     ? { email, name: email, role }
     : { email, name: email, role, googleId: null, passwordHash: await hashPassword(PASSWORD) });
-  if (!account) throw new Error("Account fixture already exists");
   const student = await createStudent(account.id, profile);
   if (!student) throw new Error("Student fixture already exists");
   const db = getPostgresDatabase();

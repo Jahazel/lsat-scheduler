@@ -24,7 +24,6 @@ afterAll(() => {
 
 async function account(email: string, role: "student" | "admin" = "student") {
   const created = await database.createAccountAsOwner({ email, name: email, role });
-  if (!created) throw new Error("Account fixture already exists");
   return created.id;
 }
 

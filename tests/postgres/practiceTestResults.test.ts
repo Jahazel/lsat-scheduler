@@ -22,7 +22,6 @@ const profile: Student = {
 
 async function student() {
   const account = await database.createAccountAsOwner({ email: `${randomUUID()}@example.test`, name: "Student", role: "student" });
-  if (!account) throw new Error("Account fixture already exists");
   const saved = await createStudent(account.id, profile);
   if (!saved) throw new Error("Student fixture already exists");
   return { accountId: account.id, studentId: saved.id };

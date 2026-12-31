@@ -32,7 +32,6 @@ const onboarding = { ...profile, officialAttempts: [], analyticsRows: [], analyt
 
 async function signIn(email: string, role: "student" | "admin" = "student") {
   const created = await database.createAccountAsOwner({ email, name: email, role });
-  if (!created) throw new Error("Fixture Account already exists.");
   request.session = { user: { id: created.id, role, email, name: email }, expires: "2099-01-01T00:00:00.000Z" };
   return created;
 }

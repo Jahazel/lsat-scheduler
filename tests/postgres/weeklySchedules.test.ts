@@ -31,7 +31,6 @@ beforeEach(async () => {
 afterAll(() => vi.useRealTimers());
 async function student(email = "student@example.test", role: "student" | "admin" = "student") {
   const account = await database.createAccountAsOwner({ email, name: "Student", role });
-  if (!account) throw new Error("Account fixture already exists");
   if (role === "student") await database.writeBillingRecordAsOwner(account.id);
   const saved = await createStudent(account.id, {
     currentScore: 150, goalScore: 165, goalTestDate: "2027-06-01",
@@ -156,7 +155,6 @@ it("requires a session and a Student, and rejects malformed or missing activitie
   await expectUnexpectedFailure(database, saveActivityCheckIn(input), "Error");
   await expect(dashboard()).rejects.toThrow("redirect:/login");
   const account = await database.createAccountAsOwner({ email: "new@example.test", name: "New" });
-  if (!account) throw new Error("Missing fixture");
   state.session = { user: account, expires: "2099-01-01" };
   await expectUnexpectedFailure(database, saveActivityCheckIn(input), "Error");
   await expect(dashboard()).rejects.toThrow("redirect:/onboarding");
