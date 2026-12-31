@@ -70,7 +70,7 @@ beforeEach(async () => {
 afterEach(() => vi.useRealTimers());
 
 describe("the test-month list", () => {
-  it("gives onboarding and Study settings the same months as before", async () => {
+  it("offers onboarding and Study settings the same upcoming months", async () => {
     await signIn("new@example.test");
     const expected = ["2026-11-01", "2027-01-01", "2027-02-01", "2027-04-01", "2027-06-01"];
     expect(offeredMonths(renderToStaticMarkup(await OnboardingPage({ searchParams: Promise.resolve({}) })))).toEqual(expected);
