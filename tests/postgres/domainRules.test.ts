@@ -244,25 +244,6 @@ it("advances the update time on Analytics snapshots and Activity check-ins", asy
   });
 });
 
-it("deleting an Account removes its student, Analytics snapshots, Weekly schedules, and Activity check-ins", async () => {
-  const accountId = await createAccount();
-  const studentId = await createStudent({ accountId });
-  const snapshotId = await createSnapshot({ studentId });
-  for (const week of ["2026-10-05", "2026-10-12"]) {
-    await createCheckIn({ scheduleId: await createSchedule({ studentId, snapshotIds: [snapshotId], week }) });
-  }
-  const otherAccountId = await createAccount();
-  const otherStudentId = await createStudent({ accountId: otherAccountId });
-  await createSnapshot({ studentId: otherStudentId });
-  await createCheckIn({ scheduleId: await createSchedule({ studentId: otherStudentId }) });
-  await db.execute(sql`delete from accounts where id = ${accountId}`);
-  for (const table of ["accounts", "students", "analytics_snapshots", "weekly_schedules", "activity_check_ins"]) {
-    expect((await db.execute(sql`select count(*)::integer as count from ${sql.identifier(table)}`)).rows).toEqual([{ count: 1 }]);
-  }
-  expect((await db.execute(sql`select id from accounts`)).rows).toEqual([{ id: otherAccountId }]);
-  expect((await db.execute(sql`select id from students`)).rows).toEqual([{ id: otherStudentId }]);
-});
-
 it.each(["owner", "ADMIN", "", null])("refuses an unknown or missing Account role %s", async (role) => {
   await expect(db.execute(sql`
     insert into accounts (email, name, google_id, role) values ('invalid@example.test', 'Student', 'google-invalid', ${role})

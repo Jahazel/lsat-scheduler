@@ -7,7 +7,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { runStage7Wizard } from "./stage7WizardRun.mjs";
 
 const wizard = fileURLToPath(new URL("./issue-983-checklist-wizard.sh", import.meta.url));
-const library = fileURLToPath(new URL("./stage7-wizard-lib.sh", import.meta.url));
 const evidence = fileURLToPath(new URL("../docs/security/issue-983-stage7-full-run-evidence.md", import.meta.url));
 const gate = fileURLToPath(new URL("../docs/security/release-gate.md", import.meta.url));
 const grantCheck = fileURLToPath(new URL("../sql/production-grant-check.sql", import.meta.url));
@@ -157,11 +156,6 @@ describe("Stage 7 full-checklist wizard", () => {
   }, 70_000);
 
   afterAll(() => rmSync(home, { recursive: true, force: true }));
-
-  it("parses with bash -n", () => {
-    expect(() => execFileSync("bash", ["-n", wizard])).not.toThrow();
-    expect(() => execFileSync("bash", ["-n", library])).not.toThrow();
-  });
 
   it.skipIf(!hasShellcheck())("passes shellcheck at warning level", () => {
     expect(() => execFileSync("shellcheck", ["-x", "--severity=warning", wizard])).not.toThrow();

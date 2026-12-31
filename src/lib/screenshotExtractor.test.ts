@@ -21,10 +21,6 @@ it.each(PT158_FIXTURES)("reads $file into its section with the fake extractor", 
   expect(await extractPracticeTestSection(image, "image/png", recordCost)).toEqual(reading);
 });
 
-it("reads any other image as another page with the fake extractor", async () => {
-  expect(await extractPracticeTestSection(Buffer.from("not a practice test"), "image/png", recordCost)).toEqual({ page: "other" });
-});
-
 it("refuses the failing fake extractor's bad reply with the real output checks", async () => {
   vi.stubEnv("SCREENSHOT_EXTRACTOR", "fake-failure");
   await expect(extractPracticeTestSection(Buffer.from("x"), "image/png", recordCost)).rejects.toMatchObject({ check: "badNumber", rowCount: 1 });

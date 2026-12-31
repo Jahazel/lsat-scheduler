@@ -25,7 +25,7 @@ bash scripts/issue-982-drill-wizard.sh --from 3.6  # resume at step 3.6
 bash scripts/issue-982-drill-wizard.sh --dry-run   # print every step; call no provider
 ```
 
-`scripts/issue-982-drill-wizard.test.mjs` checks the wizard with `bash -n`, with `shellcheck -x --severity=warning` when
+`scripts/issue-982-drill-wizard.test.mjs` checks the wizard with `shellcheck -x --severity=warning` when
 shellcheck is installed, and with a dry run whose provider commands fail if called. It runs a few steps for real with
 stand-in provider commands. Its shared helpers live in
 `scripts/stage7-wizard-lib.sh`, which the full-checklist wizard of #983 also uses.

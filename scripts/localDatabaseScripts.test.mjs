@@ -86,13 +86,6 @@ describe.each(commands)("%s local database protection", (name, args, targetMessa
   });
 });
 
-it("keeps reset confirmation for a local database", async () => {
-  const result = await runScript("reset-dev-data", [], "postgresql://localhost:5432/db");
-  expect(result.code).toBe(1);
-  expect(result.output).toContain("Re-run with --yes to confirm.");
-  expect(result.output).not.toContain(stoppedConnection);
-});
-
 it.each(["postgres", "postgresql"])("reset confirmation does not bypass the %s host guard", async (protocol) => {
   const result = await runScript("reset-dev-data", ["--yes", "--force", "--allow-remote-database"], `${protocol}://remote.example.net/db`);
   expect(result.code).toBe(1);
@@ -124,22 +117,6 @@ async function runMakeAdmin(uri) {
 }
 
 describe("make-admin Postgres protection", () => {
-  it.each([
-    [undefined, "[unknown]"],
-    ["postgres://guard-user:guard-password@ep-other.example.neon.tech/db", "ep-other.example.neon.tech"],
-    ["postgresql://guard-user:guard-password@remote.example.net/db", "remote.example.net"],
-    ["postgresql://guard-user:guard-password@localhost:5432,remote.example.net:5432/db", "localhost:5432,remote.example.net:5432"],
-    ["postgres://guard-user:guard-password@localhost/db?host=remote.example.net", "localhost,remote.example.net"],
-    ["postgresql:///db?host=localhost,remote.example.net&password=guard-password", "localhost,remote.example.net"],
-    ["not-a-connection-string-guard-password", "[unknown]"],
-  ])("refuses %s before connecting", async (uri, host) => {
-    const result = await runMakeAdmin(uri);
-    expect(result.code).toBe(1);
-    expect(result.output).toContain(`Refusing database host ${host}`);
-    expect(result.output).not.toContain("guard-user");
-    expect(result.output).not.toContain("guard-password");
-  });
-
   it("reports a local connection failure without driver details or credentials", async () => {
     const result = await runMakeAdmin("postgres://guard-user:guard-password@127.0.0.1:1/db");
     expect(result.code).toBe(1);

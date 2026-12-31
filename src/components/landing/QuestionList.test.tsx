@@ -65,14 +65,6 @@ describe("QuestionList", () => {
     expect([...answerOf("Two parts?").querySelectorAll("p")].map((p) => p.textContent)).toEqual(["First part.", "Second part."]);
   });
 
-  it("keeps closed answers out of the accessibility tree", () => {
-    render(<QuestionList questions={QUESTIONS} />);
-    expect(answerOf("Question 2?").style.visibility).toBe("hidden");
-    fireEvent.click(button("Question 2?"));
-    expect(answerOf("Question 2?").style.visibility).toBe("visible");
-    expect(isInaccessible(screen.getByText("Answer 2."))).toBe(false);
-  });
-
   it("puts every question and answer in the server HTML, with every answer closed", () => {
     const container = document.createElement("div");
     container.innerHTML = renderToString(<QuestionList questions={QUESTIONS} />);

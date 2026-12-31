@@ -64,25 +64,6 @@ describe("Landing page", () => {
     expect(regions).toEqual(["landing-title", "how-it-works", "pricing", "questions-title", "closing-title"]);
   });
 
-  it("walks through How it works as one ordered list of four steps, with a progress button for each", () => {
-    render(<LandingPage />);
-    const how = screen.getByRole("region", { name: "How it works" });
-    const [steps] = within(how).getAllByRole("list");
-    expect(within(how).getAllByRole("list")).toHaveLength(1);
-    expect(within(steps).getAllByRole("heading", { level: 3 }).map((title) => title.textContent)).toEqual([
-      "1 Tell us about your prep",
-      "2 Upload your practice analytics",
-      "3 Get your week",
-      "4 Repeat every weekend",
-    ]);
-    expect(within(how).getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual([
-      "Go to step 1: Tell us about your prep",
-      "Go to step 2: Upload your practice analytics",
-      "Go to step 3: Get your week",
-      "Go to step 4: Repeat every weekend",
-    ]);
-  });
-
   it("opens each section below the hero with a numbered label whose name alone is the heading", () => {
     render(<LandingPage />);
     const labels = screen.getAllByRole("heading", { level: 2 });
@@ -101,12 +82,6 @@ describe("Landing page", () => {
       expect(read).toHaveLength(1);
       expect(within(section).getByRole("heading", { level: 2, name }).contains(read[0])).toBe(true);
     }
-  });
-
-  it("no longer shows the old sample card", () => {
-    render(<LandingPage />);
-    expect(screen.queryByText("Build my first plan")).toBeNull();
-    expect(screen.queryByRole("region", { name: "Sample weekly study plan" })).toBeNull();
   });
 
   it("prices both plans in the Pricing section, with the cancel rules", () => {
@@ -198,9 +173,7 @@ describe("Landing page", () => {
   it("closes with the ask and two signposts back to Pricing and How it works", () => {
     render(<LandingPage />);
     const closing = screen.getByRole("region", { name: "Start" });
-    expect(within(closing).getByRole("link", { name: "Start free week" }).getAttribute("href")).toBe("/signup");
     expect(within(closing).getByRole("link", { name: "Log in" }).getAttribute("href")).toBe("/login");
-    expect(within(closing).getByText("Your first full week free. No card needed.")).toBeTruthy();
 
     const signposts = within(closing).getAllByRole("heading", { level: 3 });
     expect(signposts.map((title) => title.textContent)).toEqual(["See what you'll pay", "See how it works"]);

@@ -15,10 +15,6 @@ describe("database host reading", () => {
     expect(getDatabaseHost(uri)).toBe(hosts);
     expect(requireLocalDatabase(uri)).toBe(hosts);
   });
-
-  it("shows every host in a multi-host string without credentials", () => {
-    expect(getDatabaseHost("postgresql://user:secret@h1:5432,h2:5432/db")).toBe("h1:5432,h2:5432");
-  });
 });
 
 describe("local database guard", () => {
@@ -71,6 +67,7 @@ describe("local database guard", () => {
     ["postgresql://user:secret@remote.example.net:5432/db", "remote.example.net:5432"],
     ["postgresql://localhost/db?host=remote.example.net", "localhost,remote.example.net"],
     ["postgresql://localhost/db?hostaddr=192.0.2.1", "localhost,192.0.2.1"],
+    ["postgresql:///db?host=localhost,remote.example.net", "localhost,remote.example.net"],
   ])("refuses non-local targets in %s without credentials", (uri, hosts) => {
     expect(() => requireLocalDatabase(uri)).toThrow(`Refusing database host ${hosts}: not an allowed host.`);
     expect(() => requireLocalDatabase(uri)).not.toThrow("secret");

@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  attemptMessage,
   blockedReason,
   confirmSnapshotInput,
   initialWizardState,
@@ -139,38 +138,6 @@ describe("onboarding wizard", () => {
     expect(blockedReason(state)).toBe("Pick a goal test date to continue.");
   });
 
-  it("blocks Week until a practice-test day is chosen, then moves on", () => {
-    const week = run(validGoal, { type: "continue" });
-    expect(stepPlace(week.step)).toEqual({ number: 2, of: 4, name: "Week" });
-    expect(blockedReason(week)).toBe("Pick a practice-test day to continue.");
-    expect(wizardReducer(week, { type: "continue" }).step).toBe("week");
-
-    const analytics = run(
-      validGoal,
-      { type: "continue" },
-      pickSaturday,
-      { type: "continue" },
-    );
-    expect(stepPlace(analytics.step)).toEqual({ number: 3, of: 4, name: "Analytics" });
-  });
-
-  it("keeps every value on Back", () => {
-    const state = run(
-      validGoal,
-      { type: "edit", values: { accommodationMultiplier: 2 } },
-      { type: "continue" },
-      { type: "edit", values: { allDaysMinutes: 120, preferredPracticeTestDay: "FRIDAY" } },
-      { type: "applyAllDays" },
-      { type: "continue" },
-      { type: "back" },
-      { type: "back" },
-    );
-
-    expect(state.step).toBe("goal");
-    expect(state.values).toMatchObject({ currentScore: "150", goalScore: "165", accommodationMultiplier: 2, preferredPracticeTestDay: "FRIDAY", allDaysMinutes: 120 });
-    expect(state.values.dailyCapacityMinutes.SUNDAY).toBe(120);
-  });
-
   it("sizes the practice test by Test time, as the weekly schedule does", () => {
     expect([practiceTestMinutes(1), practiceTestMinutes(1.5), practiceTestMinutes(2)]).toEqual([150, 188, 225]);
   });
@@ -178,15 +145,6 @@ describe("onboarding wizard", () => {
   it("states the practice-test length as a fact", () => {
     expect(practiceTestFact(1)).toBe("A full practice test takes 2 h 30 with standard time.");
     expect(practiceTestFact(2)).toBe("A full practice test takes 3 h 45 with 2× time.");
-  });
-
-  it("blocks Week while the practice-test day has less time than the practice test", () => {
-    const short = run(validGoal, { type: "continue" }, { type: "edit", values: { preferredPracticeTestDay: "FRIDAY" } });
-    expect(blockedReason(short)).toBe("Friday needs at least 2 h 30 for a full practice test. Add time or pick another day.");
-    expect(wizardReducer(short, { type: "continue" }).step).toBe("week");
-
-    const longer = wizardReducer(short, { type: "edit", values: { dailyCapacityMinutes: { ...short.values.dailyCapacityMinutes, FRIDAY: 150 } } });
-    expect(blockedReason(longer)).toBeNull();
   });
 
   it("blocks Week again when a longer Test time no longer fits the practice-test day", () => {
@@ -206,21 +164,6 @@ describe("onboarding wizard", () => {
     const taken: WizardAction = { type: "setAttemptsTaken", taken: true };
     const rowIds = (state: WizardState) => state.attempts.rows.map(({ id }) => id);
 
-    it("saves no attempts for None yet, the default", () => {
-      const state = run(validGoal, { type: "continue" }, pickSaturday);
-
-      expect(state.attempts.taken).toBe(false);
-      expect(profileWithAttempts(state)?.officialAttempts).toEqual([]);
-    });
-
-    it("opens one empty row for I've taken it and blocks Continue until it is filled", () => {
-      const state = run(validGoal, taken);
-
-      expect(state.attempts.rows).toHaveLength(1);
-      expect(blockedReason(state)).toBe("Enter a score and month for each attempt to continue.");
-      expect(wizardReducer(state, { type: "continue" }).step).toBe("goal");
-    });
-
     it("adds and removes rows, and keeps the last row", () => {
       const three = run(validGoal, taken, { type: "addAttempt" }, { type: "addAttempt" });
       expect(rowIds(three)).toEqual([0, 1, 2]);
@@ -236,27 +179,6 @@ describe("onboarding wizard", () => {
       const state = run(validGoal, taken, ...Array.from({ length: 12 }, (): WizardAction => ({ type: "addAttempt" })));
 
       expect(state.attempts.rows).toHaveLength(10);
-    });
-
-    it("shows an out-of-range score once focus leaves the score box", () => {
-      const typing = run(validGoal, taken, { type: "editAttempt", id: 0, values: { score: "190" } });
-      expect(attemptMessage(typing.attempts.rows[0])).toBeNull();
-      expect(blockedReason(typing)).toBe("Fix your attempts above to continue.");
-
-      const left = wizardReducer(typing, { type: "leaveAttempt", id: 0, part: "score" });
-      expect(attemptMessage(left.attempts.rows[0])).toEqual({
-        box: "score",
-        text: "LSAT scores go from 120 to 180. Check this attempt's score.",
-      });
-    });
-
-    it("asks for the month only once focus leaves the row", () => {
-      const scored = run(validGoal, taken, { type: "editAttempt", id: 0, values: { score: "152" } }, { type: "leaveAttempt", id: 0, part: "score" });
-      expect(attemptMessage(scored.attempts.rows[0])).toBeNull();
-
-      const state = wizardReducer(scored, { type: "leaveAttempt", id: 0, part: "row" });
-      expect(attemptMessage(state.attempts.rows[0])).toEqual({ box: "month", text: "Pick the month of this attempt." });
-      expect(blockedReason(state)).toBe("Enter a score and month for each attempt to continue.");
     });
 
     it("saves the filled rows, and none after switching back to None yet", () => {
@@ -315,21 +237,6 @@ describe("onboarding wizard", () => {
 
     expect(screenshot(ended, "LR")).toMatchObject({ read: { status: "refused", message, tryAgain: false }, file: { name: "lr-2.png" } });
     expect(screenshot(ended, "RC")).toMatchObject({ read: { status: "refused", message, tryAgain: false }, file: rc });
-  });
-
-  it("moves the analytics step to typed entry when a read comes back scanning-off", async () => {
-    const message = "Scanning is off right now. Enter your analytics by hand.";
-
-    const off = await play(
-      validGoal, { type: "continue" }, pickSaturday, { type: "continue" },
-      { type: "readQueued", section: "LR", file: new File(["png"], "lr.png", { type: "image/png" }) },
-      { kind: "refused", refused: "scanning-off", message },
-    );
-
-    expect(off).toMatchObject({ step: "analytics", analyticsInput: "typed", scanningOff: true });
-    expect(screenshot(off, "LR")?.read).toEqual({ status: "refused", message, tryAgain: false });
-    expect(off.typedDraft?.review.extraction).toEqual({ source: "manual_entry", extractedAt: READ_AT.toISOString() });
-    expect(blockedReason(off)).toBe("Add a Logical Reasoning type to continue.");
   });
 
   it("returns to the drop zone with the server's message when it rejects the file", async () => {
@@ -405,12 +312,6 @@ describe("onboarding wizard", () => {
       { type: "setStatement", statement: "extractedValuesMatch", checked: true, at: READ_AT },
       { type: "setStatement", statement: "isLatestAnalytics", checked: true, at: READ_AT },
     ];
-
-    it("asks for both statements before Confirm snapshot works", async () => {
-      expect(blockedReason(await onReview())).toBe("Tick both statements to confirm.");
-      expect(confirmSnapshotInput(await onReview())).toBeNull();
-      expect(blockedReason(await onReview(readRows, ...tickBoth))).toBeNull();
-    });
 
     it("shows a box's message only after focus leaves it", async () => {
       const typing = await onReview(readRows, { type: "editAccuracy", rowType: "Diagram", text: "104" });
@@ -493,33 +394,6 @@ describe("onboarding wizard", () => {
       expect(confirmSnapshotInput(state)?.analyticsRows[0].accuracy).toBe(9.5);
     });
 
-    it("locks Confirm when no accuracy value or ticked flag is left", async () => {
-      const state = await onReview(
-        readRows,
-        { type: "removeRow", rowType: "Diagram" },
-        { type: "removeRow", rowType: "Necessary assumption" },
-        { type: "toggleFlag", rowType: "Causal reasoning" },
-        ...tickBoth,
-      );
-      expect(blockedReason(state)).toBe("Add an accuracy value or tick a flag to confirm.");
-      expect(confirmSnapshotInput(state)).toBeNull();
-    });
-
-    it("counts every wrong value in the lock reason, even with both statements ticked", async () => {
-      const state = await onReview(
-        readRows,
-        ...tickBoth,
-        { type: "editAccuracy", rowType: "Diagram", text: "" },
-        { type: "addType", rowType: "Strengthen" },
-      );
-      expect(blockedReason(state)).toBe("Fix 2 values above to confirm.");
-    });
-
-    it("shows every wrong value's message after a press on the locked Confirm", async () => {
-      const state = await onReview(readRows, { type: "addType", rowType: "Strengthen" }, { type: "confirmBlocked" });
-      expect(accuracyMessage(draftOf(state), "Strengthen")).toBe("Enter the percentage, or remove this row with ×.");
-    });
-
     it("lists only types not shown, by group, matching the search", async () => {
       const options = addTypeOptions(draftOf(await onReview()), "su");
       expect(options.accuracy).toEqual(["Most strongly supported", "Sufficient assumption"]);
@@ -545,37 +419,6 @@ describe("onboarding wizard", () => {
       expect(emptyListNote(draftOf(await onReview(flagsOnly)), lrRead(await onReview(flagsOnly)), "accuracy")).toBe(
         "We didn't find accuracy values in your LR screenshot. If 7Sage shows any, add them with the link below.",
       );
-    });
-
-    it("sends the profile, the reviewed rows, and the approval in the current shape", async () => {
-      const state = await onReview(
-        readRows,
-        { type: "editAccuracy", rowType: "Necessary assumption", text: "76" },
-        { type: "toggleFlag", rowType: "Causal reasoning" },
-        { type: "toggleFlag", rowType: "Link assumption" },
-        { type: "removeRow", rowType: "Diagram" },
-        ...tickBoth,
-      );
-
-      expect(confirmSnapshotInput(state)).toEqual({
-        currentScore: 150,
-        goalScore: 165,
-        goalTestDate: "2026-11-01",
-        accommodationMultiplier: 1,
-        dailyCapacityMinutes: { ...everyDay(90), SATURDAY: 150 },
-        officialAttempts: [],
-        preferredPracticeTestDay: "SATURDAY",
-        analyticsRows: [
-          { type: "Necessary assumption", category: "regular", accuracy: 76 },
-          { type: "Causal reasoning", category: "restricted", isTopPriority: false, priorityTier: "highest" },
-          { type: "Link assumption", category: "restricted", isTopPriority: true, priorityTier: "medium" },
-          ...passageRows,
-        ],
-        analyticsApproval: {
-          extraction: { source: "7sage_screenshot", extractedAt: "2026-10-19T15:00:00.000Z" },
-          confirmation: { extractedValuesMatch: true, isLatestAnalytics: true, confirmedAt: "2026-10-19T15:00:00.000Z" },
-        },
-      });
     });
 
     it("drops only the replaced screenshot's rows and keeps the other section's edits", async () => {

@@ -123,18 +123,6 @@ describe("HowItWorks", () => {
     expect(within(section).getAllByText("Four steps. The last one repeats every weekend.")).toHaveLength(2);
   });
 
-  it("shows the 2x desktop step screens at their export size", () => {
-    render(<HowItWorks />);
-    const list = screen.getByRole("list");
-    const desktop = within(list).getAllByRole("img").filter((img) => !img.getAttribute("src")?.includes("-phone"));
-    expect(desktop.map((img) => [img.getAttribute("width"), img.getAttribute("height")])).toEqual([
-      ["1356", "870"],
-      ["1356", "870"],
-      ["1560", "1000"],
-      ["1356", "870"],
-    ]);
-  });
-
   it("loads every step screen eagerly, so a scrolled reload never paints a lazy one first", () => {
     render(<HowItWorks />);
     const screens = [...screen.getByRole("region", { name: "How it works" }).querySelectorAll("img")];

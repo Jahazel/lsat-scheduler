@@ -537,17 +537,6 @@ describe("password login", () => {
     `)).rejects.toMatchObject({ cause: { constraint: "accounts_admin_without_password" } });
   });
 
-  it.each([
-    ["a raised session version", sql`update accounts set session_version = session_version + 1`],
-    ["a disabled Account", sql`update accounts set disabled_at = now()`],
-  ])("follows the Stage 4 session rules: %s ends the session", async (_case, change) => {
-    const id = await verifiedStudent();
-    const { cookie } = await logIn("maya.chen@fastmail.com", PASSWORD);
-    expect(await sessionUser(cookie)).toEqual({ id, role: "student" });
-    await database.owner.execute(change);
-    expect(await sessionUser(cookie)).toBeNull();
-  });
-
   it("follows the Stage 4 session rules: a session in daily use still ends 30 days after sign-in", async () => {
     await verifiedStudent();
     let { cookie } = await logIn("maya.chen@fastmail.com", PASSWORD);

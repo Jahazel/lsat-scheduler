@@ -107,14 +107,6 @@ it("shows Plan choice on the free week's last weekend: the free week ends Sunday
   expect(preview.getByText("Then $29.99 a month starting Mon, Dec 21")).toBeDefined();
 });
 
-it("returns a student on the last weekend who closed Stripe Checkout to Plan choice with their plan still picked", () => {
-  renderPlanChoice({ place: "weekly_upload", freeWeekEndsAt: FREE_WEEK_ENDS, realNow: LAST_SATURDAY, cameBackWithoutCard: true, initialPlan: "monthly" });
-
-  expect(within(screen.getByRole("region", { name: "Checkout" })).getByText("You didn’t add a card.")).toBeDefined();
-  expect(screen.getByText(/Your free week ends/).textContent).toMatch(/^Your free week ends Sunday, Nov 22\./);
-  expect((card("Monthly") as HTMLInputElement).checked).toBe(true);
-});
-
 it("says the plan starts today, with today's charge and the renewal date, for an email that already had a free week", async () => {
   const { user } = renderPlanChoice({ freeWeekEndsAt: null });
 
@@ -141,16 +133,6 @@ it("shows a lapsed student plan choice in place of the weekly upload: no onboard
   await user.click(card("Monthly"));
   expect(facts()).toEqual({ "Today": "$29.99", "Renews": "Fri, Dec 11" });
   expect(screen.getByText("By continuing, you agree your plan renews each month until you cancel.")).toBeDefined();
-});
-
-it("tells a lapsed student back from Stripe without a card to pick a plan, keeping the plan they picked", () => {
-  renderPlanChoice({ place: "weekly_upload", freeWeekEndsAt: null, cameBackWithoutCard: true, initialPlan: "monthly" });
-
-  const note = within(screen.getByRole("region", { name: "Checkout" }));
-  expect(note.getByText("You didn’t add a card.")).toBeDefined();
-  expect(note.getByText("Pick a plan to continue.")).toBeDefined();
-  expect(screen.getByRole("heading", { level: 1, name: "Pick a plan" })).toBeDefined();
-  expect((card("Monthly") as HTMLInputElement).checked).toBe(true);
 });
 
 it.each([

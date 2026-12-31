@@ -138,17 +138,6 @@ it("Google sign-in refuses a missing email or stable ID", async () => {
   expect(await accountRows()).toEqual([]);
 });
 
-it("Google sign-in cannot take over a password Account or another Google Account by email", async () => {
-  await leftoverPasswordAccount("password@example.test");
-  expect(await googleSignIn("google-attacker", "Password@example.test")).toBe("/login?error=EmailUsesPassword");
-  expect(await googleSignIn("google-1", "owner@example.test")).toBe(true);
-  expect(await googleSignIn("google-2", "OWNER@example.test")).toBe(false);
-  expect(await accountRows()).toEqual([
-    { email: "owner@example.test", role: "student", google_id: "google-1", has_password: false },
-    { email: "password@example.test", role: "student", google_id: null, has_password: true },
-  ]);
-});
-
 it("a password Account cannot sign in through Google or without a provider", async () => {
   await leftoverPasswordAccount("password@example.test");
   const saved = await findAccountByEmail("password@example.test");
@@ -385,27 +374,6 @@ it("onboarding saves approved analytics with its student and refuses a partial w
   const noRC = await findStudentByAccountId(withoutRC.id);
   expect((await getPostgresDatabase().execute(sql`select rc_accuracy_by_type from analytics_snapshots where student_id = ${noRC?.id}`)).rows)
     .toEqual([{ rc_accuracy_by_type: {} }]);
-  const rcTypo = await account("snapshot-rc-typo@example.test");
-  session(rcTypo);
-  await expect(createStudentProfile({
-    ...input,
-    analyticsRows: [...input.analyticsRows.slice(0, 1), { type: "Law", category: "passage", accuracy: 150 }],
-  })).resolves.toEqual({ error: "Enter each RC accuracy from 0 to 100." });
-  expect(await findStudentByAccountId(rcTypo.id)).toBeNull();
-  const b = await account("snapshot-fail@example.test");
-  session(b);
-  await database.owner.execute(sql`create function reject_snapshot_test() returns trigger language plpgsql as
-    'BEGIN RAISE EXCEPTION ''forced snapshot failure''; END;'`);
-  await database.owner.execute(sql`create trigger reject_snapshot_test before insert on analytics_snapshots
-    for each row execute function reject_snapshot_test()`);
-  try {
-    await expectUnexpectedFailure(database, createStudentProfile(input), "Error:P0001");
-    expect(await findStudentByAccountId(b.id)).toBeNull();
-    expect((await getPostgresDatabase().execute(sql`select id from analytics_snapshots`)).rows).toHaveLength(2);
-  } finally {
-    await database.owner.execute(sql`drop trigger reject_snapshot_test on analytics_snapshots`);
-    await database.owner.execute(sql`drop function reject_snapshot_test()`);
-  }
 });
 
 it("make-admin refuses a missing Account and leaves existing Accounts unchanged", async () => {

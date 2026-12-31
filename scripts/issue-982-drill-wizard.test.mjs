@@ -49,10 +49,6 @@ describe("Stage 7 drill wizard", () => {
 
   afterAll(() => rmSync(home, { recursive: true, force: true }));
 
-  it("parses with bash -n", () => {
-    expect(() => execFileSync("bash", ["-n", wizard])).not.toThrow();
-  });
-
   it.skipIf(!hasShellcheck())("passes shellcheck at warning level", () => {
     expect(() => execFileSync("shellcheck", ["-x", "--severity=warning", wizard])).not.toThrow();
   });

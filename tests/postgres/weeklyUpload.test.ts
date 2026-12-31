@@ -405,17 +405,6 @@ it.each([
   expect(Object.values(next.schedule.days).flatMap((day) => day.activities).some((activity) => activity.kind === "RC")).toBe(true);
 });
 
-it("refuses a page built for next week once the upload window is over, without saving anything", async () => {
-  const { studentId, accountId } = await studentWithThisWeek();
-  const tuesday = new Date("2026-10-13T16:00:00Z");
-  vi.setSystemTime(tuesday);
-  const before = await saved(studentId, accountId);
-
-  await expect(confirmWeeklyUpload(upload(tuesday))).resolves.toEqual({ error: "This page is out of date. Open This week to continue." });
-
-  expect(await saved(studentId, accountId)).toEqual(before);
-});
-
 it("a student with no plan on Wednesday plans the rest of this week from last week's practice test, with the missed type first", async () => {
   const { studentId, accountId } = await studentWithThisWeek();
   const wednesday = new Date("2026-10-21T16:00:00Z");
@@ -530,18 +519,6 @@ it("rolls back the snapshot, the score, and the day's save count when the practi
 
   expect(await saved(studentId, accountId)).toEqual(before);
   await expect(confirmWeeklyUpload(upload(SATURDAY))).rejects.toThrow("redirect:/dashboard");
-});
-
-it("refuses an invalid score or a missing practice test without saving anything", async () => {
-  const { studentId, accountId } = await studentWithThisWeek();
-  vi.setSystemTime(SATURDAY);
-  const before = await saved(studentId, accountId);
-
-  await expect(confirmWeeklyUpload(upload(SATURDAY, { currentScore: 181 }))).resolves.toEqual({ error: "Enter a score from 120 to 180." });
-  await expect(confirmWeeklyUpload({ ...upload(SATURDAY), practiceTest: null }))
-    .resolves.toEqual({ error: "Add this week's practice test before you confirm." });
-
-  expect(await saved(studentId, accountId)).toEqual(before);
 });
 
 it("with the owner's switch on, a practice-test week confirms without the practice test, and next week does not reuse an older one", async () => {

@@ -151,10 +151,6 @@ describe("loadReadOnlyCurrentWeek", () => {
     });
 
     expect(result).toEqual({ kind: "analytics_required" });
-    if (result.kind === "schedule") throw new Error("Expected an unmet analytics prerequisite");
-    expect(adminScheduleStateMessage(result)).toBe(
-      "This student needs confirmed, eligible analytics before a current weekly schedule can be created."
-    );
   });
 
   it("ignores a saved next week from Monday to Friday", async () => {

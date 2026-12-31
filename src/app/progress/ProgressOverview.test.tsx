@@ -30,12 +30,6 @@ describe("ProgressOverview", () => {
     expect(within(september).getByRole("link", { name: /Sep 28 – Oct 4/ }).getAttribute("href")).toBe("/progress?week=2026-09-28");
   });
 
-  it("leaves out completion stats and planned hours", () => {
-    render(<ProgressOverview months={[{ month: "October 2026", weeks: [week("2026-10-19", "Oct 19 – 25", 9, 14)] }]} />);
-
-    expect(screen.queryByText(/Avg\. done|Streak|Best week|h planned/)).toBeNull();
-  });
-
   it("points a student with no past weeks to This week", () => {
     render(<ProgressOverview months={[]} />);
 

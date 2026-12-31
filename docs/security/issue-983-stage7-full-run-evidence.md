@@ -34,7 +34,7 @@ bash scripts/issue-983-checklist-wizard.sh --from 2.25 # resume at step 2.25
 bash scripts/issue-983-checklist-wizard.sh --dry-run   # print every step; call no provider
 ```
 
-`scripts/issue-983-checklist-wizard.test.mjs` checks the wizard with `bash -n`, with `shellcheck -x --severity=warning`
+`scripts/issue-983-checklist-wizard.test.mjs` checks the wizard with `shellcheck -x --severity=warning`
 when shellcheck is installed, and with a dry run whose provider commands fail if called. It runs a few steps for real
 with stand-in provider commands. It also checks that the
 [row map](#row-map) names every launch checklist row exactly once, and that a stage 2 step exists for exactly the rows

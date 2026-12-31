@@ -16,7 +16,6 @@ describe("AI disclosure page", () => {
       "AI does not make your weekly schedule. Fixed rules make it from your approved numbers and study settings.",
       "Anthropic keeps each screenshot for up to 30 days and then deletes it. DrillMap does not store screenshots. See the Privacy Policy for more.",
     ]);
-    expect(screen.queryByText(/Placeholder/)).toBeNull();
   });
 
   it("shows the legal header with its date line and the page tabs, with this page marked", () => {

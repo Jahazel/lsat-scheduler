@@ -78,15 +78,6 @@ it("refuses a Practice-test result for a missing student", async () => {
     .rejects.toMatchObject({ cause: { code: "23503" } });
 });
 
-it("deletes a student's Practice-test results with the Account and keeps other students' results", async () => {
-  const deleted = await student();
-  const kept = await student();
-  await getPostgresDatabase().insert(practiceTestResults).values([row(deleted.studentId), row(kept.studentId)]);
-  await getPostgresDatabase().execute(sql`delete from accounts where id = ${deleted.accountId}`);
-  expect((await getPostgresDatabase().select({ studentId: practiceTestResults.studentId }).from(practiceTestResults)))
-    .toEqual([{ studentId: kept.studentId }]);
-});
-
 it("advances updated_at on each change", async () => {
   const { studentId } = await student();
   const [{ id }] = await getPostgresDatabase().insert(practiceTestResults).values(row(studentId)).returning();

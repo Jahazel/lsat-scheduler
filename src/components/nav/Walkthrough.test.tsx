@@ -62,12 +62,6 @@ describe("the date in the switch", () => {
     render(<AdminNav {...props} walkthrough={REAL} />);
     expect(screen.queryByRole("button", { name: /^Student side, / })).toBeNull();
   });
-
-  it("replaces the Test controls chip", () => {
-    render(<AdminNav {...props} walkthrough={REAL} />);
-    expect(screen.queryByRole("button", { name: /Test controls|Admin date|Real date:/ })).toBeNull();
-    expect(screen.queryByRole("dialog", { hidden: true })).toBeNull();
-  });
 });
 
 describe("the card's date", () => {

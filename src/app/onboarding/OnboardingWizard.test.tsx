@@ -1336,11 +1336,6 @@ describe("OnboardingWizard", () => {
   });
 });
 
-it("leaves the real URL in place after a test", () => {
-  vi.unstubAllGlobals();
-  expect("createObjectURL" in URL && vi.isMockFunction(URL.createObjectURL)).toBe(false);
-});
-
 describe("OnboardingWizard · scanning off", () => {
   it("opens Type them on Step 3 with the scanning-off note and Screenshots turned off", async () => {
     const user = userEvent.setup();

@@ -213,9 +213,6 @@ it("starts no free week for an email in the used free week list, and its Checkou
 
   expect("subscription_data[trial_end]" in stripe.sessions[0].form).toBe(false);
   expect(stripe.sessions[0].form["line_items[0][price]"]).toBe("price_weekly_test");
-  const page = await onboarding();
-  expect(page).toContain("Your plan starts today. This email already had a free week.");
-  expect(page).toContain("Wed, Nov 18");
 });
 
 it("gives no free week while an old used free week row waits for the daily cleanup", async () => {

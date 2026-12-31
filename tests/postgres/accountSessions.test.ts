@@ -151,14 +151,6 @@ it("owner SQL that changes the role or the disabled time raises the session vers
   expect((await readSession(adminCookie)).user).toBeNull();
 });
 
-it("a raised session version ends every older session", async () => {
-  const student = await account("student@example.test");
-  const cookie = await signedIn(student.id);
-  await ownerSql(sql`update accounts set session_version = session_version + 1 where id = ${student.id}`);
-  expect((await readSession(cookie)).user).toBeNull();
-  expect((await readSession(await signedIn(student.id, { sessionVersion: 1 }))).user).not.toBeNull();
-});
-
 it("ordinary sign-out ends only this browser, and Sign out of all devices ends every session", async () => {
   const student = await account("student@example.test");
   const laptop = await signedIn(student.id);

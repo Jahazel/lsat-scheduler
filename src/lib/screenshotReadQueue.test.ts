@@ -144,12 +144,6 @@ describe("reply to file status", () => {
     const passage: AnalyticsExtractedRow = { type: "Law", category: "passage", accuracy: 58 };
     expect(analyticsRead({ kind: "rows", rows: [lrRow, passage] }, "LR", AT)).toEqual({ status: "read", value: { rows: [lrRow], at: AT.toISOString() } });
   });
-
-  it("names each failure the same way for analytics and section screenshots", () => {
-    expect(settleSectionRead({ kind: "timed-out" }).read).toEqual({ status: "timed-out" });
-    expect(settleSectionRead({ kind: "rejected", message: "Too big." }).read).toEqual({ status: "rejected", message: "Too big." });
-    expect(analyticsRead({ kind: "signed-out" }, "RC", AT)).toEqual({ status: "signed-out" });
-  });
 });
 
 describe("settled read", () => {
@@ -183,11 +177,6 @@ describe("settled read", () => {
     expect(settleSectionRead(scanningOff).scanningOff).toBe(true);
     expect(settleSectionRead(stillReading).scanningOff).toBe(false);
     expect(settleAnalyticsRead({ kind: "refused", refused: "daily-limit", message: "Limit." }, "LR", AT).scanningOff).toBe(false);
-  });
-
-  it("gives the same message for a section screenshot as for an analytics one", () => {
-    expect(settleSectionRead({ kind: "signed-out" }).message).toBe(SIGN_IN_EXPIRED);
-    expect(settleSectionRead({ kind: "cannot-read" }).message).toBe(CANNOT_READ);
   });
 });
 

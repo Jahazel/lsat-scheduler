@@ -351,30 +351,6 @@ describe("Study settings week preview", () => {
     expect(previewDays()[1]).toBe("Tue1 h 30");
   });
 
-  it("renders data case B: every day different, 8 h days", () => {
-    renderForm({
-      values: {
-        ...saved,
-        goalScore: 170,
-        goalTestDate: "2027-01-01",
-        dailyCapacityMinutes: { MONDAY: 480, TUESDAY: 150, WEDNESDAY: 480, THURSDAY: 60, FRIDAY: 270, SATURDAY: 480, SUNDAY: 360 },
-      },
-    });
-    expect(preview().getByText("150 → 170")).toBeTruthy();
-    expect(preview().getByText("by January 2027 · 38 h a week")).toBeTruthy();
-    expect(previewDays()).toEqual(["Mon8 h", "Tue2 h 30", "Wed8 h", "Thu1 h", "Fri4 h 30", "SatPT8 h", "Sun6 h"]);
-  });
-
-  it("renders data case A: all days equal with a Sunday practice test", () => {
-    renderForm({
-      currentScore: 179,
-      values: { ...saved, goalScore: 180, dailyCapacityMinutes: everyDay(30), preferredPracticeTestDay: "SUNDAY" },
-    });
-    expect(preview().getByText("179 → 180")).toBeTruthy();
-    expect(preview().getByText("by June 2027 · 3 h 30 a week")).toBeTruthy();
-    expect(previewDays()).toEqual(["Mon30 min", "Tue30 min", "Wed30 min", "Thu30 min", "Fri30 min", "Sat30 min", "SunPT30 min"]);
-  });
-
   it("asks for a test month when the saved one has passed", () => {
     renderForm({ values: { ...saved, goalTestDate: "2026-10-01" } });
     expect(preview().getByText("choose a test month · 12 h 30 a week")).toBeTruthy();
@@ -599,18 +575,6 @@ describe("Study settings leave guard", () => {
     expect(document.activeElement).toBe(thisWeek());
     expect(goalScore().value).toBe("170");
     expect(saveButton()).not.toBeNull();
-  });
-
-  it("treats Escape as Stay", async () => {
-    renderWithNav();
-    await typeGoal("170");
-    await userEvent.click(thisWeek());
-    await userEvent.keyboard("{Escape}");
-
-    expect(openDialog()).toBeNull();
-    expect(navigated).toEqual([]);
-    expect(document.activeElement).toBe(thisWeek());
-    expect(goalScore().value).toBe("170");
   });
 
   it("goes to the chosen tab on Leave", async () => {

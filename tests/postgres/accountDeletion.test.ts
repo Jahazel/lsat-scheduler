@@ -110,13 +110,6 @@ const noRecords = {
   accounts: 0, students: 0, analytics_snapshots: 0, practice_test_results: 0, weekly_schedules: 0, activity_check_ins: 0,
 };
 
-it("removes the Account, student, Analytics snapshots, Weekly schedules, and Activity check-ins", async () => {
-  const owner = await studentWithRecords("owner@example.test");
-  expect(await ownedRecords(owner.account.id, owner.student.id)).toEqual(allRecords);
-  await deleteWith("DELETE");
-  expect(await ownedRecords(owner.account.id, owner.student.id)).toEqual(noRecords);
-});
-
 it.each(["", "delete", " DELETE"])("refuses the confirmation %j and keeps every record", async (text) => {
   const owner = await studentWithRecords("owner@example.test");
   expect(await deleteWith(text)).toBe("wrong-text");

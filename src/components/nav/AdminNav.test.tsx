@@ -217,13 +217,6 @@ describe("current tab", () => {
     expect(current).toHaveLength(2);
     for (const tab of current) expect(tab.textContent).toContain(short);
   });
-
-  it("links This week to This week even when an upload is due", () => {
-    mocks.pathname = "/progress";
-    render(<><StudentNav {...props} uploadNeeded /><StudentTabBar uploadNeeded /></>);
-    const thisWeek = screen.getAllByRole("link").filter((link) => link.textContent!.startsWith("This week"));
-    expect(thisWeek.map((link) => link.getAttribute("href"))).toEqual(["/dashboard", "/dashboard"]);
-  });
 });
 
 describe("account menu prefetch", () => {

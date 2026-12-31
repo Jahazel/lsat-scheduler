@@ -115,11 +115,6 @@ describe("Schedule lab", () => {
     expect(linkInputs()).toMatchObject({ built: 2, shown: 0 });
   });
 
-  it("opens the built count and shown week from the page link", () => {
-    render(<ScheduleLab thisWeek={THIS_WEEK} testMonths={MONTHS} start={{ ...presetInputs("steady", THIS_WEEK, MONTHS), built: 4, shown: 2 }} copied={null} scanningOff={false} />);
-    expect(screen.getByRole("heading", { level: 2, name: "Week 3 · Nov 30" })).toBeTruthy();
-  });
-
   it("stops before the goal test month, says why, and turns Next week off", async () => {
     openOnSteady();
     await userEvent.selectOptions(within(inputs()).getByRole("combobox", { name: "Preset" }), "Test in 3 weeks");

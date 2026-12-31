@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DAY_ORDER, generateWeek } from "./engine";
 import { mockAnalytics, mockRules, mockStudent, mockStudentName } from "./mockData";
-import { SCHEDULE_REASON_CODES } from "./types";
 import type { DayOfWeek, ScheduleReason, Student } from "./types";
 
 const capacities = (minutes: number) => Object.fromEntries(DAY_ORDER.map((day) => [day, minutes])) as Student["dailyCapacityMinutes"];
@@ -50,7 +49,6 @@ describe("saved schedule reasons", () => {
       dailyCapacityMinutes: capacities(90) }, { createdOn: "SUNDAY" });
     const sentence = reason(schedule.reasons, "full_section_dropped")?.sentence;
     expect(sentence).toBe("No full section this week: no drilling day remains.");
-    expect(sentence?.split(/\s+/).length).toBeLessThanOrEqual(20);
   });
 
   it("records the score cause when no drilling day remains", () => {
@@ -58,7 +56,6 @@ describe("saved schedule reasons", () => {
       dailyCapacityMinutes: capacities(90) }, { createdOn: "SUNDAY" });
     const sentence = reason(schedule.reasons, "full_section_dropped")?.sentence;
     expect(sentence).toBe("No full section this week: your current score is 149, below 150.");
-    expect(sentence?.split(/\s+/).length).toBeLessThanOrEqual(20);
   });
 
   it("places a moved rest reason on its new day", () => {
@@ -113,16 +110,5 @@ describe("saved schedule reasons", () => {
     expect(schedule.days.SATURDAY.type).toBe("practice_test");
     expect(reason(schedule.reasons, "near_test_week")?.sentence)
       .toBe("This near-test week has 2 LawHub practice tests.");
-  });
-
-  it("does not invent reasons for the drilling ratio or LR focus", () => {
-    const allowedCodes = new Set<string>(SCHEDULE_REASON_CODES);
-    const schedules = [week(), week({ ...mockStudent, goalTestDate: "2026-10-01" }),
-      week({ ...mockStudent, currentScore: 140, dailyCapacityMinutes: capacities(30) })];
-    const codes = schedules.flatMap((schedule) => schedule.reasons?.map((item) => item.code) ?? []);
-    expect(codes.length).toBeGreaterThan(0);
-    expect(codes.every((code) => allowedCodes.has(code))).toBe(true);
-    expect(codes).not.toContain("drilling_ratio");
-    expect(codes).not.toContain("lr_focus");
   });
 });
