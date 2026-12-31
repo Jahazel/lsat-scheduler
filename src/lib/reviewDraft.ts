@@ -178,7 +178,11 @@ export function emptyListNote(draft: ReviewDraft, lrRead: AnalyticsExtractedRow[
   return EMPTY_LIST_NOTE[list];
 }
 
-const wordStart = (query: string) => new RegExp(`\\b${query.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "i");
+function wordStart(query: string): RegExp {
+  const text = query.trim();
+  const boundary = /^\W/.test(text) ? "" : "\\b";
+  return new RegExp(`${boundary}${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "i");
+}
 
 export function addTypeOptions(draft: ReviewDraft, query: string): Record<ReviewList, LRType[]> {
   const options: Record<ReviewList, LRType[]> = { accuracy: [], flags: [] };

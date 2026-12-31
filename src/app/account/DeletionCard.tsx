@@ -11,7 +11,7 @@ import { useRefusableForm } from "@/lib/useRefusableForm";
 import { deleteAccount, signInAgainToDelete, type DeletionRefusal } from "./actions";
 import { PasswordField } from "./PasswordField";
 
-const REMOVED = ["Your profile", "Approved and legacy analytics snapshots", "Weekly schedules", "Activity check-ins"];
+const REMOVED = ["Your profile", "Approved analytics snapshots", "Weekly schedules", "Activity check-ins"];
 
 export type DeletionMode = { kind: "admin" } | { kind: "google"; signedInRecently: boolean } | { kind: "password" };
 
