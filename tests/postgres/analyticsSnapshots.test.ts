@@ -5,7 +5,7 @@ import { setUpAppTestDatabase } from "./appTestDatabase";
 import { getPostgresDatabase } from "../../src/lib/postgres";
 import { createStudent } from "../../src/lib/studentRepository";
 import { createApprovedAnalyticsSnapshot, listApprovedAnalyticsSnapshots } from "../../src/lib/analyticsSnapshotRepository";
-import { prepareApprovedSnapshot, snapshotWeekOptions } from "../../src/lib/analyticsSnapshots";
+import { prepareApprovedSnapshot } from "../../src/lib/analyticsSnapshots";
 import { studentSideClock } from "../../src/lib/studentClock";
 import { summarizeAnalyticsRows } from "../../src/lib/analytics";
 import { performanceTrend } from "../../src/lib/nextWeekInputs";
@@ -173,7 +173,7 @@ it("uses the simulated calendar date when Chicago's evening falls on tomorrow in
   await database.owner.execute(sql`update accounts set simulated_date = '2026-10-07' where id = ${account.id}`);
   if (!state.session) throw new Error("Session fixture missing");
   const clock = await studentSideClock(state.session.user);
-  await createApprovedAnalyticsSnapshot(saved.id, prepareApprovedSnapshot(confirmed(), clock.now, clock.real, snapshotWeekOptions(clock)));
+  await createApprovedAnalyticsSnapshot(saved.id, prepareApprovedSnapshot(confirmed(), clock.now, clock.real));
   expect((await listApprovedAnalyticsSnapshots(saved.id))[0]).toMatchObject({ weekOf: "2026-10-07", approvedAt: "2026-10-08T03:00:00.000Z", extraction: { source: "7sage_screenshot" } });
 });
 it("rejects missing screenshot input", async () => {
