@@ -119,6 +119,7 @@ export function DrillSetupGuide({ open, onClose, returnFocusTo, day, label, guid
 }) {
   const titleId = useId();
   const title = useRef<HTMLParagraphElement>(null);
+  const screenshotArea = useRef<HTMLDivElement>(null);
   const screenshot = useRef<HTMLButtonElement>(null);
   const step = useRef<HTMLDivElement>(null);
   const back = useRef<HTMLButtonElement>(null);
@@ -154,8 +155,15 @@ export function DrillSetupGuide({ open, onClose, returnFocusTo, day, label, guid
     setZoomed(false);
   }
 
+  function arrowKeysScrollScreenshot() {
+    if (!zoomed || document.activeElement !== screenshot.current) return false;
+    const area = screenshotArea.current!;
+    return area.scrollWidth > area.clientWidth;
+  }
+
   function onKeyDown(event: KeyboardEvent) {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    if (arrowKeysScrollScreenshot()) return;
     event.preventDefault();
     go(card + (event.key === "ArrowRight" ? 1 : -1), !event.repeat);
   }
@@ -177,7 +185,7 @@ export function DrillSetupGuide({ open, onClose, returnFocusTo, day, label, guid
           </button>
         </div>
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain md:grid md:grid-cols-[minmax(0,1.6fr)_minmax(300px,1fr)] md:grid-rows-[minmax(0,1fr)] md:overflow-hidden">
-          <div className={cx("relative h-[max(140px,calc(100dvh-460px))] shrink-0 bg-vellum md:h-auto",
+          <div ref={screenshotArea} className={cx("relative h-[max(140px,calc(100dvh-460px))] shrink-0 bg-vellum md:h-auto",
             zoomed ? "overflow-auto overscroll-contain" : "overflow-hidden")}>
             <button ref={screenshot} type="button" aria-pressed={zoomed}
               aria-label={zoomed ? "Fit the screenshot" : "Show the screenshot at real size"} onClick={() => setZoomed(!zoomed)}

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { generateWeek } from "@/lib/engine";
@@ -809,6 +809,29 @@ describe("ScheduleCheckInView", () => {
       fireEvent.keyDown(document.activeElement!, { key: "ArrowRight", repeat: true });
       expect(stepCount()).toBe("Step 2 of 4");
       expect(animate).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      { screenshot: "enlarged, focused, and wider than its area", enlarged: true, focused: true, width: 630, scrolls: true },
+      { screenshot: "enlarged and focused but not wider than its area", enlarged: true, focused: true, width: 366, scrolls: false },
+      { screenshot: "enlarged and wider than its area but not focused", enlarged: true, focused: false, width: 630, scrolls: false },
+      { screenshot: "focused but not enlarged", enlarged: false, focused: true, width: 630, scrolls: false },
+    ])("scrolls or changes the step with the arrow keys when the screenshot is $screenshot", async ({ enlarged, focused, width, scrolls }) => {
+      const user = await openGuide();
+      await user.click(within(guide()).getByRole("button", { name: "Step 2" }));
+      const screenshot = within(guide()).getByRole("button", { name: /screenshot/ });
+      if (enlarged) await user.click(screenshot);
+      const widths = [
+        vi.spyOn(Element.prototype, "scrollWidth", "get").mockReturnValue(width),
+        vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(366),
+      ];
+      onTestFinished(() => widths.forEach((spy) => spy.mockRestore()));
+      (focused ? screenshot : within(guide()).getByRole("button", { name: "Next step" })).focus();
+
+      const press = (key: string) => ({ leftToBrowser: fireEvent.keyDown(document.activeElement!, { key }), step: stepCount() });
+      expect(press("ArrowRight")).toEqual({ leftToBrowser: scrolls, step: scrolls ? "Step 2 of 4" : "Step 3 of 4" });
+      expect(screenshot.getAttribute("aria-pressed")).toBe(String(scrolls));
+      expect(press("ArrowLeft")).toEqual({ leftToBrowser: scrolls, step: "Step 2 of 4" });
     });
 
     it("only fades the new card in when the student asks for less motion", async () => {
