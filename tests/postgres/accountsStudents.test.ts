@@ -82,7 +82,6 @@ const settings: StudySettingsInput = {
 };
 async function account(email: string, role: "student" | "admin" = "student") {
   const created = await database.createAccountAsOwner({ email, name: email, role });
-  if (!created) throw new Error("Fixture Account already exists.");
   return { ...created, email, name: email };
 }
 function session(user: NonNullable<Session["user"]>) {

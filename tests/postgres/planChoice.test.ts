@@ -100,7 +100,6 @@ afterAll(() => {
 
 async function onboardedStudent(email = "maya@example.test", role: "student" | "admin" = "student", emailUsedFreeWeekOn: SQL | null = sql`current_date`) {
   const account = await database.createAccountAsOwner({ email, name: "Maya", role });
-  if (!account) throw new Error("Account fixture already exists");
   if (emailUsedFreeWeekOn) {
     await database.owner.execute(sql`insert into used_free_weeks (email_hash, used_on) values (${emailHash(email)}, ${emailUsedFreeWeekOn})`);
   }
@@ -395,7 +394,6 @@ it("refuses Checkout for an admin, a visitor with no session, and an Account tha
   await expect(onboarding()).rejects.toThrow("redirect:/dashboard");
 
   const fresh = await database.createAccountAsOwner({ email: "new@example.test", name: "New" });
-  if (!fresh) throw new Error("Account fixture already exists");
   state.session = { user: { id: fresh.id, role: "student", email: "new@example.test", name: "New" }, expires: "2099-01-01" };
   await expect(openStripeCheckout("weekly")).rejects.toThrow("redirect:/onboarding");
   expect(stripe.sessions).toEqual([]);

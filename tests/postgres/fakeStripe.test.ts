@@ -18,7 +18,6 @@ beforeEach(async () => {
   setStripeAdapter(stripe.adapter);
   await database.owner.execute(sql`truncate accounts, stripe_messages cascade`);
   const account = await database.createAccountAsOwner({ email: "maya@example.test", name: "Maya" });
-  if (!account) throw new Error("Account fixture already exists");
   accountId = account.id;
 });
 afterAll(() => {

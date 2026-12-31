@@ -30,7 +30,6 @@ async function signIn(
   { role = "student", student = false, plan = false }: { role?: "student" | "admin"; student?: boolean; plan?: boolean } = {},
 ) {
   const account = await database.createAccountAsOwner({ email: `${name}@example.test`, name, role });
-  if (!account) throw new Error("Account fixture already exists");
   if (plan) await database.writeBillingRecordAsOwner(account.id);
   if (student && !(await createStudent(account.id, profile))) throw new Error("Student fixture already exists");
   state.session = { user: { id: account.id, role, name, email: `${name}@example.test` }, expires: "2099-01-01T00:00:00.000Z" };

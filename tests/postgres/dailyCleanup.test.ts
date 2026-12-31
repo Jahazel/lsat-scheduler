@@ -31,7 +31,6 @@ beforeEach(async () => {
   `);
   const account = await database.createAccountAsOwner({ email: "reset@example.test", name: "Reset" });
   const second = await database.createAccountAsOwner({ email: "live@example.test", name: "Live" });
-  if (!account || !second) throw new Error("Account fixture already exists");
   await database.owner.execute(sql`
     insert into reset_tokens (account_id, token_hash, expires_at) values
       (${account.id}, 'reset-expired', now() - interval '1 hour'),

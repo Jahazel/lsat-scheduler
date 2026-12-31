@@ -40,7 +40,6 @@ afterEach(() => {
 
 async function passwordStudent(email: string) {
   const account = await database.createAccountAsOwner({ email, name: "Pat", googleId: null, passwordHash: await hashPassword(PASSWORD) });
-  if (!account) throw new Error("Account fixture already exists");
   const student = await createStudent(account.id, profile);
   if (!student) throw new Error("Student fixture already exists");
   return { accountId: account.id, studentId: student.id };
@@ -48,7 +47,6 @@ async function passwordStudent(email: string) {
 
 async function googleStudent(email: string) {
   const account = await database.createAccountAsOwner({ email, name: "Gale" });
-  if (!account) throw new Error("Account fixture already exists");
   return account.id;
 }
 
