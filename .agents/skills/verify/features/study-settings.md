@@ -17,7 +17,7 @@ A student enters their study profile during onboarding. They can later change St
 ## How to get to it (user POV)
 
 - A first Google sign-in from Signup opens `/onboarding`. A signed-in Account without a Student also reaches it from This week or Study settings.
-- Click `Study settings` in desktop navigation or `Settings` at narrow widths to reach `/settings`. This week has no capacity notice. Its only settings link shows once the goal test month has passed: `Your <Month> LSAT has passed. Set your next test date in Study settings.`, where `Study settings` opens `/settings`.
+- Click `Study settings` in desktop navigation or `Settings` at narrow widths to reach `/settings`. This week has no capacity notice. Its only settings link shows once the goal test month has passed, from the first day of that month, Central time: `Your <Month> LSAT has passed. Set your next test date in Study settings.`, where `Study settings` opens `/settings`.
 - Direct `/settings` links enforce sign-in, onboarding, and a plan: an onboarded student with no billing record and no free week (the email already used one) lands on `/onboarding` and `Pick your plan`.
 
 ## Driving it with browser tools

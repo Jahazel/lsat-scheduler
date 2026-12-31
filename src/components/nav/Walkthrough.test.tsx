@@ -20,7 +20,7 @@ import type { WalkthroughFacts } from "@/lib/walkthrough";
 
 const props = {
   name: "Quinn Avery", initials: "QA", email: "qa@example.test", countdownLabel: null,
-  isTestDay: false, uploadNeeded: false, logOut: async () => ({ goTo: "/?signedOut=1" as const }),
+  uploadNeeded: false, logOut: async () => ({ goTo: "/?signedOut=1" as const }),
 };
 const REAL: WalkthroughFacts = { today: "2026-11-16", realDate: "2026-11-16", simulated: false, scheduledWeeks: ["2026-11-16"] };
 

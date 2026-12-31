@@ -14,10 +14,10 @@ describe("roadToTestDay", () => {
     expect(at("2027-01-01").left).toEqual({ kind: "weeks", count: 1 });
   });
 
-  it("counts days under a week out, then Test day, then passed", () => {
+  it("counts days under a week out, then passed from the goal test date on", () => {
     expect(at("2027-01-02").left).toEqual({ kind: "days", count: 6 });
     expect(at("2027-01-07").left).toEqual({ kind: "days", count: 1 });
-    expect(at("2027-01-08").left).toEqual({ kind: "test_day" });
+    expect(at("2027-01-08").left).toEqual({ kind: "passed" });
     expect(at("2027-01-09").left).toEqual({ kind: "passed" });
   });
 });

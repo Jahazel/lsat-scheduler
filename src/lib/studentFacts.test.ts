@@ -25,9 +25,9 @@ describe("Student facts", () => {
     expect(facts.find((fact) => fact.label === "Past weeks")).toEqual({ label: "Past weeks", value: "None yet", muted: true });
   });
 
-  it("names a test that is one day away, today, or passed", () => {
+  it("names a test that is one day away, or passed from the goal test date on", () => {
     expect(values({ goalTestDate: "2026-11-18" }).Test).toBe("Nov 2026 · 1 day");
-    expect(values({ goalTestDate: "2026-11-17" }).Test).toBe("Nov 2026 · Test day");
+    expect(values({ goalTestDate: "2026-11-17" }).Test).toBe("Nov 2026 · Passed");
     expect(values({ goalTestDate: "2026-11-01" }).Test).toBe("Nov 2026 · Passed");
   });
 });

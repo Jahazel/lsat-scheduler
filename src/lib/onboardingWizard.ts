@@ -202,7 +202,7 @@ const utcDay = (isoDate: string) => new Date(`${isoDate}T00:00:00.000Z`);
 export function weeksToTest(goalTestDate: string, today: string): number | null {
   if (!goalTestDate) return null;
   const countdown = testCountdown(goalTestDate, utcDay(today), "UTC");
-  return countdown?.kind === "days" ? Math.max(1, Math.round(countdown.days / 7)) : null;
+  return countdown ? Math.max(1, Math.round(countdown.days / 7)) : null;
 }
 
 export function goalGain(values: Pick<WizardValues, "currentScore" | "goalScore">): number | null {

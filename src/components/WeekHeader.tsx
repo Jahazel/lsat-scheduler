@@ -60,7 +60,6 @@ function Bar({ done, total }: { done: number; total: number }) {
 
 function roadWords(road: RoadToTestDay) {
   const { left, current, goal, month, year } = road;
-  if (left.kind === "test_day") return { heading: "Test day", label: `Test day. ${current} now, goal ${goal}.` };
   if (left.kind === "passed") return null;
   const unit = left.kind === "weeks" ? "week" : "day";
   const count = `${left.count} ${left.count === 1 ? unit : `${unit}s`}`;
