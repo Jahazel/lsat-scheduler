@@ -221,6 +221,21 @@ describe("prepareWeeklyUpload", () => {
       .toMatchObject({ approvedAt: monday });
   });
 
+  it("saves a Sunday evening upload and its practice test with the Central day, not the next day in UTC", () => {
+    const evening = new Date("2026-11-16T01:00:00.000Z");
+    const extraction = { source: "7sage_screenshot", extractedAt: "2026-11-16T00:55:00.000Z" };
+    const confirmedAt = "2026-11-16T00:59:00.000Z";
+    const test = practiceTest();
+    const prepared = prepare({
+      weekOf: "2026-11-16",
+      analytics: { ...analytics, extraction, confirmation: { ...analytics.confirmation, confirmedAt } },
+      practiceTest: { ...test, extraction, confirmation: { ...test.confirmation, confirmedAt } },
+    }, { clock: { now: evening, real: evening, simulated: false }, schedules: [savedWeek("2026-11-09")] });
+
+    expect(prepared.snapshot.weekOf).toBe("2026-11-15");
+    expect(prepared.practiceTest?.weekOf).toBe("2026-11-15");
+  });
+
   it("dates an admin's simulated week by the simulated date and checks freshness on the real clock", () => {
     const simulated = new Date("2026-11-07T17:05:00.000Z");
     const prepared = prepare({ weekOf: "2026-11-09" }, {

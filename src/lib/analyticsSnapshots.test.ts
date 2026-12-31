@@ -22,11 +22,11 @@ const TOP_PRIORITY_ERROR = "Only Stimulus Logic types can be top priority.";
 const DUPLICATE_ERROR = "Enter each type only once.";
 
 describe("prepareApprovedSnapshot", () => {
-  it("saves the reviewed values for the approval date, or the simulated date when one is given", () => {
+  it("saves the reviewed values for the Central day of the approval", () => {
     expect(prepareApprovedSnapshot(confirmed(), NOW)).toMatchObject({
       status: "approved", weekOf: "2026-10-12", lrAccuracyByType: { Strengthen: 0.7 }, rcAccuracyByType, approvedAt: NOW,
     });
-    expect(prepareApprovedSnapshot(confirmed(), NOW, NOW, { weekOf: "2027-03-08" }).weekOf).toBe("2027-03-08");
+    expect(prepareApprovedSnapshot(confirmed(), new Date("2026-11-16T01:00:00.000Z"), NOW).weekOf).toBe("2026-11-15");
   });
 
   it.each([

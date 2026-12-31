@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { StudentClock } from "./adminTestWorkspace";
 import {
-  checkApprovalTimes, prepareApprovedSnapshot, SnapshotApprovalError, snapshotWeekOptions, summarizeApprovedRows,
+  checkApprovalTimes, prepareApprovedSnapshot, SnapshotApprovalError, summarizeApprovedRows,
 } from "./analyticsSnapshots";
 import { approvedForWeek, currentDayOfWeek } from "./currentWeeklySchedule";
 import { addDays, currentWeekOf, uploadWeekOf } from "./scheduleDates";
@@ -154,10 +154,7 @@ export function prepareWeeklyUpload(input: unknown, { clock, schedules, allowAdm
   const score = ScoreSchema.safeParse(parsed.data.currentScore);
   if (!score.success) throw new SnapshotApprovalError(`Enter a score from ${MIN_SCORE} to ${MAX_SCORE}.`);
   const { rows, extraction, confirmation } = parsed.data.analytics;
-  const snapshot = prepareApprovedSnapshot({ ...summarizeApprovedRows(rows), extraction, confirmation }, clock.now, clock.real, {
-    allowAdminSample,
-    ...snapshotWeekOptions(clock),
-  });
+  const snapshot = prepareApprovedSnapshot({ ...summarizeApprovedRows(rows), extraction, confirmation }, clock.now, clock.real, { allowAdminSample });
   const { practiceTest } = parsed.data;
   if (needs.hadPracticeTest && practiceTest == null && !scanningOff["practice-test-section"]) {
     throw new SnapshotApprovalError("Add this week's practice test before you confirm.");

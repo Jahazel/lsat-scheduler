@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { uploadHistory } from "./uploadHistory";
+import { scoreSinceFirst, uploadHistory } from "./uploadHistory";
 
-const snapshot = (id: string, weekOf: string, lr: Record<string, number>, rc?: Record<string, number>, score: number | null = null) =>
-  ({ id, weekOf, approvedAt: `${weekOf}T12:00:00.000Z`, lrAccuracyByType: lr, ...(rc && { rcAccuracyByType: rc }), score });
+const snapshot = (id: string, day: string, lr: Record<string, number>, rc?: Record<string, number>, score: number | null = null) =>
+  ({ id, approvedAt: `${day}T18:00:00.000Z`, lrAccuracyByType: lr, ...(rc && { rcAccuracyByType: rc }), score });
 
 describe("uploadHistory", () => {
   it("lists uploads by month, newest first, tagging the newest and the first", () => {
@@ -15,6 +15,25 @@ describe("uploadHistory", () => {
       ["November 2026", ["Nov 2 – 8 Newest"]],
       ["October 2026", ["Oct 26 – Nov 1 null", "Oct 19 – 25 First upload"]],
     ]);
+  });
+
+  it.each([
+    ["Friday noon", "2026-11-13T18:00:00.000Z", "Nov 9 – 15", "November 2026"],
+    ["Saturday noon", "2026-11-14T18:00:00.000Z", "Nov 16 – 22", "November 2026"],
+    ["Sunday evening, the next day in UTC", "2026-11-16T01:00:00.000Z", "Nov 16 – 22", "November 2026"],
+    ["Friday evening, the next day in UTC", "2026-11-14T01:00:00.000Z", "Nov 9 – 15", "November 2026"],
+    ["the last Saturday of a month", "2026-10-31T17:00:00.000Z", "Nov 2 – 8", "November 2026"],
+  ])("puts an upload approved on %s Central in the week it counts for", (_when, approvedAt, label, month) => {
+    const months = uploadHistory([{ ...snapshot("a", "2026-11-02", { Weaken: 0.5 }), approvedAt }], []);
+    expect(months.map((group) => [group.month, group.uploads.map((upload) => upload.label)])).toEqual([[month, [label]]]);
+  });
+
+  it("dates the score change from the Central day of the first scored upload", () => {
+    const months = uploadHistory([
+      { ...snapshot("first", "2026-11-02", { Weaken: 0.5 }, undefined, 153), approvedAt: "2026-11-16T01:00:00.000Z" },
+      snapshot("newest", "2026-11-21", { Weaken: 0.5 }, undefined, 159),
+    ], []);
+    expect(scoreSinceFirst(months)).toEqual({ change: 6, since: "Nov 15" });
   });
 
   it("sorts LR weakest first with the change since the upload before, and names the two that moved most", () => {
@@ -41,11 +60,16 @@ describe("uploadHistory", () => {
     ]);
   });
 
-  it("shows the practice test confirmed with the same upload, most missed types first", () => {
-    const [{ uploads }] = uploadHistory([snapshot("a", "2026-11-02", { Weaken: 0.5 }), snapshot("b", "2026-10-26", { Weaken: 0.5 })], [
-      { weekOf: "2026-11-02", prepTest: 141, missed: 13, missedStemTypeCounts: { Weaken: 2, "Flaw or descriptive weakening": 4 } },
+  it("shows each practice test with the upload it was confirmed with, most missed types first", () => {
+    const saturday = snapshot("saturday", "2026-10-31", { Weaken: 0.5 });
+    const laterSaturday = { ...snapshot("later-saturday", "2026-10-31", { Weaken: 0.5 }), approvedAt: "2026-10-31T20:00:00.000Z" };
+    const [{ uploads }] = uploadHistory([saturday, laterSaturday], [
+      { approvedAt: saturday.approvedAt, prepTest: 141, missed: 13, missedStemTypeCounts: { Weaken: 2, "Flaw or descriptive weakening": 4 } },
     ])!;
-    expect(uploads[0]!.practiceTest).toEqual({ prepTest: 141, missed: 13, missedTypes: [["Flaw or descriptive weakening", 4], ["Weaken", 2]] });
+    expect(uploads.map((row) => [row.id, row.practiceTest])).toEqual([
+      ["later-saturday", null],
+      ["saturday", { prepTest: 141, missed: 13, missedTypes: [["Flaw or descriptive weakening", 4], ["Weaken", 2]] }],
+    ]);
   });
 
   it("has no months without uploads", () => {

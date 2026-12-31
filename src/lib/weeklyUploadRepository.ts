@@ -32,10 +32,10 @@ export async function listApprovedPracticeTestResults(studentId: string): Promis
   return records.map((record) => ({ ...record, approvedAt: record.approvedAt.toISOString() }));
 }
 
-export async function listPracticeTestsByWeek(studentId: string) {
+export async function listPracticeTestsWithMisses(studentId: string) {
   const records = await getPostgresDatabase()
     .select({
-      weekOf: practiceTestResults.weekOf,
+      approvedAt: practiceTestResults.approvedAt,
       prepTest: practiceTestResults.prepTest,
       sections: practiceTestResults.sections,
       missedStemTypeCounts: practiceTestResults.missedStemTypeCounts,
@@ -43,8 +43,9 @@ export async function listPracticeTestsByWeek(studentId: string) {
     .from(practiceTestResults)
     .where(eq(practiceTestResults.studentId, studentId))
     .orderBy(desc(practiceTestResults.approvedAt), asc(practiceTestResults.id));
-  return records.map(({ sections, ...record }) => ({
+  return records.map(({ sections, approvedAt, ...record }) => ({
     ...record,
+    approvedAt: approvedAt.toISOString(),
     missed: sections.reduce((total, section) => total + section.missed, 0),
   }));
 }
