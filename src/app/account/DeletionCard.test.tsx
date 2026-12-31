@@ -21,7 +21,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const REMOVED = ["Your profile", "Approved and legacy analytics snapshots", "Weekly schedules", "Activity check-ins"];
+const REMOVED = ["Your profile", "Approved analytics snapshots", "Weekly schedules", "Activity check-ins"];
 const buttons = () => screen.getAllByRole("button").map((button) => button.textContent);
 
 function typeAndDelete(text: string) {
