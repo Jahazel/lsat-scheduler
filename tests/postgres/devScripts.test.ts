@@ -55,6 +55,12 @@ async function seedStudentWithRecords(email: string) {
       '7sage_screenshot', now(), true, true, now()
     )
   `);
+  await owner.db.execute(sql`
+    insert into practice_test_results (
+      student_id, week_of, prep_test, sections, missed_stem_type_counts,
+      approved_at, extraction_source, extracted_at, extracted_values_match, is_this_weeks_practice_test, confirmed_at
+    ) values (${student.id}::uuid, '2026-10-12', 158, '[{},{},{},{}]', '{}', now(), 'admin_sample', now(), true, true, now())
+  `);
   const [schedule] = await rows(sql`
     insert into weekly_schedules (student_id, week_start_date, generated_at, schedule, source_snapshot_ids, generation_inputs, policy_version)
     values (${student.id}::uuid, '2026-10-12'::date, now(), '{}'::jsonb, '{}'::uuid[], '{}'::jsonb, 'fixture') returning id
@@ -70,6 +76,7 @@ async function recordCounts() {
       (select count(*) from accounts)::int as accounts,
       (select count(*) from students)::int as students,
       (select count(*) from analytics_snapshots)::int as analytics_snapshots,
+      (select count(*) from practice_test_results)::int as practice_test_results,
       (select count(*) from weekly_schedules)::int as weekly_schedules,
       (select count(*) from activity_check_ins)::int as activity_check_ins
   `);
@@ -83,16 +90,17 @@ it("reset deletes every student and its records and keeps Accounts", async () =>
 
   const unconfirmed = await runScript("reset-dev-data", []);
   expect(unconfirmed.code).toBe(1);
+  expect(unconfirmed.output).toContain("Practice-test results");
   expect(unconfirmed.output).toContain("Re-run with --yes to confirm.");
-  expect(await recordCounts()).toMatchObject({ students: 2, weekly_schedules: 2 });
+  expect(await recordCounts()).toMatchObject({ students: 2, practice_test_results: 2, weekly_schedules: 2 });
 
   const reset = await runScript("reset-dev-data", ["--yes"]);
   expect(reset.code).toBe(0);
   expect(reset.output).toMatch(
-    /^Reset dev data on [^:]+(?::\d+)?: {"activityCheckIns":2,"weeklySchedules":2,"analyticsSnapshots":2,"students":2}\n$/,
+    /^Reset dev data on [^:]+(?::\d+)?: {"activityCheckIns":2,"weeklySchedules":2,"practiceTestResults":2,"analyticsSnapshots":2,"students":2}\n$/,
   );
   expect(await recordCounts()).toEqual({
-    accounts: 3, students: 0, analytics_snapshots: 0, weekly_schedules: 0, activity_check_ins: 0,
+    accounts: 3, students: 0, analytics_snapshots: 0, practice_test_results: 0, weekly_schedules: 0, activity_check_ins: 0,
   });
 });
 
